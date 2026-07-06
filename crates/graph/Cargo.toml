@@ -1,0 +1,10 @@
+[package]
+name = "cartoengram-graph"
+description = "Compact in-memory knowledge graph: interned strings, u32 ids, packed nodes/edges"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+hashbrown = { workspace = true }

@@ -1,0 +1,33 @@
+[workspace]
+resolver = "2"
+members = ["crates/graph", "crates/ingest", "crates/cli"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+license = "PolyForm-Noncommercial-1.0.0"
+authors = ["cartoengram contributors"]
+
+[workspace.dependencies]
+cartoengram-graph = { path = "crates/graph" }
+cartoengram-ingest = { path = "crates/ingest" }
+
+anyhow = "1"
+hashbrown = "0.15"
+rayon = "1.10"
+ignore = "0.4"
+clap = { version = "4", features = ["derive"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+tree-sitter = "0.25"
+streaming-iterator = "0.1"
+tree-sitter-python = "0.23"
+tree-sitter-typescript = "0.23"
+tree-sitter-javascript = "0.23"
+tree-sitter-rust = "0.23"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
