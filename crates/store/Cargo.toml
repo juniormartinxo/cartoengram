@@ -14,3 +14,4 @@ lbug = "=0.18.0"
 
 [dev-dependencies]
 tempfile = { workspace = true }
+cartoengram-ingest = { workspace = true }

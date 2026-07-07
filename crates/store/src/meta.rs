@@ -51,10 +51,6 @@ pub fn write_meta(dir: &Path, meta: &IndexMeta) -> anyhow::Result<()> {
 /// Dias desde a época civil (1970-01-01) → (ano, mês, dia).
 /// Algoritmo de calendário civil de Howard Hinnant (`civil_from_days`),
 /// válido para qualquer `z` (dias desde epoch, podendo ser negativo).
-///
-/// Não chamada fora de `iso8601_utc_now`/testes ainda: o chamador de
-/// produção (`persist()`, Task 5) ainda não existe neste crate.
-#[allow(dead_code)]
 fn civil_from_days(z: i64) -> (i64, u32, u32) {
     let z = z + 719_468;
     let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
@@ -73,9 +69,8 @@ fn civil_from_days(z: i64) -> (i64, u32, u32) {
 /// calculado via aritmética de calendário civil a partir de epoch — sem
 /// dependência de `chrono`.
 ///
-/// Usada por `crate::meta::tests` e, a partir da Task 5, por `persist()` para
-/// preencher `IndexMeta::indexed_at` antes de `write_meta`/`upsert_repo`.
-#[allow(dead_code)]
+/// Usada por `crate::meta::tests` e por `persist()` (Task 5) para preencher
+/// `IndexMeta::indexed_at` antes de `write_meta`/`upsert_repo`.
 pub fn iso8601_utc_now() -> String {
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
