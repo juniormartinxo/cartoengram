@@ -6,10 +6,11 @@
 mod graph;
 mod interner;
 mod schema;
-// mod jsonl;   // Task 4
+mod jsonl;
 
 pub use graph::{Edge, KnowledgeGraph, MemStats, Node, NodeId};
 pub use interner::{Interner, StrId};
+pub use jsonl::write_jsonl;
 pub use schema::{EdgeType, NodeLabel};
 
 /// Flag de nó: símbolo exportado/público no seu módulo.
