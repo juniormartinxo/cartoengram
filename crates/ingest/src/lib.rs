@@ -1,0 +1,10 @@
+//! Pipeline de ingestão do cartoengram: scan → structure → parse → build.
+
+mod languages;
+// mod scan;       // Task 6
+// mod parse;      // Task 7
+// mod structure;  // Task 8
+// mod build;      // Task 8
+// mod pipeline;   // Task 9
+
+pub use languages::{Lang, LangBundle};

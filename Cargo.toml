@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/graph"]
+members = ["crates/graph", "crates/ingest"]
 
 [workspace.package]
 version = "0.1.0"
@@ -9,6 +9,7 @@ rust-version = "1.85"
 
 [workspace.dependencies]
 cartoengram-graph = { path = "crates/graph" }
+cartoengram-ingest = { path = "crates/ingest" }
 anyhow = "1"
 hashbrown = "0.15"
 rayon = "1.10"
