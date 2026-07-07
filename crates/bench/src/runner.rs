@@ -68,20 +68,38 @@ pub fn run_measured(program: &str, args: &[&str]) -> Result<RunResult> {
 
     let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
 
-    let status = if let Some(sig) = output.status.signal() {
+    let time_v_output = std::fs::read_to_string(&tmpfile_path)
+        .with_context(|| format!("falha ao ler saída de /usr/bin/time em {tmpfile_path:?}"))?;
+    let metrics = parse_time_v(&time_v_output);
+
+    // O GNU `time` sempre propaga morte-por-sinal do PROCESSO MEDIDO como o
+    // seu PRÓPRIO exit code (128+N, WIFEXITED=true no wrapper `time`), exceto
+    // para SIGKILL onde por coincidência dá 137 (que já cai no branch Oom).
+    // Ou seja, `output.status.signal()` só dispararia se o `time` em si
+    // fosse morto por sinal — irrelevante aqui. A única fonte confiável do
+    // sinal do processo medido é a linha "Command terminated by signal N"
+    // que o `time` escreve no arquivo de `-o`, então ela tem prioridade.
+    let status = if let Some(sig) = parse_signal_from_time_v(&time_v_output) {
+        RunStatus::Signal(sig)
+    } else if let Some(sig) = output.status.signal() {
+        // Defensivo: se o próprio wrapper `time` morrer por sinal (não o
+        // processo medido), reportamos esse sinal também.
         RunStatus::Signal(sig)
     } else {
         match output.status.code() {
             Some(0) => RunStatus::Ok,
+            // Heurística best-effort: 137 (128+9) é o código que o `time`
+            // reporta tanto para SIGKILL explícito quanto para o OOM killer
+            // do Linux (que mata via SIGKILL). Não há como distinguir os
+            // dois casos apenas pela saída do `time -v`.
             Some(OOM_EXIT_CODE) => RunStatus::Oom,
             Some(code) => RunStatus::Crash(code),
+            // Inatingível na prática em Unix: um ExitStatus sempre expõe
+            // `code()` ou `signal()` (já checado acima) — mantido como rede
+            // de segurança para não entrar em pânico caso isso mude.
             None => RunStatus::Crash(-1),
         }
     };
-
-    let time_v_output = std::fs::read_to_string(&tmpfile_path)
-        .with_context(|| format!("falha ao ler saída de /usr/bin/time em {tmpfile_path:?}"))?;
-    let metrics = parse_time_v(&time_v_output);
 
     Ok(RunResult {
         wall_secs: metrics.wall_secs,
@@ -89,6 +107,21 @@ pub fn run_measured(program: &str, args: &[&str]) -> Result<RunResult> {
         status,
         stdout,
     })
+}
+
+/// Extrai o número do sinal da linha `"Command terminated by signal N"` que
+/// o GNU `time -v` escreve na saída de `-o` quando o processo medido morre
+/// por sinal. Retorna `None` se a linha não estiver presente (execução
+/// normal ou terminação por exit code comum).
+fn parse_signal_from_time_v(time_v_output: &str) -> Option<i32> {
+    for line in time_v_output.lines() {
+        if let Some(rest) = line.trim().strip_prefix("Command terminated by signal ") {
+            if let Ok(sig) = rest.trim().parse::<i32>() {
+                return Some(sig);
+            }
+        }
+    }
+    None
 }
 
 /// Verifica se `/usr/bin/time -v` (variante GNU, com estatísticas de
@@ -128,5 +161,19 @@ mod tests {
     #[test]
     fn have_gnu_time_true_here() {
         assert!(have_gnu_time());
+    }
+
+    #[test]
+    fn signal_from_measured_process_is_signal_not_crash() {
+        // GNU `time` propaga morte-por-sinal do filho como seu PRÓPRIO exit
+        // code (128+N, WIFEXITED=true no wrapper) — não como WIFSIGNALED do
+        // próprio `time`. A única fonte confiável do sinal real é a linha
+        // "Command terminated by signal N" escrita no arquivo de -o.
+        let r = run_measured("/bin/sh", &["-c", "kill -SEGV $$"]).unwrap();
+        assert!(
+            matches!(r.status, RunStatus::Signal(11)),
+            "status={:?}",
+            r.status
+        );
     }
 }
