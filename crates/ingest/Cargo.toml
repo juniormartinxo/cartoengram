@@ -4,6 +4,7 @@ description = "Scan + parse tree-sitter + build do grafo compacto"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+autotests = false
 
 [dependencies]
 cartoengram-graph = { workspace = true }
@@ -21,3 +22,7 @@ tree-sitter-rust = { workspace = true }
 
 [dev-dependencies]
 tempfile = { workspace = true }
+
+[[test]]
+name = "golden"
+path = "tests/golden.rs"
