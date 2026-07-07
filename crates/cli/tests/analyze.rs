@@ -9,11 +9,27 @@ fn bin() -> Command {
     Command::new(env!("CARGO_BIN_EXE_cartoengram"))
 }
 
+/// Copia a fixture (só arquivos, sem subdiretórios) para um `TempDir` novo —
+/// evita que `analyze` (que agora persiste por padrão) crie `.cartoengram/`
+/// dentro de `crates/ingest/tests/fixture/` e polua o repositório entre
+/// execuções de teste.
+fn copy_fixture() -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    for entry in std::fs::read_dir(fixture()).unwrap() {
+        let entry = entry.unwrap();
+        std::fs::copy(entry.path(), dir.path().join(entry.file_name())).unwrap();
+    }
+    dir
+}
+
 #[test]
 fn analyze_json_reports_counts() {
+    let repo = copy_fixture();
+    let home = tempfile::tempdir().unwrap();
     let out = bin()
+        .env("CARTOENGRAM_HOME", home.path())
         .arg("analyze")
-        .arg(fixture())
+        .arg(repo.path())
         .arg("--json")
         .output()
         .unwrap();
@@ -42,12 +58,15 @@ fn analyze_json_reports_counts() {
 
 #[test]
 fn out_dir_is_deterministic_across_runs_and_threads() {
+    let repo = copy_fixture();
+    let home = tempfile::tempdir().unwrap();
     let d1 = tempfile::tempdir().unwrap();
     let d2 = tempfile::tempdir().unwrap();
     assert!(
         bin()
+            .env("CARTOENGRAM_HOME", home.path())
             .arg("analyze")
-            .arg(fixture())
+            .arg(repo.path())
             .arg("--out")
             .arg(d1.path())
             .status()
@@ -56,8 +75,9 @@ fn out_dir_is_deterministic_across_runs_and_threads() {
     );
     assert!(
         bin()
+            .env("CARTOENGRAM_HOME", home.path())
             .arg("analyze")
-            .arg(fixture())
+            .arg(repo.path())
             .arg("--out")
             .arg(d2.path())
             .arg("--threads")
@@ -96,8 +116,11 @@ fn bad_usage_exits_2() {
 
 #[test]
 fn analyze_defaults_to_cwd() {
+    let repo = copy_fixture();
+    let home = tempfile::tempdir().unwrap();
     let out = bin()
-        .current_dir(fixture())
+        .current_dir(repo.path())
+        .env("CARTOENGRAM_HOME", home.path())
         .arg("analyze")
         .arg("--json")
         .output()

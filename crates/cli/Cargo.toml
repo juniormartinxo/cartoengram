@@ -12,6 +12,7 @@ path = "src/main.rs"
 [dependencies]
 cartoengram-graph = { workspace = true }
 cartoengram-ingest = { workspace = true }
+cartoengram-store = { workspace = true }
 anyhow = { workspace = true }
 clap = { workspace = true }
 serde_json = { workspace = true }

@@ -153,12 +153,12 @@ pub fn extract_facts(parser: &mut Parser, lang: Lang, rel_path: &str, source: &s
 enum FileResult {
     Ok(FileFacts),
     NonUtf8,
-    Failed,
+    Failed(String),
 }
 
 fn process_one(parser: &mut Parser, file: &ScannedFile) -> FileResult {
     let Ok(bytes) = std::fs::read(&file.abs_path) else {
-        return FileResult::Failed;
+        return FileResult::Failed(file.rel_path.clone());
     };
     let Ok(source) = String::from_utf8(bytes) else {
         return FileResult::NonUtf8;
@@ -174,7 +174,7 @@ pub fn parse_files(files: &[ScannedFile], threads: Option<usize>) -> ParseOutput
             .par_iter()
             .map_init(Parser::new, |parser, file| {
                 catch_unwind(AssertUnwindSafe(|| process_one(parser, file)))
-                    .unwrap_or(FileResult::Failed)
+                    .unwrap_or_else(|_| FileResult::Failed(file.rel_path.clone()))
             })
             .collect::<Vec<FileResult>>()
     };
@@ -196,7 +196,10 @@ pub fn parse_files(files: &[ScannedFile], threads: Option<usize>) -> ParseOutput
                 out.facts.push(f);
             }
             FileResult::NonUtf8 => out.skipped_non_utf8 += 1,
-            FileResult::Failed => out.files_failed += 1,
+            FileResult::Failed(rel_path) => {
+                eprintln!("cartoengram: falha ao processar {rel_path}");
+                out.files_failed += 1;
+            }
         }
     }
     out

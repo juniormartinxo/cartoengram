@@ -1,9 +1,13 @@
 use anyhow::Context;
 use cartoengram_graph::write_jsonl;
 use cartoengram_ingest::{AnalyzeOptions, AnalyzeReport, analyze};
+use cartoengram_store::{
+    PersistContext, PersistStats, RegistryEntry, git_head, list_repos, persist, registry_dir,
+};
 use clap::{Parser, Subcommand};
 use std::io::Write;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::time::Instant;
 
 #[derive(Parser)]
 #[command(
@@ -36,6 +40,8 @@ enum Cmd {
         #[arg(long, default_value_t = 1_500_000)]
         max_file_size: u64,
     },
+    /// Lista os repositórios já indexados (registro global).
+    List,
 }
 
 /// Pico de RSS via /proc/self/status (Linux); None em outras plataformas.
@@ -50,7 +56,7 @@ fn peak_rss_bytes() -> Option<u64> {
     None
 }
 
-fn print_text_report(report: &AnalyzeReport, rss: Option<u64>) {
+fn print_text_report(report: &AnalyzeReport, rss: Option<u64>, persist_ms: u64, db: &PersistStats) {
     println!("== cartoengram analyze ==");
     println!("arquivos por linguagem:");
     for (lang, n) in &report.files_by_lang {
@@ -78,8 +84,8 @@ fn print_text_report(report: &AnalyzeReport, rss: Option<u64>) {
     );
     let p = &report.phase_ms;
     println!(
-        "tempo (ms): scan={} structure={} parse={} build={}",
-        p.scan, p.structure, p.parse, p.build
+        "tempo (ms): scan={} structure={} parse={} build={} persist={}",
+        p.scan, p.structure, p.parse, p.build, persist_ms
     );
     let m = &report.mem;
     println!(
@@ -90,8 +96,81 @@ fn print_text_report(report: &AnalyzeReport, rss: Option<u64>) {
         m.uid_index_bytes + m.type_index_bytes,
         m.total_bytes
     );
+    println!(
+        "db: nodes_copied={} edges_copied={} db_bytes={} csv_bytes={}",
+        db.nodes_copied, db.edges_copied, db.db_bytes, db.csv_bytes
+    );
     if let Some(rss) = rss {
         println!("pico RSS: {} MB", rss / (1024 * 1024));
+    }
+}
+
+/// Cortesia: acrescenta `.cartoengram/` ao `.gitignore` de `root`, só se o
+/// arquivo já existir e ainda não contiver a linha. Nunca cria o arquivo
+/// (não é obrigatório ter um `.gitignore`) e nunca falha o `analyze` por
+/// causa disso — é só uma cortesia best-effort.
+fn append_gitignore_courtesy(root: &Path) {
+    let gi_path = root.join(".gitignore");
+    let Ok(contents) = std::fs::read_to_string(&gi_path) else {
+        return;
+    };
+    if contents.lines().any(|l| l.trim() == ".cartoengram/") {
+        return;
+    }
+    let mut updated = contents;
+    if !updated.is_empty() && !updated.ends_with('\n') {
+        updated.push('\n');
+    }
+    updated.push_str(".cartoengram/\n");
+    let _ = std::fs::write(&gi_path, updated);
+}
+
+/// Imprime o registro global (`list`) em colunas alinhadas; vazio → mensagem
+/// amigável em vez de uma tabela em branco.
+fn print_list(entries: &[RegistryEntry]) {
+    if entries.is_empty() {
+        println!("nenhum repositório indexado ainda — rode `cartoengram analyze <path>`.");
+        return;
+    }
+    let name_w = entries
+        .iter()
+        .map(|e| e.name.len())
+        .max()
+        .unwrap_or(4)
+        .max(4);
+    let path_w = entries
+        .iter()
+        .map(|e| e.path.len())
+        .max()
+        .unwrap_or(4)
+        .max(4);
+    println!(
+        "{:name_w$}  {:path_w$}  {:7}  {:>18}  {}",
+        "NAME",
+        "PATH",
+        "COMMIT",
+        "FILES/NODES/EDGES",
+        "INDEXED AT",
+        name_w = name_w,
+        path_w = path_w
+    );
+    for e in entries {
+        let commit7 = e
+            .last_commit
+            .as_deref()
+            .map(|c| &c[..c.len().min(7)])
+            .unwrap_or("-");
+        let fne = format!("{}/{}/{}", e.stats.files, e.stats.nodes, e.stats.edges);
+        println!(
+            "{:name_w$}  {:path_w$}  {:7}  {:>18}  {}",
+            e.name,
+            e.path,
+            commit7,
+            fne,
+            e.indexed_at,
+            name_w = name_w,
+            path_w = path_w
+        );
     }
 }
 
@@ -125,13 +204,42 @@ fn run() -> anyhow::Result<()> {
                 nodes.flush()?;
                 edges.flush()?;
             }
+
+            let repo_root = std::fs::canonicalize(&path)
+                .with_context(|| format!("canonicalizando '{}'", path.display()))?;
+            let repo_name = repo_root
+                .file_name()
+                .map(|s| s.to_string_lossy().to_string())
+                .unwrap_or_else(|| "repo".to_string());
+            let ctx = PersistContext {
+                dest_dir: repo_root.join(".cartoengram"),
+                last_commit: git_head(&repo_root),
+                repo_name,
+                registry_dir: registry_dir(),
+                fail_before_swap: false,
+                repo_root,
+            };
+            let t = Instant::now();
+            let stats = persist(&graph, &ctx).context("persistindo índice")?;
+            let persist_ms = t.elapsed().as_millis() as u64;
+            append_gitignore_courtesy(&ctx.repo_root);
+
             let rss = peak_rss_bytes();
             if json {
-                let payload = serde_json::json!({ "report": report, "peak_rss_bytes": rss });
+                let payload = serde_json::json!({
+                    "report": report,
+                    "peak_rss_bytes": rss,
+                    "persist_ms": persist_ms,
+                    "db": stats,
+                });
                 println!("{payload}");
             } else {
-                print_text_report(&report, rss);
+                print_text_report(&report, rss, persist_ms, &stats);
             }
+        }
+        Cmd::List => {
+            let entries = list_repos(&registry_dir()).context("lendo registro global")?;
+            print_list(&entries);
         }
     }
     Ok(())
