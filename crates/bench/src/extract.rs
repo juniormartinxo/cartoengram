@@ -72,7 +72,13 @@ pub fn from_gitnexus_stdout(stdout: &str) -> Counts {
 /// tenta parsear o token numérico (possivelmente com vírgulas de milhar)
 /// imediatamente anterior a ela.
 fn extract_count_before_keyword(line: &str, keyword: &str) -> Option<u64> {
-    let lower = line.to_lowercase();
+    // `to_ascii_lowercase` (não `to_lowercase`) é essencial aqui: ela só
+    // altera A-Z e por isso é 1:1 em bytes. `to_lowercase()` pode mudar o
+    // tamanho em bytes de certos caracteres Unicode (ex.: `İ`, U+0130, vira
+    // "i" + combining dot above — de 2 para 3 bytes), o que desalinharia
+    // `keyword_idx` em relação à string original `line` e causaria panic ao
+    // fatiar `&line[..keyword_idx]`.
+    let lower = line.to_ascii_lowercase();
     let keyword_idx = lower.find(keyword)?;
     let before = &line[..keyword_idx];
     let token = before.split_whitespace().next_back()?;
@@ -115,5 +121,21 @@ mod tests {
     fn gitnexus_scan_all_none_when_absent() {
         let c = from_gitnexus_stdout("some unrelated output\nwith no numbers matching\n");
         assert!(c.loc.is_none() && c.nodes.is_none() && c.edges.is_none());
+    }
+
+    #[test]
+    fn gitnexus_scan_handles_unicode_prefix_without_panicking() {
+        // `İ` (U+0130) tem 2 bytes em UTF-8, mas `to_lowercase()` a expande
+        // para 3 bytes ("i" + combining dot above). Um prefixo repetido dessa
+        // letra antes da palavra-chave faz o índice encontrado em `lower`
+        // ultrapassar `line.len()` (medido na string original), causando
+        // panic de "byte index out of bounds" ao fatiar `&line[..idx]`.
+        // Regressão para o fix que trocou `to_lowercase()` por
+        // `to_ascii_lowercase()` (1:1 em bytes, só afeta A-Z).
+        let prefix = "İ".repeat(50);
+        let line = format!("{prefix} 1,779 nodes | 2,367 edges");
+        let c = from_gitnexus_stdout(&line);
+        assert_eq!(c.nodes, Some(1779));
+        assert_eq!(c.edges, Some(2367));
     }
 }
