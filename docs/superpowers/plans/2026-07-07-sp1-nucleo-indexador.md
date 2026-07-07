@@ -918,7 +918,6 @@ tree-sitter-rust = { workspace = true }
 
 [dev-dependencies]
 tempfile = { workspace = true }
-serde_json = { workspace = true }
 ```
 
 `crates/ingest/src/lib.rs` (inicial):
@@ -1361,7 +1360,10 @@ mod tests {
             ]
         );
         let c: Vec<(&str, u32)> = f.calls.iter().map(|c| (c.callee.as_str(), c.line)).collect();
-        assert_eq!(c, vec![("decorate", 2), ("fn", 11), ("decorate", 15)]);
+        assert_eq!(
+            c,
+            vec![("decorate", 2), ("fn", 11), ("decorate", 15), ("toUpperCase", 15)]
+        );
     }
 
     #[test]
@@ -2320,7 +2322,7 @@ fn analyze_json_reports_counts() {
         .map(|p| (p[0].as_str().unwrap().to_string(), p[1].as_u64().unwrap()))
         .collect();
     assert!(labels.contains(&("File".to_string(), 5)));
-    assert!(labels.contains(&("Method".to_string(), 3)));
+    assert!(labels.contains(&("Method".to_string(), 4)));
     let edges: Vec<(String, u64)> = v["report"]["edges_by_type"]
         .as_array()
         .unwrap()
