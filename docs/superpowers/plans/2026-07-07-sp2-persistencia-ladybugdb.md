@@ -210,12 +210,21 @@ const CODE_ELEMENT_COLS: &str =
     "id STRING, name STRING, filePath STRING, startLine INT64, endLine INT64, \
      content STRING, description STRING, PRIMARY KEY (id)";
 
-macro_rules! node_table {
-    ($name:literal, $cols:expr) => {
-        ($name, concat!("CREATE NODE TABLE `", $name, "` (", $cols, ")"))
+// concat! não aceita const &str — DDLs são montados uma vez em LazyLock:
+pub static NODE_TABLE_DDL: LazyLock<Vec<(&'static str, String)>> = LazyLock::new(|| {
+    let t = |name: &'static str, cols: &str| {
+        (name, format!("CREATE NODE TABLE `{name}` ({cols})"))
     };
-}
+    vec![
+        t("File", "id STRING, name STRING, filePath STRING, content STRING, PRIMARY KEY (id)"),
+        t("Folder", "id STRING, name STRING, filePath STRING, PRIMARY KEY (id)"),
+        // ... demais 29 tabelas conforme a lista da interface, usando SYMBOL_COLS /
+        // CODE_ELEMENT_COLS / literais próprios (Method, Property, Community, Process)
+    ]
+});
 ```
+
+(`all_ddl()` itera `NODE_TABLE_DDL.iter().map(|(_, d)| d.as_str())` encadeado com `REL_TABLE_DDL.as_str()`; o teste usa `NODE_TABLE_DDL.len()`.)
 
 `NODE_TABLE_DDL`: File (`id, name, filePath, content, PK`), Folder (`id, name, filePath, PK`), Function/Class/Interface/CodeElement com `SYMBOL_COLS`, Method com `SYMBOL_COLS` + `parameterCount INT32, returnType STRING` (DDL literal próprio), Constructor com `SYMBOL_COLS`, os 15 multi-linguagem (Struct, Enum, Macro, Typedef, Union, Namespace, Trait, Impl, TypeAlias, Const, Static, Variable, Record, Delegate, Annotation, Template, Module, Section) com `CODE_ELEMENT_COLS`, Property com `CODE_ELEMENT_COLS` + `declaredType STRING` (literal próprio), Community e Process com as colunas do baseline (spec §5), Route e Tool com `CODE_ELEMENT_COLS`. Total 31.
 
@@ -338,9 +347,11 @@ pub(crate) fn slice_lines(source: &str, start: u32, end: u32) -> &str {
         line += 1;
     }
     let begin = begin.unwrap_or(0);
-    &source[begin..finish.min(source.len()).max(begin)]
+    source[begin..finish.min(source.len()).max(begin)].trim_end_matches('\n')
 }
 ```
+
+(O `trim_end_matches` cobre a saturação `end > última linha`: o span nunca carrega o `\n` final — consistente com o caminho do `break`, que também exclui o `\n` da última linha do span.)
 
 `write_all_csvs`: 1º passo — indexar nós por arquivo (`Vec<Vec<usize>>` paralelo a `graph.nodes()` agrupado por `node.file`); 2º — para cada rel_path em ordem: `read_to_string` (erro → aviso stderr + content vazio), escrever a linha do nó File e as linhas dos símbolos daquele arquivo nos writers `BufWriter` da sua tabela (abertos lazy por tabela; colunas na ordem do DDL: Method ganha `parameterCount`/`returnType` vazios; boolean como `true`/`false`); Folder/Community/etc. sem arquivo → content vazio, emitidos num passe inicial. 3º — arestas: para cada `Edge`, tabela de source/target via label do nó; writer lazy por par; linha `id_src, id_dst, type, confidence(2 casas), reason, step(vazio)`. Fechar/flush tudo; somar bytes.
 
@@ -444,7 +455,7 @@ mod tests {
 
 **Interfaces:**
 - Produces:
-  - `PersistContext { pub repo_root: PathBuf, pub dest_dir: PathBuf /* .cartoengram */, pub repo_name: String, pub last_commit: Option<String>, pub fail_before_swap: bool /* test-only, doc(hidden) */ }`
+  - `PersistContext { pub repo_root: PathBuf, pub dest_dir: PathBuf /* .cartoengram */, pub repo_name: String, pub last_commit: Option<String>, pub registry_dir: PathBuf /* CLI resolve via env; testes injetam tempdir — sem env::set_var na lib */, pub fail_before_swap: bool /* test-only, doc(hidden) */ }`
   - `PersistStats { pub nodes_copied: u64, pub edges_copied: u64, pub db_bytes: u64, pub csv_bytes: u64 }` (Serialize)
   - `pub fn persist(graph: &KnowledgeGraph, ctx: &PersistContext) -> anyhow::Result<PersistStats>` — fluxo spec §6 completo: limpa `tmp-*` órfãos; `tmp-<pid>-<millis>`; DB+DDL (via `schema::all_ddl`); `csv::write_all_csvs` num subdir `csv/` do tmp; COPY por tabela/par (`COPY \`T\` FROM 'path'`); remove `csv/`; **close do DB (drop explícito) ANTES do swap**; se `fail_before_swap` → `bail!` (gancho de teste); swap 3 passos; `write_meta`; `upsert_repo(registry_dir(), ...)`.
   - `db_bytes` = soma recursiva do dir `lbug/` final.
@@ -461,12 +472,13 @@ fn fixture() -> std::path::PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../ingest/tests/fixture")
 }
 
-fn ctx(dest: &Path) -> PersistContext {
+fn ctx(dest: &Path, registry: &Path) -> PersistContext {
     PersistContext {
         repo_root: fixture(),
         dest_dir: dest.to_path_buf(),
         repo_name: "fixture".into(),
         last_commit: None,
+        registry_dir: registry.to_path_buf(),
         fail_before_swap: false,
     }
 }
@@ -485,11 +497,10 @@ fn count(conn: &Connection, q: &str) -> String {
 fn persist_roundtrip_counts_calls_and_content() {
     let tmp = tempfile::tempdir().unwrap();
     let home = tempfile::tempdir().unwrap();
-    unsafe { std::env::set_var("CARTOENGRAM_HOME", home.path()) };
 
     let (graph, report) = analyze(&fixture(), &AnalyzeOptions::default()).unwrap();
     let dest = tmp.path().join(".cartoengram");
-    let stats = persist(&graph, &ctx(&dest)).unwrap();
+    let stats = persist(&graph, &ctx(&dest, home.path())).unwrap();
     assert_eq!(stats.nodes_copied as usize, graph.node_count());
     assert_eq!(stats.edges_copied as usize, graph.edge_count());
     assert!(stats.db_bytes > 0);
@@ -511,7 +522,7 @@ fn persist_roundtrip_counts_calls_and_content() {
     let content = count(&conn, "MATCH (f:Function {name:'helper'}) RETURN f.content");
     assert!(content.contains("def helper"), "content do span: {content}");
     // registry recebeu upsert
-    let reg = cartoengram_store::list_repos(&std::path::PathBuf::from(home.path())).unwrap();
+    let reg = cartoengram_store::list_repos(home.path()).unwrap();
     assert_eq!(reg.len(), 1);
     assert_eq!(reg[0].name, "fixture");
 }
@@ -520,12 +531,11 @@ fn persist_roundtrip_counts_calls_and_content() {
 fn failed_persist_preserves_previous_index() {
     let tmp = tempfile::tempdir().unwrap();
     let home = tempfile::tempdir().unwrap();
-    unsafe { std::env::set_var("CARTOENGRAM_HOME", home.path()) };
     let dest = tmp.path().join(".cartoengram");
     let (graph, _) = analyze(&fixture(), &AnalyzeOptions::default()).unwrap();
 
-    persist(&graph, &ctx(&dest)).unwrap(); // índice bom
-    let mut bad = ctx(&dest);
+    persist(&graph, &ctx(&dest, home.path())).unwrap(); // índice bom
+    let mut bad = ctx(&dest, home.path());
     bad.fail_before_swap = true;
     assert!(persist(&graph, &bad).is_err()); // falha ANTES do swap
 
@@ -534,7 +544,7 @@ fn failed_persist_preserves_previous_index() {
     let conn = Connection::new(&db).unwrap();
     assert!(count(&conn, "MATCH (f:File) RETURN COUNT(*)").contains('5'));
 
-    persist(&graph, &ctx(&dest)).unwrap(); // re-persist limpa órfãos e substitui
+    persist(&graph, &ctx(&dest, home.path())).unwrap(); // re-persist limpa órfãos e substitui
 }
 ```
 
