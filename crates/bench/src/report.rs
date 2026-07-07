@@ -248,4 +248,57 @@ mod tests {
         let j = serde_json::to_string(&r).unwrap();
         assert!(j.contains("MRO"));
     }
+
+    #[test]
+    fn none_counts_render_as_dash() {
+        // Brief (Step 3) exige explicitamente célula "-" para Counts::None.
+        // Nenhum outro teste exercitava esse branch (todos usam Some(..)).
+        let mut r = sample();
+        r.repos[0].rows[1].counts = Counts {
+            loc: None,
+            nodes: None,
+            edges: None,
+        };
+        let t = render_text(&r);
+        // A linha da ferramenta com counts None deve ter "-" nas 3 colunas
+        // de contagem (loc/nós/arestas), não vazio nem "0".
+        let gitnexus_line = t
+            .lines()
+            .find(|l| l.trim_start().starts_with("gitnexus"))
+            .expect("linha do gitnexus deveria existir");
+        assert_eq!(
+            gitnexus_line.matches('-').count(),
+            3,
+            "esperava 3 células '-' (loc/nós/arestas) na linha: {gitnexus_line:?}"
+        );
+
+        let md = render_markdown(&r);
+        let gitnexus_md_line = md
+            .lines()
+            .find(|l| l.starts_with("| gitnexus"))
+            .expect("linha markdown do gitnexus deveria existir");
+        assert_eq!(
+            gitnexus_md_line.matches("| - ").count(),
+            3,
+            "esperava 3 células '-' na linha markdown: {gitnexus_md_line:?}"
+        );
+    }
+
+    #[test]
+    fn gain_line_independent_of_row_order() {
+        // gain_line casa por nome da ferramenta (tool == "cartoengram"/
+        // "gitnexus"), não por posição no vetor. Esse teste prova a
+        // propriedade alegada: inverter a ordem de inserção (gitnexus
+        // primeiro, cartoengram depois) não deve mudar o resultado do ganho.
+        let mut r = sample();
+        r.repos[0].rows.reverse();
+        assert_eq!(r.repos[0].rows[0].tool, "gitnexus");
+        assert_eq!(r.repos[0].rows[1].tool, "cartoengram");
+
+        let t = render_text(&r);
+        assert!(
+            t.contains("4.0x mais rápido") && t.contains("4.0x menos RSS"),
+            "ganho deveria ser 4x independente da ordem das linhas: {t:?}"
+        );
+    }
 }
