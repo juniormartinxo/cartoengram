@@ -1,0 +1,511 @@
+//! Writers RFC 4180 com content: agrupa nós por tabela (`table_for_label`) e
+//! aresta por par (tabela do source, tabela do target); content é relido POR
+//! ARQUIVO (um único `read_to_string` por File, símbolos fatiados do mesmo
+//! buffer) — spec §5.
+
+use crate::schema::table_for_label;
+use cartoengram_graph::{FLAG_EXPORTED, KnowledgeGraph};
+use std::collections::HashMap;
+use std::fs::File;
+use std::io::{BufWriter, Write};
+use std::path::{Path, PathBuf};
+
+/// `node_csvs`: (tabela, path, linhas). `rel_csvs`: (from, to, path, linhas).
+pub struct CsvOutput {
+    pub node_csvs: Vec<(String, PathBuf, u64)>,
+    pub rel_csvs: Vec<(String, String, PathBuf, u64)>,
+    pub csv_bytes: u64,
+}
+
+/// RFC 4180: campo sempre entre aspas; `"` vira `""`.
+pub(crate) fn csv_field(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() + 2);
+    out.push('"');
+    for c in s.chars() {
+        if c == '"' {
+            out.push('"');
+        }
+        out.push(c);
+    }
+    out.push('"');
+    out
+}
+
+/// Span 1-based inclusivo `[start, end]`; sempre sem `\n` final (satura em
+/// `end` além da última linha).
+pub(crate) fn slice_lines(source: &str, start: u32, end: u32) -> &str {
+    let mut begin = None;
+    let mut finish = source.len();
+    let mut line = 1u32;
+    let mut pos = 0usize;
+    for seg in source.split_inclusive('\n') {
+        if line == start {
+            begin = Some(pos);
+        }
+        if line == end {
+            finish = pos + seg.trim_end_matches('\n').len();
+            break;
+        }
+        pos += seg.len();
+        line += 1;
+    }
+    let begin = begin.unwrap_or(0);
+    source[begin..finish.min(source.len()).max(begin)].trim_end_matches('\n')
+}
+
+/// Classificação de colunas por tabela — espelha os grupos de `schema.rs`
+/// (`SYMBOL_COLS`, `CODE_ELEMENT_COLS`, casos especiais Method/Property/File/
+/// Folder/Community/Process).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum TableKind {
+    File,
+    Folder,
+    Symbol,
+    Method,
+    CodeElement,
+    Property,
+    Community,
+    Process,
+}
+
+fn table_kind(table: &str) -> TableKind {
+    match table {
+        "File" => TableKind::File,
+        "Folder" => TableKind::Folder,
+        "Function" | "Class" | "Interface" | "Constructor" | "CodeElement" => TableKind::Symbol,
+        "Method" => TableKind::Method,
+        "Struct" | "Enum" | "Macro" | "Typedef" | "Union" | "Namespace" | "Trait" | "Impl"
+        | "TypeAlias" | "Const" | "Static" | "Variable" | "Record" | "Delegate" | "Annotation"
+        | "Template" | "Module" | "Route" | "Tool" | "Section" => TableKind::CodeElement,
+        "Property" => TableKind::Property,
+        "Community" => TableKind::Community,
+        "Process" => TableKind::Process,
+        other => unreachable!("tabela sem TableKind mapeado em csv.rs: {other}"),
+    }
+}
+
+/// Tabelas sem coluna `content` (não precisam de re-leitura de arquivo).
+fn content_bearing(kind: TableKind) -> bool {
+    !matches!(
+        kind,
+        TableKind::Folder | TableKind::Community | TableKind::Process
+    )
+}
+
+/// Nó pendente de escrita, aguardando o content (resolvido por arquivo).
+struct Pending<'g> {
+    table: &'static str,
+    kind: TableKind,
+    uid: &'g str,
+    name: &'g str,
+    file_path: &'g str,
+    start: u32,
+    end: u32,
+    exported: bool,
+}
+
+/// Colunas do nó na ordem exata do DDL (Task 2), com `content` já resolvido.
+fn node_fields(p: &Pending<'_>, content: &str) -> Vec<String> {
+    let start = p.start.to_string();
+    let end = p.end.to_string();
+    let exported = if p.exported { "true" } else { "false" }.to_string();
+    match p.kind {
+        TableKind::File => vec![
+            p.uid.to_string(),
+            p.name.to_string(),
+            p.file_path.to_string(),
+            content.to_string(),
+        ],
+        TableKind::Folder => vec![
+            p.uid.to_string(),
+            p.name.to_string(),
+            p.file_path.to_string(),
+        ],
+        TableKind::Symbol => vec![
+            p.uid.to_string(),
+            p.name.to_string(),
+            p.file_path.to_string(),
+            start,
+            end,
+            exported,
+            content.to_string(),
+            String::new(), // description
+        ],
+        TableKind::Method => vec![
+            p.uid.to_string(),
+            p.name.to_string(),
+            p.file_path.to_string(),
+            start,
+            end,
+            exported,
+            content.to_string(),
+            String::new(), // description
+            String::new(), // parameterCount
+            String::new(), // returnType
+        ],
+        TableKind::CodeElement => vec![
+            p.uid.to_string(),
+            p.name.to_string(),
+            p.file_path.to_string(),
+            start,
+            end,
+            content.to_string(),
+            String::new(), // description
+        ],
+        TableKind::Property => vec![
+            p.uid.to_string(),
+            p.name.to_string(),
+            p.file_path.to_string(),
+            start,
+            end,
+            content.to_string(),
+            String::new(), // description
+            String::new(), // declaredType
+        ],
+        // Nunca alcançado no SP1 (nenhum grafo emite Community/Process), mas
+        // mantido coerente com o DDL do oráculo caso surjam nós no futuro.
+        TableKind::Community => vec![
+            p.uid.to_string(),
+            p.name.to_string(), // label
+            String::new(),      // heuristicLabel
+            String::new(),      // keywords
+            String::new(),      // description
+            String::new(),      // enrichedBy
+            "0.00".to_string(), // cohesion
+            "0".to_string(),    // symbolCount
+        ],
+        TableKind::Process => vec![
+            p.uid.to_string(),
+            p.name.to_string(), // label
+            String::new(),      // heuristicLabel
+            String::new(),      // processType
+            "0".to_string(),    // stepCount
+            String::new(),      // communities
+            String::new(),      // entryPointId
+            String::new(),      // terminalId
+        ],
+    }
+}
+
+struct TableWriter {
+    writer: BufWriter<File>,
+    path: PathBuf,
+    rows: u64,
+    bytes: u64,
+}
+
+impl TableWriter {
+    fn create(path: PathBuf) -> anyhow::Result<Self> {
+        let writer = BufWriter::new(File::create(&path)?);
+        Ok(TableWriter {
+            writer,
+            path,
+            rows: 0,
+            bytes: 0,
+        })
+    }
+
+    fn write_row(&mut self, fields: &[String]) -> anyhow::Result<()> {
+        let mut line = fields
+            .iter()
+            .map(|f| csv_field(f))
+            .collect::<Vec<_>>()
+            .join(",");
+        line.push('\n');
+        self.writer.write_all(line.as_bytes())?;
+        self.rows += 1;
+        self.bytes += line.len() as u64;
+        Ok(())
+    }
+}
+
+fn get_or_create_node_writer<'w>(
+    writers: &'w mut HashMap<&'static str, TableWriter>,
+    table: &'static str,
+    dir: &Path,
+) -> anyhow::Result<&'w mut TableWriter> {
+    match writers.entry(table) {
+        std::collections::hash_map::Entry::Occupied(e) => Ok(e.into_mut()),
+        std::collections::hash_map::Entry::Vacant(e) => {
+            let path = dir.join(format!("{table}.csv"));
+            Ok(e.insert(TableWriter::create(path)?))
+        }
+    }
+}
+
+fn get_or_create_rel_writer<'w>(
+    writers: &'w mut HashMap<(&'static str, &'static str), TableWriter>,
+    from: &'static str,
+    to: &'static str,
+    dir: &Path,
+) -> anyhow::Result<&'w mut TableWriter> {
+    match writers.entry((from, to)) {
+        std::collections::hash_map::Entry::Occupied(e) => Ok(e.into_mut()),
+        std::collections::hash_map::Entry::Vacant(e) => {
+            let path = dir.join(format!("{from}__{to}.csv"));
+            Ok(e.insert(TableWriter::create(path)?))
+        }
+    }
+}
+
+/// Escreve todos os CSVs de nó (por tabela) e aresta (por par
+/// source-table/target-table) prontos para `COPY ... FROM` (Task 5).
+///
+/// Label sem tabela (spec §5) → `panic!` com o uid do nó — índice inválido
+/// não deve seguir adiante em silêncio.
+pub fn write_all_csvs(
+    graph: &KnowledgeGraph,
+    repo_root: &Path,
+    out_dir: &Path,
+) -> anyhow::Result<CsvOutput> {
+    let strings = graph.strings();
+    let nodes_dir = out_dir.join("nodes");
+    let rels_dir = out_dir.join("rels");
+    std::fs::create_dir_all(&nodes_dir)?;
+    std::fs::create_dir_all(&rels_dir)?;
+
+    let mut node_writers: HashMap<&'static str, TableWriter> = HashMap::new();
+    let mut groups: HashMap<&str, Vec<Pending<'_>>> = HashMap::new();
+
+    // 1º passo: classifica cada nó (panic se label sem tabela); tabelas sem
+    // content (Folder/Community/Process) são emitidas direto — nunca têm
+    // arquivo para reler. As demais aguardam a leitura POR ARQUIVO abaixo.
+    for node in graph.nodes() {
+        let table = table_for_label(node.label).unwrap_or_else(|| {
+            panic!(
+                "nó sem tabela de destino no baseline CSV (spec §5): uid={}",
+                strings.get(node.uid)
+            )
+        });
+        let kind = table_kind(table);
+        let pending = Pending {
+            table,
+            kind,
+            uid: strings.get(node.uid),
+            name: strings.get(node.name),
+            file_path: strings.get(node.file),
+            start: node.start_line,
+            end: node.end_line,
+            exported: node.flags & FLAG_EXPORTED != 0,
+        };
+        if content_bearing(kind) {
+            groups.entry(pending.file_path).or_default().push(pending);
+        } else {
+            let w = get_or_create_node_writer(&mut node_writers, table, &nodes_dir)?;
+            w.write_row(&node_fields(&pending, ""))?;
+        }
+    }
+
+    // 2º passo: um único read_to_string por rel_path (ordem determinística),
+    // depois fatia o buffer para File (inteiro) e símbolos (span de linhas).
+    let mut rel_paths: Vec<&str> = groups.keys().copied().collect();
+    rel_paths.sort_unstable();
+    for rel_path in rel_paths {
+        let pendings = groups
+            .remove(rel_path)
+            .expect("chave veio de groups.keys()");
+        let content = if rel_path.is_empty() {
+            String::new()
+        } else {
+            match std::fs::read_to_string(repo_root.join(rel_path)) {
+                Ok(s) => s,
+                Err(e) => {
+                    eprintln!(
+                        "aviso: não foi possível ler '{rel_path}' para content CSV ({e}); usando content vazio"
+                    );
+                    String::new()
+                }
+            }
+        };
+        for p in &pendings {
+            let field_content = match p.kind {
+                TableKind::File => content.as_str(),
+                _ => slice_lines(&content, p.start, p.end),
+            };
+            let w = get_or_create_node_writer(&mut node_writers, p.table, &nodes_dir)?;
+            w.write_row(&node_fields(p, field_content))?;
+        }
+    }
+
+    // 3º passo: arestas roteadas por (tabela do source, tabela do target).
+    let mut rel_writers: HashMap<(&'static str, &'static str), TableWriter> = HashMap::new();
+    for edge in graph.edges() {
+        let src = graph.node(edge.source);
+        let dst = graph.node(edge.target);
+        let src_table = table_for_label(src.label).unwrap_or_else(|| {
+            panic!(
+                "aresta com source sem tabela no baseline CSV (spec §5): uid={}",
+                strings.get(src.uid)
+            )
+        });
+        let dst_table = table_for_label(dst.label).unwrap_or_else(|| {
+            panic!(
+                "aresta com target sem tabela no baseline CSV (spec §5): uid={}",
+                strings.get(dst.uid)
+            )
+        });
+        let confidence = format!("{:.2}", edge.confidence as f64 / 100.0);
+        let fields = vec![
+            strings.get(src.uid).to_string(),
+            strings.get(dst.uid).to_string(),
+            edge.ty.as_str().to_string(),
+            confidence,
+            strings.get(edge.reason).to_string(),
+            String::new(), // step
+        ];
+        let w = get_or_create_rel_writer(&mut rel_writers, src_table, dst_table, &rels_dir)?;
+        w.write_row(&fields)?;
+    }
+
+    // Fecha/flush tudo e soma bytes.
+    let mut node_csvs = Vec::with_capacity(node_writers.len());
+    let mut csv_bytes = 0u64;
+    for (table, mut w) in node_writers {
+        w.writer.flush()?;
+        csv_bytes += w.bytes;
+        node_csvs.push((table.to_string(), w.path, w.rows));
+    }
+    let mut rel_csvs = Vec::with_capacity(rel_writers.len());
+    for ((from, to), mut w) in rel_writers {
+        w.writer.flush()?;
+        csv_bytes += w.bytes;
+        rel_csvs.push((from.to_string(), to.to_string(), w.path, w.rows));
+    }
+
+    Ok(CsvOutput {
+        node_csvs,
+        rel_csvs,
+        csv_bytes,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn csv_field_escapes_rfc4180() {
+        assert_eq!(csv_field("plain"), "\"plain\"");
+        assert_eq!(csv_field("a\"b"), "\"a\"\"b\"");
+        assert_eq!(csv_field("a,b\nc"), "\"a,b\nc\"");
+        assert_eq!(csv_field("çãó"), "\"çãó\"");
+    }
+
+    #[test]
+    fn slice_lines_is_inclusive_1_based() {
+        let src = "l1\nl2\nl3\nl4\n";
+        assert_eq!(slice_lines(src, 2, 3), "l2\nl3");
+        assert_eq!(slice_lines(src, 1, 1), "l1");
+        assert_eq!(slice_lines(src, 4, 99), "l4"); // end além do arquivo satura
+    }
+
+    #[test]
+    fn write_all_csvs_routes_tables_pairs_and_confidence() {
+        use cartoengram_graph::{Edge, EdgeType, FLAG_EXPORTED, KnowledgeGraph, Node, NodeLabel};
+        let dir = tempfile::tempdir().unwrap();
+        let repo = dir.path().join("repo");
+        std::fs::create_dir_all(&repo).unwrap();
+        std::fs::write(repo.join("a.py"), "def top():\n    return 1\n").unwrap();
+
+        let mut g = KnowledgeGraph::new();
+        let mk = |g: &mut KnowledgeGraph, uid: &str, name: &str, file: &str, label, s, e, fl| {
+            let uid = g.intern(uid);
+            let name = g.intern(name);
+            let file = g.intern(file);
+            let lang = g.intern("python");
+            g.add_node(Node {
+                uid,
+                name,
+                file,
+                lang,
+                start_line: s,
+                end_line: e,
+                label,
+                flags: fl,
+            })
+        };
+        let f = mk(
+            &mut g,
+            "File:a.py",
+            "a.py",
+            "a.py",
+            NodeLabel::File,
+            0,
+            0,
+            0,
+        );
+        let t = mk(
+            &mut g,
+            "Function:a.py:top@1",
+            "top",
+            "a.py",
+            NodeLabel::Function,
+            1,
+            2,
+            FLAG_EXPORTED,
+        );
+        let r = g.intern("parse");
+        g.add_edge(Edge {
+            source: f,
+            target: t,
+            reason: r,
+            ty: EdgeType::Defines,
+            confidence: 100,
+        });
+        let r2 = g.intern("tier-1");
+        g.add_edge(Edge {
+            source: t,
+            target: t,
+            reason: r2,
+            ty: EdgeType::Calls,
+            confidence: 95,
+        });
+
+        let out = dir.path().join("csv");
+        std::fs::create_dir_all(&out).unwrap();
+        let res = write_all_csvs(&g, &repo, &out).unwrap();
+
+        let file_csv =
+            std::fs::read_to_string(&res.node_csvs.iter().find(|(t, ..)| t == "File").unwrap().1)
+                .unwrap();
+        assert!(
+            file_csv.contains("\"def top():\n    return 1\n\""),
+            "File.content = arquivo inteiro"
+        );
+        let fun_csv = std::fs::read_to_string(
+            &res.node_csvs
+                .iter()
+                .find(|(t, ..)| t == "Function")
+                .unwrap()
+                .1,
+        )
+        .unwrap();
+        assert!(
+            fun_csv.contains("\"def top():\n    return 1\""),
+            "símbolo = span 1..=2"
+        );
+        assert!(
+            fun_csv.contains("\"true\"") || fun_csv.contains("true"),
+            "isExported"
+        );
+
+        let pair = res
+            .rel_csvs
+            .iter()
+            .find(|(f2, t2, ..)| f2 == "Function" && t2 == "Function")
+            .unwrap();
+        let rel_csv = std::fs::read_to_string(&pair.2).unwrap();
+        assert!(rel_csv.contains("0.95"), "confidence 95 → 0.95");
+        let pair_ff = res
+            .rel_csvs
+            .iter()
+            .find(|(f2, t2, ..)| f2 == "File" && t2 == "Function")
+            .unwrap();
+        assert!(
+            std::fs::read_to_string(&pair_ff.2)
+                .unwrap()
+                .contains("1.00")
+        );
+        assert!(res.csv_bytes > 0);
+    }
+}
