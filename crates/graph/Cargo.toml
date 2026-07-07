@@ -1,10 +1,11 @@
 [package]
 name = "cartoengram-graph"
-description = "Compact in-memory knowledge graph: interned strings, u32 ids, packed nodes/edges"
+description = "Grafo de conhecimento compacto: strings interned, ids u32, nós/arestas empacotados"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
-license.workspace = true
 
 [dependencies]
 hashbrown = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
