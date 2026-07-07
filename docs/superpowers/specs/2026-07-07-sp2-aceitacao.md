@@ -10,7 +10,7 @@
 ## Commit avaliado
 
 - Branch: `sp2-persistencia-ladybugdb`
-- SHA: `4703455b954934f781474b6a35980b334941177`
+- SHA: `4703455b954934f781474b6a35980b334941177e`
 - Binário: `target/release/cartoengram` (build limpa, 32.42s)
 
 ## Critério 1 — Persist adiciona < 10 s ao GitNexus
@@ -102,21 +102,18 @@ Registro global em `~/.cartoengram/registry.json`. **Veredito: PASS.**
 
 Comando: `/usr/bin/time -v ./target/release/cartoengram analyze ~/apps/community/GitNexus --json` (executado novamente, sem limpar estado anterior).
 
-Números abaixo são da execução original (pré-fix, `SystemConfig::default()`). Pós-fix
-(buffer_pool 160MiB + max_num_threads(2)), a 2ª execução mediu: wall 3.09s, `persist_ms`
-2 268ms, peak RSS 388 599 808 B (≈388.6MB) — ver critérios 1 e 2 acima para a tabela
-completa antes/depois.
+| Métrica | Valor ANTES (`SystemConfig::default()`, 2ª execução / re-persist) | Valor DEPOIS (buffer_pool 160MiB + 2 threads, 2ª execução / re-persist) |
+|---|---|---|
+| Exit status | 0 | 0 |
+| Wall time | 4.21 s | 3.09 s |
+| `persist_ms` | 3 342 ms | 2 268 ms |
+| Peak RSS | 670 944 KB (≈687.05 MB) | 388 599 808 B (≈388.6 MB) |
+| `nodes_copied` / `edges_copied` | 13 154 / 22 253 (idêntico à 1ª execução) | 13 154 / 22 253 (idêntico à 1ª execução) |
+| `cartoengram list` após 2ª execução | 1 única linha `GitNexus`, `INDEXED AT` atualizado para `2026-07-07T20:27:13Z` (sem duplicação de entrada) | 1 única linha `GitNexus`, `INDEXED AT` atualizado (sem duplicação de entrada) |
 
-| Métrica | Valor |
-|---|---|
-| Exit status | 0 |
-| Wall time | 4.21 s |
-| `persist_ms` | 3 342 ms |
-| Peak RSS | 670 944 KB (≈687.05 MB) |
-| `nodes_copied` / `edges_copied` | 13 154 / 22 253 (idêntico à 1ª execução) |
-| `cartoengram list` após 2ª execução | 1 única linha `GitNexus`, `INDEXED AT` atualizado para `2026-07-07T20:27:13Z` (sem duplicação de entrada) |
+Ver critérios 1 e 2 acima para o processo completo de calibração (`buffer_pool_size(160MiB)` + `max_num_threads(2)`) e para os números da 1ª execução antes/depois.
 
-**Veredito critério 5: PASS.** O segundo `analyze` completou com exit 0, sem erro, fez swap sobre o índice já persistido (mesmas contagens de nós/arestas), e o registro global foi atualizado in-place (upsert, não duplicado).
+**Veredito critério 5: PASS (confirmado pós-fix).** O segundo `analyze` completou com exit 0 tanto antes quanto depois do fix de `buffer_pool_size`/`max_num_threads`, sem erro, fez swap sobre o índice já persistido (mesmas contagens de nós/arestas em ambos os casos), e o registro global foi atualizado in-place (upsert, não duplicado). Pós-fix, `persist_ms` e peak RSS da 2ª execução caíram na mesma proporção observada na 1ª execução (critérios 1 e 2), sem regressão no comportamento de swap/upsert.
 
 ## Veredito final
 
