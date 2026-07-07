@@ -1,5 +1,5 @@
 use cartoengram_ingest::{AnalyzeOptions, analyze};
-use cartoengram_store::{PersistContext, persist};
+use cartoengram_store::{GraphStore, LbugStore, PersistContext, persist};
 use lbug::{Connection, Database, SystemConfig};
 use std::path::Path;
 
@@ -85,4 +85,21 @@ fn failed_persist_preserves_previous_index() {
     assert!(count(&conn, "MATCH (f:File) RETURN COUNT(*)").contains('5'));
 
     persist(&graph, &ctx(&dest, home.path())).unwrap(); // re-persist limpa órfãos e substitui
+}
+
+#[test]
+fn graph_store_trait_delegates_to_free_function() {
+    let tmp = tempfile::tempdir().unwrap();
+    let home = tempfile::tempdir().unwrap();
+    let dest = tmp.path().join(".cartoengram");
+    let (graph, _) = analyze(&fixture(), &AnalyzeOptions::default()).unwrap();
+
+    let store: Box<dyn GraphStore> = Box::new(LbugStore);
+    let stats = store.persist(&graph, &ctx(&dest, home.path())).unwrap();
+    assert_eq!(stats.nodes_copied as usize, graph.node_count());
+    assert_eq!(stats.edges_copied as usize, graph.edge_count());
+
+    let db = Database::new(dest.join("lbug"), SystemConfig::default()).unwrap();
+    let conn = Connection::new(&db).unwrap();
+    assert!(count(&conn, "MATCH (f:File) RETURN COUNT(*)").contains('5'));
 }

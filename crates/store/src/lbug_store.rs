@@ -121,6 +121,23 @@ fn path_size(path: &Path) -> Result<u64> {
     Ok(total)
 }
 
+/// Backend de persistência para um `KnowledgeGraph` (spec §4: hedge para troca
+/// de engine — hoje só existe `LbugStore`, mas o CLI e outros consumidores
+/// devem depender do trait, não da função livre, quando possível).
+pub trait GraphStore {
+    fn persist(&self, graph: &KnowledgeGraph, ctx: &PersistContext) -> Result<PersistStats>;
+}
+
+/// Backend lbug (único hoje). Zero-sized: delega para a função livre
+/// `persist` abaixo, que continua pública e é o que a CLI usa diretamente.
+pub struct LbugStore;
+
+impl GraphStore for LbugStore {
+    fn persist(&self, graph: &KnowledgeGraph, ctx: &PersistContext) -> Result<PersistStats> {
+        persist(graph, ctx)
+    }
+}
+
 /// Persiste `graph` num índice LadybugDB consultável via Cypher em
 /// `ctx.dest_dir/lbug`, com atomic swap: DB temporária isolada → DDL → COPY
 /// bulk (CSVs streaming da Task 3) → close explícito da conexão → swap de 3
