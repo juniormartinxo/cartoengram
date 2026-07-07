@@ -113,8 +113,27 @@ pub fn persist(graph: &KnowledgeGraph, ctx: &PersistContext) -> Result<PersistSt
     let tmp_db = ctx.dest_dir.join(&nonce);
     let csv_dir = ctx.dest_dir.join(format!("{nonce}.csv"));
 
-    let db = Database::new(&tmp_db, SystemConfig::default())
-        .with_context(|| format!("criando DB lbug em '{}'", tmp_db.display()))?;
+    // `buffer_pool_size` explícito: o default (0 = auto-detect) do engine lbug
+    // dimensiona o buffer pool como fração da RAM do HOST, não do grafo/DB real
+    // (achado do Task 7 — RSS ≈700MB numa máquina com 98GiB de RAM para uma DB
+    // de ~51MB / grafo de ~3.6MB). Valores testados empiricamente contra o
+    // corpus real (GitNexus, ~450k LOC, Task 7 fix): 64MiB e 128MiB falham com
+    // "Buffer manager exception: Unable to allocate memory" durante o COPY
+    // (o pool não é só espelho do tamanho final da DB — o COPY bulk precisa de
+    // headroom extra em cima do arquivo final de ~51MB). 160MiB é o menor
+    // valor que completou o COPY com sucesso nesta carga; combinado com
+    // `max_num_threads(2)` (o default auto-detecta todos os cores do host,
+    // inflando RSS proporcionalmente ao paralelismo) o processo fica com RSS
+    // de pico ≈412-413MB — bem dentro do orçamento de <500MB da spec.
+    const BUFFER_POOL_SIZE_BYTES: u64 = 160 * 1024 * 1024;
+    const MAX_NUM_THREADS: u64 = 2;
+    let db = Database::new(
+        &tmp_db,
+        SystemConfig::default()
+            .buffer_pool_size(BUFFER_POOL_SIZE_BYTES)
+            .max_num_threads(MAX_NUM_THREADS),
+    )
+    .with_context(|| format!("criando DB lbug em '{}'", tmp_db.display()))?;
     let conn = Connection::new(&db).context("abrindo conexão lbug")?;
     for ddl in all_ddl() {
         conn.query(ddl)

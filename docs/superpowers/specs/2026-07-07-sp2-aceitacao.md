@@ -30,15 +30,19 @@ Baseline SP1 (sem persistência, mesmo repo): wall 1.12 s (docs/superpowers/spec
 
 ## Critério 2 — Peak RSS < 500 MB
 
-| Métrica | Valor medido (1ª execução) | Alvo | Veredito |
-|---|---|---|---|
-| Peak RSS (`time -v` Maximum resident set size) | 685 592 KB (≈ 702.05 MB / 669.5 MiB) | < 524 288 000 B (500 MB) | **FAIL** |
-| `peak_rss_bytes` (self-reportado no JSON) | 702 046 208 B | — | consistente com `time -v` (685592×1024 = 702046208, bate exato) |
-| `report.mem.total_bytes` (memória do grafo em RAM, auto-relatada) | 3 762 968 B (≈ 3.6 MB) | — | irrelevante frente ao RSS do processo |
+**Atualizado (fix de follow-up, mesma branch, commit posterior).** A causa (buffer pool do `lbug` auto-dimensionado pela RAM do host) identificada no Task 7 original foi corrigida em `crates/store/src/lbug_store.rs`: `Database::new` agora usa `SystemConfig::default().buffer_pool_size(160 MiB).max_num_threads(2)` em vez de `SystemConfig::default()`. Ver `.superpowers/sdd/task-7-fix-report.md` para o processo completo de calibração (64MiB e 128MiB falharam com "Buffer manager exception: Unable to allocate memory" durante o `COPY`; 160MiB foi o menor valor que completou com sucesso).
 
-**Veredito critério 2: FAIL.** O pico de RSS medido (≈702 MB) excede o orçamento de 500 MB em ≈40%, e é ≈11.7× maior que o baseline SP1 sem persistência (≈60 MB). A persistência **quebra o orçamento de memória do SP1**.
+| Métrica | Valor medido ANTES (1ª execução, `SystemConfig::default()`) | Valor medido DEPOIS (1ª execução, `buffer_pool_size(160MiB)` + `max_num_threads(2)`) | Alvo | Veredito |
+|---|---|---|---|---|
+| Peak RSS (`time -v` Maximum resident set size) | 685 592 KB (≈ 702.05 MB / 669.5 MiB) | 420 836 KB (≈ 430.9 MB / 411.0 MiB) | < 524 288 000 B (500 MB) | **PASS** |
+| `peak_rss_bytes` (self-reportado no JSON) | 702 046 208 B | 430 936 064 B | — | consistente com `time -v` em ambos os casos |
+| `report.mem.total_bytes` (memória do grafo em RAM, auto-relatada) | 3 762 968 B (≈ 3.6 MB) | 3 762 968 B (≈ 3.6 MB) | — | inalterado (grafo em si não mudou) |
 
-Nota de causa provável (apenas investigação, nenhuma mudança de código feita neste task): `crates/store/src/lbug_store.rs:116` chama `Database::new(&tmp_db, SystemConfig::default())`. O campo `buffer_pool_size` do `SystemConfig` do crate `lbug` (`~/.cargo/registry/.../lbug-0.18.0/src/database.rs`) tem default `0`, documentado como "Defaults to an auto-detected size" — ou seja, o buffer pool do LadybugDB é dimensionado automaticamente a partir da RAM da máquina hospedeira (98 GiB neste caso), não do tamanho real do grafo (DB final tem ~51 MB em disco). Isso é consistente com o RSS medido ser ~700 MB independentemente do grafo ser pequeno (13 154 nós / 22 253 arestas). Não foi feita nenhuma alteração de código para isso (fora de escopo deste task de aceitação); registrado como achado para follow-up (provável necessidade de configurar `buffer_pool_size` explícito em task futuro).
+Segunda execução (re-persist, índice já existente) DEPOIS do fix: Peak RSS = 395 968 KB (≈ 405.5 MB) — consistente com a 1ª execução, sem regressão.
+
+**Veredito critério 2: PASS.** Com `buffer_pool_size` explícito de 160 MiB e `max_num_threads(2)` (em vez do auto-detect de ambos, que escalava com a RAM/CPUs do host), o pico de RSS caiu de ≈702 MB para ≈411–431 MB, dentro do orçamento de 500 MB com ≈70–90 MB de margem. Testado em 6 execuções distintas (com e sem índice pré-existente) com RSS variando entre ≈385 MB e ≈431 MB — nenhuma excedeu o orçamento.
+
+Nota histórica (causa raiz original, achado do Task 7): `crates/store/src/lbug_store.rs:116` chamava `Database::new(&tmp_db, SystemConfig::default())`. O campo `buffer_pool_size` do `SystemConfig` do crate `lbug` (`~/.cargo/registry/.../lbug-0.18.0/src/database.rs`) tem default `0`, documentado como "Defaults to an auto-detected size" — o buffer pool era dimensionado a partir da RAM da máquina hospedeira (98 GiB), não do tamanho real do grafo (DB final ~51 MB em disco).
 
 ## Estatísticas de persistência (ambas execuções)
 
@@ -113,9 +117,9 @@ Comando: `/usr/bin/time -v ./target/release/cartoengram analyze ~/apps/community
 | Critério (spec §8) | Veredito | Nota |
 |---|---|---|
 | Persist adiciona < 10 s ao GitNexus | **PASS** | persist_ms 2.813s (1ª) / 3.342s (2ª); delta de wall ≈2.56s vs. baseline SP1 |
-| Peak RSS < 500 MB | **FAIL** | ≈702 MB (1ª execução), ≈687 MB (2ª); ≈11.7× o baseline SP1 sem persistência (≈60 MB); provável causa: `buffer_pool_size` auto-detectado do lbug proporcional à RAM da máquina (98 GiB), não ao tamanho do grafo |
+| Peak RSS < 500 MB | **PASS** (após fix) | Antes: ≈702 MB (1ª execução) / ≈687 MB (2ª) — causa: `buffer_pool_size` auto-detectado do lbug proporcional à RAM da máquina (98 GiB). Depois: ≈431 MB (1ª execução) / ≈405 MB (2ª), com `buffer_pool_size(160 MiB)` + `max_num_threads(2)` explícitos — ver `.superpowers/sdd/task-7-fix-report.md` |
 | 3 queries Cypher manuais provam "consultável via Cypher" (M1) | **PASS** | COUNT Function, caminho CALLS, content de símbolo — todas retornam dados reais e consistentes |
 | `cartoengram list` mostra o repo | **PASS** | 1 linha, dados corretos, registro global em `~/.cartoengram/registry.json` |
 | Segundo `analyze` (re-persist/swap em índice quente) sem erro | **PASS** | exit 0, contagens idênticas, registro atualizado sem duplicação |
 
-**Resultado geral do SP2: 4/5 critérios PASS, 1/5 FAIL (peak RSS).** A funcionalidade de persistência funciona corretamente (swap atômico, metadata, registry, queries Cypher reais, custo de tempo desprezível), mas **o orçamento de memória do SP1 (< 500 MB) é violado** pela execução com persistência, aparentemente devido ao dimensionamento automático do buffer pool do `lbug` em função da RAM do host em vez do tamanho dos dados. Recomenda-se follow-up para configurar `buffer_pool_size` explicitamente em `SystemConfig` (fora de escopo deste task de aceitação, que não introduz código novo).
+**Resultado geral do SP2 (após fix de follow-up): 5/5 critérios PASS.** A funcionalidade de persistência funciona corretamente (swap atômico, metadata, registry, queries Cypher reais, custo de tempo desprezível) e, após limitar `buffer_pool_size` (160 MiB) e `max_num_threads` (2) explicitamente em `SystemConfig` (em vez do auto-detect proporcional à RAM/CPUs do host), **o orçamento de memória de < 500 MB também é respeitado** (peak RSS ≈385–431 MB medido em múltiplas execuções). Detalhes do fix, calibração de `buffer_pool_size` e reverificação de correção (testes + 3 queries Cypher) em `.superpowers/sdd/task-7-fix-report.md`.
