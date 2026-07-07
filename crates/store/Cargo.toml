@@ -1,0 +1,16 @@
+[package]
+name = "cartoengram-store"
+description = "Persistência do grafo: trait GraphStore + backend LadybugDB (lbug)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+cartoengram-graph = { workspace = true }
+anyhow = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+lbug = "=0.18.0"
+
+[dev-dependencies]
+tempfile = { workspace = true }

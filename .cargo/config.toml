@@ -1,0 +1,12 @@
+# Workaround (SP2 Task 1 spike): o crate `lbug` 0.18.0 linka estaticamente `liblbug.a`
+# (pré-compilada ou buildada from-source), que embute `cpp-httplib` com suporte TLS via
+# OpenSSL (usado por `extension_installer.cpp` para baixar extensões do LadybugDB).
+# O build.rs do próprio `lbug` nunca emite `cargo:rustc-link-lib` para `ssl`/`crypto`
+# (o parâmetro `link_bundled_deps` está hardcoded como `false` em `link_libraries()`),
+# e um build.rs em crates/store emitindo esses link-libs não é propagado de forma
+# confiável ao link final de binários/testes que dependem de cartoengram-store
+# (comportamento observado empiricamente com cargo 1.8x — ver task-1-report.md).
+# `rustflags` aqui garante que cada invocação final do linker (bin/test) receba os
+# símbolos de OpenSSL do sistema (`libssl-dev` precisa estar instalado).
+[target.x86_64-unknown-linux-gnu]
+rustflags = ["-l", "ssl", "-l", "crypto"]
