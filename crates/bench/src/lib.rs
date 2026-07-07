@@ -1,4 +1,5 @@
 pub mod corpus;
+pub mod extract;
 pub mod measure;
 pub mod runner;
 
