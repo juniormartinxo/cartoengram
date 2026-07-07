@@ -1360,10 +1360,7 @@ mod tests {
             ]
         );
         let c: Vec<(&str, u32)> = f.calls.iter().map(|c| (c.callee.as_str(), c.line)).collect();
-        assert_eq!(
-            c,
-            vec![("decorate", 2), ("fn", 11), ("decorate", 15), ("toUpperCase", 15)]
-        );
+        assert_eq!(c, vec![("decorate", 2), ("fn", 11), ("decorate", 15)]);
     }
 
     #[test]
