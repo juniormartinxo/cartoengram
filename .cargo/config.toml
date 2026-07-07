@@ -1,12 +1,26 @@
-# Workaround (SP2 Task 1 spike): o crate `lbug` 0.18.0 linka estaticamente `liblbug.a`
-# (pré-compilada ou buildada from-source), que embute `cpp-httplib` com suporte TLS via
-# OpenSSL (usado por `extension_installer.cpp` para baixar extensões do LadybugDB).
-# O build.rs do próprio `lbug` nunca emite `cargo:rustc-link-lib` para `ssl`/`crypto`
-# (o parâmetro `link_bundled_deps` está hardcoded como `false` em `link_libraries()`),
-# e um build.rs em crates/store emitindo esses link-libs não é propagado de forma
-# confiável ao link final de binários/testes que dependem de cartoengram-store
-# (comportamento observado empiricamente com cargo 1.8x — ver task-1-report.md).
-# `rustflags` aqui garante que cada invocação final do linker (bin/test) receba os
-# símbolos de OpenSSL do sistema (`libssl-dev` precisa estar instalado).
+# Workaround de link do OpenSSL exigido pelo crate `lbug` 0.18.0 (cartoengram-store).
+#
+# Por quê: o `liblbug.a` estático (pré-compilado, baixado pelo build.rs do `lbug`) embute
+# `cpp-httplib` com TLS via OpenSSL (`extension_installer.cpp`), mas o build.rs do `lbug`
+# nunca emite `cargo:rustc-link-lib` para `ssl`/`crypto` (`link_bundled_deps` hardcoded
+# `false` em `link_libraries()`). Sem isso, o link final de qualquer binário/teste que
+# dependa de `cartoengram-store` falha com `undefined symbol: SSL_CTX_new` etc.
+#
+# Experimento controlado (Task 1 fix, ver task-1-report.md §Fix): um build.rs em
+# crates/store emitindo `cargo:rustc-link-lib=dylib=ssl/crypto` NÃO resolve — o Cargo
+# aplica essas flags apenas ao target de biblioteca do pacote (comportamento documentado
+# do cargo), e empiricamente `-lssl`/`-lcrypto` não chegam à linha final de link do
+# binário de teste (transcript em /tmp/task1-experiment.txt). Este rustflags é o único
+# mecanismo que funcionou.
+#
+# Blast radius: aplica-se a TODA invocação do rustc para x86_64-unknown-linux-gnu neste
+# workspace — ou seja, todos os crates (graph, ingest, cli, store) passam a exigir
+# `libssl-dev` (ou equivalente) instalado nessa plataforma para buildar.
+#
+# Portabilidade: NÃO há workaround equivalente aqui para aarch64-linux ou macOS; nesses
+# targets o link de `cartoengram-store` falhará com os mesmos `undefined symbol` de
+# OpenSSL — quem encontrar esse erro deve replicar a seção abaixo para o seu target
+# (ex.: `[target.aarch64-unknown-linux-gnu]`, com o OpenSSL de sistema/Homebrew no
+# caminho de busca do linker).
 [target.x86_64-unknown-linux-gnu]
 rustflags = ["-l", "ssl", "-l", "crypto"]
