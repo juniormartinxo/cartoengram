@@ -26,7 +26,12 @@ impl Interner {
     }
 
     pub fn intern(&mut self, s: &str) -> StrId {
-        let Self { buf, spans, table, hasher } = self;
+        let Self {
+            buf,
+            spans,
+            table,
+            hasher,
+        } = self;
         let hash = hasher.hash_one(s);
         if let Some(&id) = table.find(hash, |&id| {
             let (a, b) = spans[id.0 as usize];

@@ -97,16 +97,29 @@ fn build_bundle(language: Language, query_src: &str, lang_name: &str) -> LangBun
 static BUNDLES: LazyLock<[LangBundle; 5]> = LazyLock::new(|| {
     [
         build_bundle(tree_sitter_python::LANGUAGE.into(), PY_QUERY, "python"),
-        build_bundle(tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into(), TS_QUERY, "typescript"),
+        build_bundle(
+            tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into(),
+            TS_QUERY,
+            "typescript",
+        ),
         build_bundle(tree_sitter_typescript::LANGUAGE_TSX.into(), TS_QUERY, "tsx"),
-        build_bundle(tree_sitter_javascript::LANGUAGE.into(), JS_QUERY, "javascript"),
+        build_bundle(
+            tree_sitter_javascript::LANGUAGE.into(),
+            JS_QUERY,
+            "javascript",
+        ),
         build_bundle(tree_sitter_rust::LANGUAGE.into(), RS_QUERY, "rust"),
     ]
 });
 
 impl Lang {
-    pub const ALL: [Lang; 5] =
-        [Lang::Python, Lang::TypeScript, Lang::Tsx, Lang::JavaScript, Lang::Rust];
+    pub const ALL: [Lang; 5] = [
+        Lang::Python,
+        Lang::TypeScript,
+        Lang::Tsx,
+        Lang::JavaScript,
+        Lang::Rust,
+    ];
 
     pub fn from_path(path: &Path) -> Option<Lang> {
         match path.extension()?.to_str()? {

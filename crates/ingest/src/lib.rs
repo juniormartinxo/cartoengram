@@ -1,15 +1,15 @@
 //! Pipeline de ingestão do cartoengram: scan → structure → parse → build.
 
+mod build;
 mod languages;
 mod parse;
+mod pipeline;
 mod scan;
 mod structure;
-mod build;
-mod pipeline;
 
+pub use build::{BuildCounters, build_graph};
 pub use languages::{Lang, LangBundle};
-pub use parse::{extract_facts, parse_files, CallFact, DefFact, FileFacts, ParseOutput};
-pub use scan::{scan, ScanOutput, ScannedFile};
+pub use parse::{CallFact, DefFact, FileFacts, ParseOutput, extract_facts, parse_files};
+pub use pipeline::{AnalyzeOptions, AnalyzeReport, PhaseMs, analyze};
+pub use scan::{ScanOutput, ScannedFile, scan};
 pub use structure::build_structure;
-pub use build::{build_graph, BuildCounters};
-pub use pipeline::{analyze, AnalyzeOptions, AnalyzeReport, PhaseMs};

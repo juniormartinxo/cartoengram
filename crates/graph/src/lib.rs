@@ -5,8 +5,8 @@
 
 mod graph;
 mod interner;
-mod schema;
 mod jsonl;
+mod schema;
 
 pub use graph::{Edge, KnowledgeGraph, MemStats, Node, NodeId};
 pub use interner::{Interner, StrId};

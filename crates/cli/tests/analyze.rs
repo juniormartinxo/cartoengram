@@ -11,8 +11,17 @@ fn bin() -> Command {
 
 #[test]
 fn analyze_json_reports_counts() {
-    let out = bin().arg("analyze").arg(fixture()).arg("--json").output().unwrap();
-    assert!(out.status.success(), "stderr: {}", String::from_utf8_lossy(&out.stderr));
+    let out = bin()
+        .arg("analyze")
+        .arg(fixture())
+        .arg("--json")
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     let v: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
     let labels: Vec<(String, u64)> = v["report"]["nodes_by_label"]
         .as_array()
@@ -35,12 +44,28 @@ fn analyze_json_reports_counts() {
 fn out_dir_is_deterministic_across_runs_and_threads() {
     let d1 = tempfile::tempdir().unwrap();
     let d2 = tempfile::tempdir().unwrap();
-    assert!(bin().arg("analyze").arg(fixture()).arg("--out").arg(d1.path()).status().unwrap().success());
-    assert!(bin()
-        .arg("analyze").arg(fixture())
-        .arg("--out").arg(d2.path())
-        .arg("--threads").arg("1")
-        .status().unwrap().success());
+    assert!(
+        bin()
+            .arg("analyze")
+            .arg(fixture())
+            .arg("--out")
+            .arg(d1.path())
+            .status()
+            .unwrap()
+            .success()
+    );
+    assert!(
+        bin()
+            .arg("analyze")
+            .arg(fixture())
+            .arg("--out")
+            .arg(d2.path())
+            .arg("--threads")
+            .arg("1")
+            .status()
+            .unwrap()
+            .success()
+    );
     for f in ["nodes.jsonl", "edges.jsonl"] {
         let a = std::fs::read(d1.path().join(f)).unwrap();
         let b = std::fs::read(d2.path().join(f)).unwrap();
@@ -50,7 +75,11 @@ fn out_dir_is_deterministic_across_runs_and_threads() {
 
 #[test]
 fn missing_path_exits_1() {
-    let out = bin().arg("analyze").arg("/caminho/inexistente").output().unwrap();
+    let out = bin()
+        .arg("analyze")
+        .arg("/caminho/inexistente")
+        .output()
+        .unwrap();
     assert_eq!(out.status.code(), Some(1));
     assert!(!String::from_utf8_lossy(&out.stderr).is_empty());
 }

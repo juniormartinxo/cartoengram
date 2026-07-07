@@ -1,5 +1,5 @@
 use cartoengram_graph::write_jsonl;
-use cartoengram_ingest::{analyze, AnalyzeOptions};
+use cartoengram_ingest::{AnalyzeOptions, analyze};
 use std::path::Path;
 
 fn run_fixture() -> (String, String) {
@@ -11,7 +11,10 @@ fn run_fixture() -> (String, String) {
     let mut nodes = Vec::new();
     let mut edges = Vec::new();
     write_jsonl(&graph, &mut nodes, &mut edges).unwrap();
-    (String::from_utf8(nodes).unwrap(), String::from_utf8(edges).unwrap())
+    (
+        String::from_utf8(nodes).unwrap(),
+        String::from_utf8(edges).unwrap(),
+    )
 }
 
 #[test]
@@ -33,7 +36,10 @@ fn fixture_matches_golden() {
 #[test]
 fn deterministic_across_thread_counts() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixture");
-    let single = AnalyzeOptions { threads: Some(1), ..Default::default() };
+    let single = AnalyzeOptions {
+        threads: Some(1),
+        ..Default::default()
+    };
     let (g1, _) = analyze(&root, &AnalyzeOptions::default()).unwrap();
     let (g2, _) = analyze(&root, &single).unwrap();
     let dump = |g: &cartoengram_graph::KnowledgeGraph| {

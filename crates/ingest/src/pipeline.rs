@@ -16,7 +16,10 @@ pub struct AnalyzeOptions {
 
 impl Default for AnalyzeOptions {
     fn default() -> Self {
-        AnalyzeOptions { max_file_size: 1_500_000, threads: None }
+        AnalyzeOptions {
+            max_file_size: 1_500_000,
+            threads: None,
+        }
     }
 }
 
@@ -51,7 +54,10 @@ fn sorted_counts(map: HashMap<&'static str, u32>) -> Vec<(String, u32)> {
 }
 
 /// scan → structure → parse → build (spec §7). Erro só por ambiente (spec §8).
-pub fn analyze(root: &Path, opts: &AnalyzeOptions) -> anyhow::Result<(KnowledgeGraph, AnalyzeReport)> {
+pub fn analyze(
+    root: &Path,
+    opts: &AnalyzeOptions,
+) -> anyhow::Result<(KnowledgeGraph, AnalyzeReport)> {
     let t = Instant::now();
     let scanned = scan(root, opts.max_file_size)?;
     let scan_ms = t.elapsed().as_millis() as u64;
@@ -92,7 +98,12 @@ pub fn analyze(root: &Path, opts: &AnalyzeOptions) -> anyhow::Result<(KnowledgeG
         calls_without_enclosing: counters.calls_without_enclosing,
         nodes_by_label: sorted_counts(nodes_by_label),
         edges_by_type: sorted_counts(edges_by_type),
-        phase_ms: PhaseMs { scan: scan_ms, structure: structure_ms, parse: parse_ms, build: build_ms },
+        phase_ms: PhaseMs {
+            scan: scan_ms,
+            structure: structure_ms,
+            parse: parse_ms,
+            build: build_ms,
+        },
         mem: graph.mem_stats(),
     };
     Ok((graph, report))

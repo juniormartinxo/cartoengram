@@ -1,5 +1,5 @@
-use crate::graph::KnowledgeGraph;
 use crate::FLAG_EXPORTED;
+use crate::graph::KnowledgeGraph;
 use serde::Serialize;
 use std::io::Write;
 
@@ -63,7 +63,7 @@ pub fn write_jsonl(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Edge, EdgeType, KnowledgeGraph, Node, NodeLabel, FLAG_EXPORTED};
+    use crate::{Edge, EdgeType, FLAG_EXPORTED, KnowledgeGraph, Node, NodeLabel};
 
     #[test]
     fn writes_expected_lines() {
@@ -73,19 +73,35 @@ mod tests {
         let file = g.intern("src/a.ts");
         let lang = g.intern("typescript");
         let a = g.add_node(Node {
-            uid: uid_a, name: name_a, file, lang,
-            start_line: 0, end_line: 0,
-            label: NodeLabel::File, flags: 0,
+            uid: uid_a,
+            name: name_a,
+            file,
+            lang,
+            start_line: 0,
+            end_line: 0,
+            label: NodeLabel::File,
+            flags: 0,
         });
         let uid_f = g.intern("Function:src/a.ts:foo@10");
         let name_f = g.intern("foo");
         let f = g.add_node(Node {
-            uid: uid_f, name: name_f, file, lang,
-            start_line: 10, end_line: 18,
-            label: NodeLabel::Function, flags: FLAG_EXPORTED,
+            uid: uid_f,
+            name: name_f,
+            file,
+            lang,
+            start_line: 10,
+            end_line: 18,
+            label: NodeLabel::Function,
+            flags: FLAG_EXPORTED,
         });
         let reason = g.intern("parse");
-        g.add_edge(Edge { source: a, target: f, reason, ty: EdgeType::Defines, confidence: 100 });
+        g.add_edge(Edge {
+            source: a,
+            target: f,
+            reason,
+            ty: EdgeType::Defines,
+            confidence: 100,
+        });
 
         let mut nodes = Vec::new();
         let mut edges = Vec::new();

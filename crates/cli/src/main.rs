@@ -1,12 +1,16 @@
 use anyhow::Context;
 use cartoengram_graph::write_jsonl;
-use cartoengram_ingest::{analyze, AnalyzeOptions, AnalyzeReport};
+use cartoengram_ingest::{AnalyzeOptions, AnalyzeReport, analyze};
 use clap::{Parser, Subcommand};
 use std::io::Write;
 use std::path::PathBuf;
 
 #[derive(Parser)]
-#[command(name = "cartoengram", version, about = "Indexador de código com grafo compacto")]
+#[command(
+    name = "cartoengram",
+    version,
+    about = "Indexador de código com grafo compacto"
+)]
 struct Cli {
     #[command(subcommand)]
     cmd: Cmd,
@@ -93,17 +97,28 @@ fn print_text_report(report: &AnalyzeReport, rss: Option<u64>) {
 fn run() -> anyhow::Result<()> {
     let cli = Cli::parse();
     match cli.cmd {
-        Cmd::Analyze { path, out, json, threads, max_file_size } => {
-            let opts = AnalyzeOptions { max_file_size, threads };
+        Cmd::Analyze {
+            path,
+            out,
+            json,
+            threads,
+            max_file_size,
+        } => {
+            let opts = AnalyzeOptions {
+                max_file_size,
+                threads,
+            };
             let (graph, report) = analyze(&path, &opts)?;
             if let Some(dir) = &out {
                 std::fs::create_dir_all(dir)
                     .with_context(|| format!("criando --out {}", dir.display()))?;
                 let mut nodes = std::io::BufWriter::new(
-                    std::fs::File::create(dir.join("nodes.jsonl")).context("criando nodes.jsonl")?,
+                    std::fs::File::create(dir.join("nodes.jsonl"))
+                        .context("criando nodes.jsonl")?,
                 );
                 let mut edges = std::io::BufWriter::new(
-                    std::fs::File::create(dir.join("edges.jsonl")).context("criando edges.jsonl")?,
+                    std::fs::File::create(dir.join("edges.jsonl"))
+                        .context("criando edges.jsonl")?,
                 );
                 write_jsonl(&graph, &mut nodes, &mut edges).context("escrevendo JSONL")?;
                 nodes.flush()?;

@@ -2,7 +2,7 @@ use crate::languages::Lang;
 use crate::scan::ScannedFile;
 use cartoengram_graph::NodeLabel;
 use rayon::prelude::*;
-use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use streaming_iterator::StreamingIterator;
 use tree_sitter::{Node as TsNode, Parser, QueryCursor};
 
@@ -112,9 +112,7 @@ pub fn extract_facts(parser: &mut Parser, lang: Lang, rel_path: &str, source: &s
         let mut name_node: Option<TsNode> = None;
         let mut call_node: Option<TsNode> = None;
         for cap in m.captures {
-            if let Some(&(_, label)) =
-                bundle.def_caps.iter().find(|&&(idx, _)| idx == cap.index)
-            {
+            if let Some(&(_, label)) = bundle.def_caps.iter().find(|&&(idx, _)| idx == cap.index) {
                 def = Some((label, cap.node));
             } else if cap.index == bundle.cap_name {
                 name_node = Some(cap.node);
@@ -220,8 +218,11 @@ mod tests {
             Lang::Python,
             "def top(x):\n    return helper(x)\n\nclass Greeter:\n    def greet(self):\n        return top(1)\n\ndef _private():\n    pass\n",
         );
-        let d: Vec<(&str, NodeLabel, bool)> =
-            f.defs.iter().map(|d| (d.name.as_str(), d.label, d.exported)).collect();
+        let d: Vec<(&str, NodeLabel, bool)> = f
+            .defs
+            .iter()
+            .map(|d| (d.name.as_str(), d.label, d.exported))
+            .collect();
         assert_eq!(
             d,
             vec![
@@ -231,7 +232,11 @@ mod tests {
                 ("_private", NodeLabel::Function, false),
             ]
         );
-        let c: Vec<(&str, u32)> = f.calls.iter().map(|c| (c.callee.as_str(), c.line)).collect();
+        let c: Vec<(&str, u32)> = f
+            .calls
+            .iter()
+            .map(|c| (c.callee.as_str(), c.line))
+            .collect();
         assert_eq!(c, vec![("helper", 2), ("top", 6)]);
         assert!(!f.syntax_errors);
         assert_eq!(f.loc, 9);
@@ -243,8 +248,11 @@ mod tests {
             Lang::TypeScript,
             "export function greet(name: string): string {\n  return decorate(name);\n}\n\nfunction decorate(s: string): string {\n  return s;\n}\n\nexport class Registry {\n  register(fn: () => void): void {\n    fn();\n  }\n}\n\nexport const shout = (s: string) => decorate(s);\n",
         );
-        let d: Vec<(&str, NodeLabel, bool)> =
-            f.defs.iter().map(|d| (d.name.as_str(), d.label, d.exported)).collect();
+        let d: Vec<(&str, NodeLabel, bool)> = f
+            .defs
+            .iter()
+            .map(|d| (d.name.as_str(), d.label, d.exported))
+            .collect();
         assert_eq!(
             d,
             vec![
@@ -255,7 +263,11 @@ mod tests {
                 ("shout", NodeLabel::Function, true),
             ]
         );
-        let c: Vec<(&str, u32)> = f.calls.iter().map(|c| (c.callee.as_str(), c.line)).collect();
+        let c: Vec<(&str, u32)> = f
+            .calls
+            .iter()
+            .map(|c| (c.callee.as_str(), c.line))
+            .collect();
         assert_eq!(c, vec![("decorate", 2), ("fn", 11), ("decorate", 15)]);
     }
 
@@ -278,8 +290,11 @@ mod tests {
             Lang::JavaScript,
             "class App {\n  run() {\n    return format(\"go\");\n  }\n}\n\nfunction format(s) {\n  return s + \"!\";\n}\n\nconst boot = () => new App().run();\n",
         );
-        let d: Vec<(&str, NodeLabel, bool)> =
-            f.defs.iter().map(|d| (d.name.as_str(), d.label, d.exported)).collect();
+        let d: Vec<(&str, NodeLabel, bool)> = f
+            .defs
+            .iter()
+            .map(|d| (d.name.as_str(), d.label, d.exported))
+            .collect();
         assert_eq!(
             d,
             vec![
@@ -289,7 +304,11 @@ mod tests {
                 ("boot", NodeLabel::Function, false),
             ]
         );
-        let c: Vec<(&str, u32)> = f.calls.iter().map(|c| (c.callee.as_str(), c.line)).collect();
+        let c: Vec<(&str, u32)> = f
+            .calls
+            .iter()
+            .map(|c| (c.callee.as_str(), c.line))
+            .collect();
         assert_eq!(c, vec![("format", 3), ("run", 11)]);
     }
 
@@ -299,8 +318,11 @@ mod tests {
             Lang::Rust,
             "pub struct Engine {\n    count: u32,\n}\n\nimpl Engine {\n    pub fn tick(&mut self) {\n        self.count += 1;\n        log(self.count);\n    }\n}\n\nfn log(n: u32) {\n    println!(\"tick {n}\");\n}\n\npub fn main() {\n    let mut e = Engine { count: 0 };\n    e.tick();\n}\n",
         );
-        let d: Vec<(&str, NodeLabel, bool)> =
-            f.defs.iter().map(|d| (d.name.as_str(), d.label, d.exported)).collect();
+        let d: Vec<(&str, NodeLabel, bool)> = f
+            .defs
+            .iter()
+            .map(|d| (d.name.as_str(), d.label, d.exported))
+            .collect();
         assert_eq!(
             d,
             vec![
@@ -310,7 +332,11 @@ mod tests {
                 ("main", NodeLabel::Function, true),
             ]
         );
-        let c: Vec<(&str, u32)> = f.calls.iter().map(|c| (c.callee.as_str(), c.line)).collect();
+        let c: Vec<(&str, u32)> = f
+            .calls
+            .iter()
+            .map(|c| (c.callee.as_str(), c.line))
+            .collect();
         assert_eq!(c, vec![("log", 8), ("tick", 18)]);
     }
 

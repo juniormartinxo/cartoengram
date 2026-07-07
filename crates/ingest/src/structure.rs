@@ -14,12 +14,27 @@ fn add_named_node(
     let name = graph.intern(name);
     let file = graph.intern(file);
     let lang = graph.intern(lang);
-    graph.add_node(Node { uid, name, file, lang, start_line: 0, end_line: 0, label, flags: 0 })
+    graph.add_node(Node {
+        uid,
+        name,
+        file,
+        lang,
+        start_line: 0,
+        end_line: 0,
+        label,
+        flags: 0,
+    })
 }
 
 fn contains(graph: &mut KnowledgeGraph, parent: NodeId, child: NodeId) {
     let reason = graph.intern("structure");
-    graph.add_edge(Edge { source: parent, target: child, reason, ty: EdgeType::Contains, confidence: 100 });
+    graph.add_edge(Edge {
+        source: parent,
+        target: child,
+        reason,
+        ty: EdgeType::Contains,
+        confidence: 100,
+    });
 }
 
 /// Folder raiz `Folder:.` + Folders intermediários + Files + CONTAINS.

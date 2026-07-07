@@ -1,5 +1,5 @@
 use crate::parse::FileFacts;
-use cartoengram_graph::{Edge, EdgeType, KnowledgeGraph, Node, NodeId, FLAG_EXPORTED};
+use cartoengram_graph::{Edge, EdgeType, FLAG_EXPORTED, KnowledgeGraph, Node, NodeId};
 use hashbrown::HashMap;
 
 #[derive(Debug, Default, Clone, Copy)]
@@ -26,7 +26,13 @@ pub fn build_graph(graph: &mut KnowledgeGraph, facts: &[FileFacts]) -> BuildCoun
         let mut def_ids: Vec<NodeId> = Vec::with_capacity(f.defs.len());
         let mut by_name: HashMap<&str, NodeId> = HashMap::new();
         for d in &f.defs {
-            let uid = format!("{}:{}:{}@{}", d.label.as_str(), f.rel_path, d.name, d.start_line);
+            let uid = format!(
+                "{}:{}:{}@{}",
+                d.label.as_str(),
+                f.rel_path,
+                d.name,
+                d.start_line
+            );
             let uid = graph.intern(&uid);
             let name = graph.intern(&d.name);
             let id = graph.add_node(Node {
@@ -84,10 +90,10 @@ pub fn build_graph(graph: &mut KnowledgeGraph, facts: &[FileFacts]) -> BuildCoun
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Lang;
     use crate::parse::{CallFact, DefFact, FileFacts};
     use crate::scan::ScannedFile;
     use crate::structure::build_structure;
-    use crate::Lang;
     use cartoengram_graph::{EdgeType, KnowledgeGraph, NodeLabel};
 
     fn scanned(rel: &str, lang: Lang) -> ScannedFile {
@@ -100,13 +106,22 @@ mod tests {
     }
 
     fn def(label: NodeLabel, name: &str, start: u32, end: u32) -> DefFact {
-        DefFact { label, name: name.to_string(), start_line: start, end_line: end, exported: true }
+        DefFact {
+            label,
+            name: name.to_string(),
+            start_line: start,
+            end_line: end,
+            exported: true,
+        }
     }
 
     #[test]
     fn structure_creates_folders_files_contains_once() {
         let mut g = KnowledgeGraph::new();
-        let files = vec![scanned("src/core/a.rs", Lang::Rust), scanned("src/core/b.rs", Lang::Rust)];
+        let files = vec![
+            scanned("src/core/a.rs", Lang::Rust),
+            scanned("src/core/b.rs", Lang::Rust),
+        ];
         build_structure(&mut g, &files);
         // Folder:. , Folder:src, Folder:src/core, File×2
         assert_eq!(g.node_count(), 5);
@@ -130,10 +145,22 @@ mod tests {
                 def(NodeLabel::Method, "greet", 8, 9),
             ],
             calls: vec![
-                CallFact { callee: "helper".to_string(), line: 2 },
-                CallFact { callee: "top".to_string(), line: 9 },
-                CallFact { callee: "unknown_fn".to_string(), line: 9 },
-                CallFact { callee: "orphan".to_string(), line: 7 },
+                CallFact {
+                    callee: "helper".to_string(),
+                    line: 2,
+                },
+                CallFact {
+                    callee: "top".to_string(),
+                    line: 9,
+                },
+                CallFact {
+                    callee: "unknown_fn".to_string(),
+                    line: 9,
+                },
+                CallFact {
+                    callee: "orphan".to_string(),
+                    line: 7,
+                },
             ],
             syntax_errors: false,
         }];
@@ -143,14 +170,23 @@ mod tests {
             .edges_of_type(EdgeType::Calls)
             .map(|e| {
                 let s = g.strings();
-                (s.get(g.node(e.source).uid).to_string(), s.get(g.node(e.target).uid).to_string())
+                (
+                    s.get(g.node(e.source).uid).to_string(),
+                    s.get(g.node(e.target).uid).to_string(),
+                )
             })
             .collect();
         assert_eq!(
             calls,
             vec![
-                ("Function:a.py:top@1".to_string(), "Function:a.py:helper@4".to_string()),
-                ("Method:a.py:greet@8".to_string(), "Function:a.py:top@1".to_string()),
+                (
+                    "Function:a.py:top@1".to_string(),
+                    "Function:a.py:helper@4".to_string()
+                ),
+                (
+                    "Method:a.py:greet@8".to_string(),
+                    "Function:a.py:top@1".to_string()
+                ),
             ]
         );
         // unknown_fn: com enclosing (greet) mas sem alvo → unresolved.
@@ -176,11 +212,17 @@ mod tests {
                 def(NodeLabel::Function, "inner", 2, 5),
                 def(NodeLabel::Function, "leaf", 9, 10),
             ],
-            calls: vec![CallFact { callee: "leaf".to_string(), line: 3 }],
+            calls: vec![CallFact {
+                callee: "leaf".to_string(),
+                line: 3,
+            }],
             syntax_errors: false,
         }];
         build_graph(&mut g, &facts);
         let e = g.edges_of_type(EdgeType::Calls).next().unwrap();
-        assert_eq!(g.strings().get(g.node(e.source).uid), "Function:n.py:inner@2");
+        assert_eq!(
+            g.strings().get(g.node(e.source).uid),
+            "Function:n.py:inner@2"
+        );
     }
 }

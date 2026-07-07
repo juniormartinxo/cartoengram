@@ -102,7 +102,9 @@ impl KnowledgeGraph {
     }
 
     pub fn edges_of_type(&self, ty: EdgeType) -> impl Iterator<Item = &Edge> {
-        self.edges_by_type[ty.index()].iter().map(|&i| &self.edges[i as usize])
+        self.edges_by_type[ty.index()]
+            .iter()
+            .map(|&i| &self.edges[i as usize])
     }
 
     pub fn node_count(&self) -> usize {
@@ -120,14 +122,22 @@ impl KnowledgeGraph {
         let uid_index_bytes =
             self.node_by_uid.capacity() * (std::mem::size_of::<(StrId, NodeId)>() + 1);
         let type_index_bytes = self.edges_by_type.capacity() * std::mem::size_of::<Vec<u32>>()
-            + self.edges_by_type.iter().map(|v| v.capacity() * std::mem::size_of::<u32>()).sum::<usize>();
+            + self
+                .edges_by_type
+                .iter()
+                .map(|v| v.capacity() * std::mem::size_of::<u32>())
+                .sum::<usize>();
         MemStats {
             nodes_bytes,
             edges_bytes,
             interner_bytes,
             uid_index_bytes,
             type_index_bytes,
-            total_bytes: nodes_bytes + edges_bytes + interner_bytes + uid_index_bytes + type_index_bytes,
+            total_bytes: nodes_bytes
+                + edges_bytes
+                + interner_bytes
+                + uid_index_bytes
+                + type_index_bytes,
         }
     }
 }
@@ -150,9 +160,14 @@ mod tests {
         let file = g.intern("f.rs");
         let lang = g.intern("rust");
         g.add_node(Node {
-            uid, name, file, lang,
-            start_line: 1, end_line: 2,
-            label, flags: 0,
+            uid,
+            name,
+            file,
+            lang,
+            start_line: 1,
+            end_line: 2,
+            label,
+            flags: 0,
         })
     }
 
@@ -179,8 +194,20 @@ mod tests {
         let a = node(&mut g, "File:a.rs", NodeLabel::File);
         let b = node(&mut g, "Function:a.rs:x@1", NodeLabel::Function);
         let reason = g.intern("parse");
-        g.add_edge(Edge { source: a, target: b, reason, ty: EdgeType::Defines, confidence: 100 });
-        g.add_edge(Edge { source: b, target: b, reason, ty: EdgeType::Calls, confidence: 95 });
+        g.add_edge(Edge {
+            source: a,
+            target: b,
+            reason,
+            ty: EdgeType::Defines,
+            confidence: 100,
+        });
+        g.add_edge(Edge {
+            source: b,
+            target: b,
+            reason,
+            ty: EdgeType::Calls,
+            confidence: 95,
+        });
         assert_eq!(g.edge_count(), 2);
         assert_eq!(g.edges_of_type(EdgeType::Defines).count(), 1);
         assert_eq!(g.edges_of_type(EdgeType::Calls).count(), 1);
@@ -192,14 +219,24 @@ mod tests {
         let mut g = KnowledgeGraph::new();
         let a = node(&mut g, "File:a.rs", NodeLabel::File);
         let reason = g.intern("structure");
-        g.add_edge(Edge { source: a, target: a, reason, ty: EdgeType::Contains, confidence: 100 });
+        g.add_edge(Edge {
+            source: a,
+            target: a,
+            reason,
+            ty: EdgeType::Contains,
+            confidence: 100,
+        });
         let m = g.mem_stats();
         assert!(m.nodes_bytes > 0);
         assert!(m.edges_bytes > 0);
         assert!(m.interner_bytes > 0);
         assert_eq!(
             m.total_bytes,
-            m.nodes_bytes + m.edges_bytes + m.interner_bytes + m.uid_index_bytes + m.type_index_bytes
+            m.nodes_bytes
+                + m.edges_bytes
+                + m.interner_bytes
+                + m.uid_index_bytes
+                + m.type_index_bytes
         );
     }
 }

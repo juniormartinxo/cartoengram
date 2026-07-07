@@ -1,5 +1,5 @@
 use crate::languages::Lang;
-use anyhow::{bail, Context};
+use anyhow::{Context, bail};
 use std::path::{Path, PathBuf};
 
 #[derive(Clone, Debug)]
@@ -27,15 +27,15 @@ pub fn scan(root: &Path, max_file_size: u64) -> anyhow::Result<ScanOutput> {
         .with_context(|| format!("sem acesso ao root: {}", root.display()))?;
     let mut files = Vec::new();
     let mut skipped_too_large: u32 = 0;
-    let walker = ignore::WalkBuilder::new(&root)
-        .require_git(false)
-        .build();
+    let walker = ignore::WalkBuilder::new(&root).require_git(false).build();
     for entry in walker {
         let Ok(entry) = entry else { continue };
         if !entry.file_type().is_some_and(|t| t.is_file()) {
             continue;
         }
-        let Some(lang) = Lang::from_path(entry.path()) else { continue };
+        let Some(lang) = Lang::from_path(entry.path()) else {
+            continue;
+        };
         let size = entry.metadata().map(|m| m.len()).unwrap_or(0);
         if size > max_file_size {
             skipped_too_large += 1;
@@ -47,10 +47,18 @@ pub fn scan(root: &Path, max_file_size: u64) -> anyhow::Result<ScanOutput> {
             .expect("entry sempre sob root")
             .to_string_lossy()
             .replace('\\', "/");
-        files.push(ScannedFile { rel_path, abs_path: entry.path().to_path_buf(), lang, size });
+        files.push(ScannedFile {
+            rel_path,
+            abs_path: entry.path().to_path_buf(),
+            lang,
+            size,
+        });
     }
     files.sort_by(|a, b| a.rel_path.cmp(&b.rel_path));
-    Ok(ScanOutput { files, skipped_too_large })
+    Ok(ScanOutput {
+        files,
+        skipped_too_large,
+    })
 }
 
 #[cfg(test)]
