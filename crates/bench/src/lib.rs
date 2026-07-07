@@ -329,3 +329,29 @@ fn run_with(cli: &Cli) -> Result<()> {
 
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // `tool_args` é a função mais consequente da task: é ela que garante os
+    // flags fixos do design (§Global Constraints). Incluir --embeddings/
+    // --skills por acidente mudaria o que está sendo medido (download/
+    // inferência de modelo em vez de indexação) — regressão silenciosa que
+    // nenhum outro teste detectaria, já que é uma função pura sem I/O.
+    #[test]
+    fn cartoengram_args_are_analyze_path_json_without_embeddings_or_skills() {
+        let args = tool_args(Tool::Cartoengram, "algum/path");
+        assert_eq!(args, vec!["analyze", "algum/path", "--json"]);
+        assert!(!args.contains(&"--embeddings"));
+        assert!(!args.contains(&"--skills"));
+    }
+
+    #[test]
+    fn gitnexus_args_are_analyze_path_force_without_embeddings_or_skills() {
+        let args = tool_args(Tool::Gitnexus, "algum/path");
+        assert_eq!(args, vec!["analyze", "algum/path", "--force"]);
+        assert!(!args.contains(&"--embeddings"));
+        assert!(!args.contains(&"--skills"));
+    }
+}
