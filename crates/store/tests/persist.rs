@@ -103,3 +103,26 @@ fn graph_store_trait_delegates_to_free_function() {
     let conn = Connection::new(&db).unwrap();
     assert!(count(&conn, "MATCH (f:File) RETURN COUNT(*)").contains('5'));
 }
+
+#[test]
+fn persist_dest_dir_with_single_quote_in_path() {
+    // repo_root/dest_dir são derivados do path do repo (user-controlled — ex.:
+    // um clone sob `~/dev/john's-projects/repo`); os CSVs de staging e o
+    // arquivo da DB temporária vivem sob dest_dir, e seus paths são
+    // interpolados literalmente nas queries `COPY ... FROM '<path>'`. Sem
+    // escaping, um path com aspas simples quebra a query Cypher.
+    let tmp = tempfile::tempdir().unwrap();
+    let home = tempfile::tempdir().unwrap();
+    let quoted_root = tmp.path().join("it's-a-test");
+    std::fs::create_dir_all(&quoted_root).unwrap();
+    let dest = quoted_root.join(".cartoengram");
+    let (graph, _) = analyze(&fixture(), &AnalyzeOptions::default()).unwrap();
+    let stats = persist(&graph, &ctx(&dest, home.path()))
+        .expect("persist() deve suportar dest_dir com aspas simples no path");
+    assert_eq!(stats.nodes_copied as usize, graph.node_count());
+    assert_eq!(stats.edges_copied as usize, graph.edge_count());
+
+    let db = Database::new(dest.join("lbug"), SystemConfig::default()).unwrap();
+    let conn = Connection::new(&db).unwrap();
+    assert!(count(&conn, "MATCH (f:File) RETURN COUNT(*)").contains('5'));
+}

@@ -74,6 +74,24 @@ const BUFFER_POOL_SIZE_BYTES: u64 = 160 * 1024 * 1024;
 /// `persist_ms`, medido antes/depois).
 const MAX_NUM_THREADS: u64 = 2;
 
+/// Escapa aspas simples para uso dentro de um literal string Cypher (`'...'`)
+/// nas queries `COPY ... FROM '<path>'` abaixo. `dest_dir` (e portanto os
+/// paths de CSV/DB temporária que compõem esses literais) deriva de
+/// `ctx.repo_root`, que é CONTROLADO PELO USUÁRIO (o path do repo passado à
+/// CLI) — um repo clonado sob um diretório com aspas simples no nome (ex.:
+/// `~/dev/john's-projects/repo`) produziria um literal Cypher inválido/quebrado
+/// sem este escaping. A convenção usual de SQL/Cypher (dobrar a aspa: `'` →
+/// `''`) NÃO funciona aqui — testado empiricamente contra o parser real do
+/// engine lbug, que trata o literal do path do `COPY ... FROM` de forma mais
+/// simples que uma string Cypher comum: ele fecha o literal na primeira aspa
+/// simples encontrada (não reconhece `''` como uma aspa escapada), rejeitando
+/// a query com "extraneous input" no restante do path. Escaping com backslash
+/// (`'` → `\'`) é o que o parser de fato aceita; confirmado empiricamente em
+/// `persist_dest_dir_with_single_quote_in_path` (crates/store/tests/persist.rs).
+fn escape_cypher_path(path: &Path) -> String {
+    path.display().to_string().replace('\'', "\\'")
+}
+
 /// Remove uma entrada (arquivo OU diretório) — o engine lbug guarda a DB como
 /// um arquivo único (não um diretório); a área de staging dos CSVs, ao
 /// contrário, é um diretório de verdade. `remove_dir_all` falha em arquivos,
@@ -191,7 +209,7 @@ pub fn persist(graph: &KnowledgeGraph, ctx: &PersistContext) -> Result<PersistSt
     for (table, path, rows) in &csv_out.node_csvs {
         conn.query(&format!(
             "COPY `{table}` FROM '{}' (PARALLEL=FALSE)",
-            path.display()
+            escape_cypher_path(path)
         ))
         .with_context(|| format!("COPY `{table}` FROM '{}'", path.display()))?;
         nodes_copied += rows;
@@ -204,7 +222,7 @@ pub fn persist(graph: &KnowledgeGraph, ctx: &PersistContext) -> Result<PersistSt
     for (from, to, path, rows) in &csv_out.rel_csvs {
         conn.query(&format!(
             "COPY `CodeRelation` FROM '{}' (FROM='{from}', TO='{to}', PARALLEL=FALSE)",
-            path.display()
+            escape_cypher_path(path)
         ))
         .with_context(|| {
             format!(
