@@ -144,16 +144,6 @@ pub static REL_TABLE_DDL: LazyLock<String> = LazyLock::new(|| {
     )
 });
 
-/// Tabelas TO válidas para uma dada tabela FROM no produto de `REL_TABLE_DDL`
-/// (útil para o roteamento de arestas por par no writer CSV — Task 3).
-pub fn rel_pairs_for(from: &str) -> Vec<&'static str> {
-    REL_PAIRS
-        .iter()
-        .filter(|(f, _)| *f == from)
-        .map(|(_, to)| *to)
-        .collect()
-}
-
 /// Nome da tabela baseline para um `NodeLabel` emitível; `None` para labels sem
 /// tabela no baseline (Project, Package, Decorator, Import, Type, BasicBlock).
 pub fn table_for_label(label: NodeLabel) -> Option<&'static str> {
