@@ -85,12 +85,20 @@ pub static NODE_TABLE_DDL: LazyLock<Vec<(&'static str, String)>> = LazyLock::new
         t("Annotation", CODE_ELEMENT_COLS),
         t("Template", CODE_ELEMENT_COLS),
         t("Module", CODE_ELEMENT_COLS),
-        // Community/Process: sem colunas específicas adicionais documentadas na spec do
-        // sucessor (design §5 apenas diz "com suas colunas do baseline, vazias no SP2") —
-        // usam o padrão genérico multi-linguagem (CODE_ELEMENT_COLS) como interpretação
-        // conservadora; ver divergência registrada no report do Task 2.
-        t("Community", CODE_ELEMENT_COLS),
-        t("Process", CODE_ELEMENT_COLS),
+        // Community/Process: colunas reais do oráculo GitNexus schema.ts (via controller);
+        // tabelas criadas mas vazias no SP2.
+        t(
+            "Community",
+            "id STRING, label STRING, heuristicLabel STRING, keywords STRING[], \
+             description STRING, enrichedBy STRING, cohesion DOUBLE, symbolCount INT32, \
+             PRIMARY KEY (id)",
+        ),
+        t(
+            "Process",
+            "id STRING, label STRING, heuristicLabel STRING, processType STRING, \
+             stepCount INT32, communities STRING[], entryPointId STRING, \
+             terminalId STRING, PRIMARY KEY (id)",
+        ),
         t("Route", CODE_ELEMENT_COLS),
         t("Tool", CODE_ELEMENT_COLS),
         t("Section", CODE_ELEMENT_COLS),
