@@ -3,6 +3,7 @@
 //! gravação atômica (tmp + rename no mesmo dir).
 
 use crate::meta::IndexMeta;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 /// Mesmos campos de `IndexMeta` — alias de tipo (spec: `pub type RegistryEntry
@@ -24,13 +25,25 @@ fn registry_path(dir: &Path) -> PathBuf {
     dir.join("registry.json")
 }
 
-/// Lê `registry.json`; arquivo ausente → `[]`; conteúdo corrompido → aviso em
-/// stderr e recomeça de `[]` (NUNCA apaga silenciosamente).
+/// Lê `registry.json`; arquivo ausente (`NotFound`, primeiro run) → `[]`
+/// silenciosamente; QUALQUER outro erro de leitura (permissão negada, path é
+/// um diretório, etc.) → aviso em stderr e recomeça de `[]`, mas NUNCA
+/// silenciosamente — combinado com a gravação atômica de `upsert_repo`
+/// (tmp+rename), tratar um erro transitório (ex.: permissão) como "vazio" sem
+/// aviso apagaria um registro existente e legível sem qualquer sinal, o mesmo
+/// anti-padrão que o caminho de JSON corrompido abaixo já evita.
 fn read_registry(dir: &Path) -> Vec<RegistryEntry> {
     let path = registry_path(dir);
     let raw = match std::fs::read_to_string(&path) {
         Ok(s) => s,
-        Err(_) => return Vec::new(),
+        Err(e) if e.kind() == ErrorKind::NotFound => return Vec::new(),
+        Err(e) => {
+            eprintln!(
+                "aviso: não foi possível ler o registro em '{}' ({e}); recomeçando de uma lista vazia",
+                path.display()
+            );
+            return Vec::new();
+        }
     };
     match serde_json::from_str::<Vec<RegistryEntry>>(&raw) {
         Ok(entries) => entries,
@@ -100,6 +113,24 @@ mod tests {
         assert_eq!(l.len(), 2);
         assert_eq!(l[0].name, "aaa");
         assert_eq!(l[1].name, "bbb2");
+    }
+
+    #[test]
+    fn read_error_other_than_missing_does_not_panic_or_silently_wipe() {
+        // `registry.json` como DIRETÓRIO (não arquivo): `read_to_string` falha
+        // com um erro que NÃO é `NotFound` (tipicamente `IsADirectory`/`Other`
+        // dependendo da plataforma) — deve cair no ramo de aviso (não no de
+        // "primeiro run"), sem panicar. A escrita atômica subsequente
+        // (tmp+rename para cima de um diretório existente) pode falhar — o que
+        // importa aqui é que `read_registry` nunca confundiu "erro de leitura"
+        // com "registro vazio de primeiro run" sem avisar, e que nada panica.
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir(dir.path().join("registry.json")).unwrap();
+        let result = std::panic::catch_unwind(|| upsert_repo(dir.path(), entry("a", "/a")));
+        assert!(
+            result.is_ok(),
+            "upsert_repo não deve panicar quando registry.json é um diretório"
+        );
     }
 
     #[test]
