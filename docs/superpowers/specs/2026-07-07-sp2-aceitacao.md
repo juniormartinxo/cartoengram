@@ -19,14 +19,15 @@ Comando: `/usr/bin/time -v ./target/release/cartoengram analyze ~/apps/community
 
 Baseline SP1 (sem persistência, mesmo repo): wall 1.12 s (docs/superpowers/specs/2026-07-06-sp1-aceitacao.md).
 
-| Métrica | Valor medido (1ª execução) | Alvo | Veredito |
-|---|---|---|---|
-| Wall time total (`time -v` Elapsed) | 3.68 s | — | informativo |
-| `persist_ms` (self-reportado no JSON) | 2 813 ms (2.813 s) | — | informativo |
-| Delta vs. baseline SP1 sem persist (3.68 − 1.12) | ≈ 2.56 s | < 10 s | **PASS** |
-| `persist_ms` isolado | 2.813 s | < 10 s | **PASS** |
+**Atualizado (re-medido após o fix de `buffer_pool_size`/`max_num_threads`, ver `.superpowers/sdd/task-7-fix-report.md` §Fix 2).** `max_num_threads(2)` (reduzido do auto-detect de 8 cores, parte do fix de RSS) poderia em tese desacelerar o `COPY` bulk por ter menos paralelismo; re-medido para confirmar que criterio 1 continua válido.
 
-**Veredito critério 1: PASS.** O custo de persistência (medido tanto pelo `persist_ms` interno quanto pelo delta de wall-time contra o baseline SP1 sem persistência) é ≈2.6–2.8 s, muito abaixo do limite de 10 s.
+| Métrica | Valor ANTES (`SystemConfig::default()`, 1ª execução) | Valor DEPOIS (buffer_pool 160MiB + 2 threads, 1ª execução) | Valor DEPOIS (2ª execução / re-persist) | Alvo | Veredito |
+|---|---|---|---|---|---|
+| Wall time total (`time -v` Elapsed) | 3.68 s | 3.05 s | 3.09 s | — | informativo |
+| `persist_ms` (self-reportado no JSON) | 2 813 ms | 2 254 ms | 2 268 ms | — | informativo |
+| `persist_ms` isolado | 2.813 s | 2.254 s | 2.268 s | < 10 s | **PASS** |
+
+**Veredito critério 1: PASS (confirmado pós-fix).** Reduzir `max_num_threads` para 2 não degradou o tempo de persistência — `persist_ms` pós-fix (≈2.25–2.27s) ficou até levemente melhor que o valor pré-fix (2.813s), dentro da variância normal de execução. Continua muito abaixo do limite de 10s.
 
 ## Critério 2 — Peak RSS < 500 MB
 
@@ -101,6 +102,11 @@ Registro global em `~/.cartoengram/registry.json`. **Veredito: PASS.**
 
 Comando: `/usr/bin/time -v ./target/release/cartoengram analyze ~/apps/community/GitNexus --json` (executado novamente, sem limpar estado anterior).
 
+Números abaixo são da execução original (pré-fix, `SystemConfig::default()`). Pós-fix
+(buffer_pool 160MiB + max_num_threads(2)), a 2ª execução mediu: wall 3.09s, `persist_ms`
+2 268ms, peak RSS 388 599 808 B (≈388.6MB) — ver critérios 1 e 2 acima para a tabela
+completa antes/depois.
+
 | Métrica | Valor |
 |---|---|
 | Exit status | 0 |
@@ -116,7 +122,7 @@ Comando: `/usr/bin/time -v ./target/release/cartoengram analyze ~/apps/community
 
 | Critério (spec §8) | Veredito | Nota |
 |---|---|---|
-| Persist adiciona < 10 s ao GitNexus | **PASS** | persist_ms 2.813s (1ª) / 3.342s (2ª); delta de wall ≈2.56s vs. baseline SP1 |
+| Persist adiciona < 10 s ao GitNexus | **PASS** (confirmado pós-fix) | Antes: persist_ms 2.813s (1ª) / 3.342s (2ª). Depois (buffer_pool 160MiB + max_num_threads(2)): persist_ms 2.254s (1ª) / 2.268s (2ª) — reduzir threads não degradou o tempo |
 | Peak RSS < 500 MB | **PASS** (após fix) | Antes: ≈702 MB (1ª execução) / ≈687 MB (2ª) — causa: `buffer_pool_size` auto-detectado do lbug proporcional à RAM da máquina (98 GiB). Depois: ≈431 MB (1ª execução) / ≈405 MB (2ª), com `buffer_pool_size(160 MiB)` + `max_num_threads(2)` explícitos — ver `.superpowers/sdd/task-7-fix-report.md` |
 | 3 queries Cypher manuais provam "consultável via Cypher" (M1) | **PASS** | COUNT Function, caminho CALLS, content de símbolo — todas retornam dados reais e consistentes |
 | `cartoengram list` mostra o repo | **PASS** | 1 linha, dados corretos, registro global em `~/.cartoengram/registry.json` |

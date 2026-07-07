@@ -42,6 +42,38 @@ pub struct PersistStats {
     pub csv_bytes: u64,
 }
 
+/// Max size do buffer pool do engine lbug, em bytes.
+///
+/// O default do `SystemConfig` (`buffer_pool_size: 0`) é "auto-detect", que
+/// dimensiona o pool como fração da RAM do HOST, não do grafo/DB real — achado
+/// do Task 7 (RSS ≈700MB numa máquina com 98GiB de RAM para uma DB de ~51MB /
+/// grafo de ~3.6MB). Valores testados empiricamente contra o corpus real
+/// (GitNexus, ~450k LOC, Task 7 fix): 64MiB e 128MiB falham com "Buffer
+/// manager exception: Unable to allocate memory" durante o `COPY` (o pool não
+/// é só espelho do tamanho final da DB — o `COPY` bulk precisa de headroom
+/// extra em cima do arquivo final de ~51MB). 160MiB é o menor valor que
+/// completou o `COPY` com sucesso nesta carga, deixando o processo com RSS de
+/// pico ≈385–431MB — dentro do orçamento de <500MB da spec, mas com margem
+/// modesta (~15-25%).
+///
+/// IMPORTANTE — este valor é calibrado para o corpus testado (GitNexus), não
+/// universal: um repositório muito maior pode reproduzir o mesmo "Buffer
+/// manager exception" observado aqui a 64/128MiB, exigindo revisão desta
+/// constante (e possivelmente de `MAX_NUM_THREADS`) quando SP3+ indexar
+/// corpora maiores. Ver `.superpowers/sdd/task-7-fix-report.md` para o
+/// processo de calibração completo.
+const BUFFER_POOL_SIZE_BYTES: u64 = 160 * 1024 * 1024;
+
+/// Máximo de threads usados pelo engine lbug para executar queries/COPY.
+///
+/// O default (`max_num_threads: 0`) auto-detecta todos os cores do host (8
+/// nesta máquina), o que infla o RSS de pico proporcionalmente ao
+/// paralelismo. Limitar a 2 foi necessário (junto com `BUFFER_POOL_SIZE_BYTES`
+/// acima) para manter margem confortável sob o orçamento de RSS de <500MB —
+/// ver `.superpowers/sdd/task-7-fix-report.md` §Fix 2 (não degradou o
+/// `persist_ms`, medido antes/depois).
+const MAX_NUM_THREADS: u64 = 2;
+
 /// Remove uma entrada (arquivo OU diretório) — o engine lbug guarda a DB como
 /// um arquivo único (não um diretório); a área de staging dos CSVs, ao
 /// contrário, é um diretório de verdade. `remove_dir_all` falha em arquivos,
@@ -113,20 +145,8 @@ pub fn persist(graph: &KnowledgeGraph, ctx: &PersistContext) -> Result<PersistSt
     let tmp_db = ctx.dest_dir.join(&nonce);
     let csv_dir = ctx.dest_dir.join(format!("{nonce}.csv"));
 
-    // `buffer_pool_size` explícito: o default (0 = auto-detect) do engine lbug
-    // dimensiona o buffer pool como fração da RAM do HOST, não do grafo/DB real
-    // (achado do Task 7 — RSS ≈700MB numa máquina com 98GiB de RAM para uma DB
-    // de ~51MB / grafo de ~3.6MB). Valores testados empiricamente contra o
-    // corpus real (GitNexus, ~450k LOC, Task 7 fix): 64MiB e 128MiB falham com
-    // "Buffer manager exception: Unable to allocate memory" durante o COPY
-    // (o pool não é só espelho do tamanho final da DB — o COPY bulk precisa de
-    // headroom extra em cima do arquivo final de ~51MB). 160MiB é o menor
-    // valor que completou o COPY com sucesso nesta carga; combinado com
-    // `max_num_threads(2)` (o default auto-detecta todos os cores do host,
-    // inflando RSS proporcionalmente ao paralelismo) o processo fica com RSS
-    // de pico ≈412-413MB — bem dentro do orçamento de <500MB da spec.
-    const BUFFER_POOL_SIZE_BYTES: u64 = 160 * 1024 * 1024;
-    const MAX_NUM_THREADS: u64 = 2;
+    // `buffer_pool_size`/`max_num_threads` explícitos (ver constantes acima
+    // para o racional e a calibração empírica — Task 7 fix).
     let db = Database::new(
         &tmp_db,
         SystemConfig::default()
@@ -251,4 +271,71 @@ pub fn persist(graph: &KnowledgeGraph, ctx: &PersistContext) -> Result<PersistSt
         db_bytes,
         csv_bytes: csv_out.csv_bytes,
     })
+}
+
+#[cfg(test)]
+mod buffer_pool_regression_tests {
+    use super::*;
+    use cartoengram_ingest::{AnalyzeOptions, analyze};
+
+    /// Tripwire: trava os valores de `BUFFER_POOL_SIZE_BYTES`/`MAX_NUM_THREADS`
+    /// para que uma edição acidental (ex.: um typo que reduza o pool de volta
+    /// para uma faixa que já provou falhar — 64/128MiB — ou reverta para
+    /// `SystemConfig::default()`) quebre o build de testes imediatamente, em
+    /// vez de só se manifestar como um "Buffer manager exception" ou um RSS
+    /// estourado numa rodada de aceitação contra um corpus grande (GitNexus)
+    /// que não roda em CI. Isto NÃO substitui a recalibração empírica: se
+    /// alguém precisar mudar esses valores de propósito (ex.: para um corpus
+    /// maior no SP3+), deve atualizar este teste E re-medir RSS/persist_ms
+    /// contra um corpus real — ver `.superpowers/sdd/task-7-fix-report.md`.
+    #[test]
+    fn buffer_pool_constants_tripwire() {
+        assert_eq!(
+            BUFFER_POOL_SIZE_BYTES,
+            160 * 1024 * 1024,
+            "buffer_pool_size mudou — 64MiB e 128MiB já provaram falhar contra o \
+             corpus GitNexus (Task 7 fix) com 'Buffer manager exception: Unable \
+             to allocate memory'; recalibre e re-meça RSS antes de ajustar este \
+             valor (ver task-7-fix-report.md)"
+        );
+        assert_eq!(
+            MAX_NUM_THREADS, 2,
+            "max_num_threads mudou — valor calibrado para manter RSS de pico \
+             sob o orçamento de <500MB (Task 7 fix); re-meça RSS/persist_ms \
+             contra um corpus real antes de ajustar"
+        );
+    }
+
+    /// Prova end-to-end (não apenas os valores das constantes): `persist()`
+    /// com o `SystemConfig` atual (buffer pool limitado + threads limitados)
+    /// completa com sucesso para um grafo pequeno (fixture de ingest, 5
+    /// arquivos). Isto não reproduz o "Buffer manager exception" observado
+    /// contra GitNexus a 64/128MiB — a fixture é pequena demais para estourar
+    /// o pool mesmo num valor baixo — mas garante que a config atual não
+    /// quebra o caminho feliz, e junto com o tripwire acima dá alguma
+    /// cobertura de regressão sem exigir GitNexus no CI.
+    #[test]
+    fn persist_succeeds_with_bounded_buffer_pool() {
+        let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("../ingest/tests/fixture");
+        let tmp = tempfile::tempdir().unwrap();
+        let home = tempfile::tempdir().unwrap();
+        let dest = tmp.path().join(".cartoengram");
+
+        let (graph, _report) = analyze(&fixture, &AnalyzeOptions::default()).unwrap();
+        let ctx = PersistContext {
+            repo_root: fixture,
+            dest_dir: dest,
+            repo_name: "buffer-pool-regression-fixture".into(),
+            last_commit: None,
+            registry_dir: home.path().to_path_buf(),
+            fail_before_swap: false,
+        };
+        let stats = persist(&graph, &ctx).expect(
+            "persist() com buffer_pool_size/max_num_threads atuais deveria \
+             completar sem erro para a fixture de ingest",
+        );
+        assert_eq!(stats.nodes_copied as usize, graph.node_count());
+        assert_eq!(stats.edges_copied as usize, graph.edge_count());
+        assert!(stats.db_bytes > 0);
+    }
 }
