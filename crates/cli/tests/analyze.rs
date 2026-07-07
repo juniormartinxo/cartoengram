@@ -86,6 +86,24 @@ fn missing_path_exits_1() {
 
 #[test]
 fn bad_usage_exits_2() {
-    let out = bin().arg("analyze").output().unwrap();
+    let out = bin()
+        .arg("analyze")
+        .arg("--flag-inexistente")
+        .output()
+        .unwrap();
     assert_eq!(out.status.code(), Some(2));
+}
+
+#[test]
+fn analyze_defaults_to_cwd() {
+    let out = bin()
+        .current_dir(fixture())
+        .arg("analyze")
+        .arg("--json")
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    let v: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    let labels = v["report"]["nodes_by_label"].as_array().unwrap();
+    assert!(labels.iter().any(|p| p[0] == "File" && p[1] == 5));
 }

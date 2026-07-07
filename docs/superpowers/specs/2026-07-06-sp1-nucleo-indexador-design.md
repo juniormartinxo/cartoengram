@@ -149,3 +149,7 @@ Política: **patologia por-arquivo nunca derruba o analyze** — antítese delib
 | Queries com nomes de node errados por versão de grammar | Fixtures golden por linguagem falham imediatamente; queries são testadas isoladas |
 | Enclosing-span incorreto em código aninhado | Testes dedicados (funções aninhadas, closures, métodos em classes aninhadas) |
 | `catch_unwind` mascarar bugs | Contador `files_failed` visível em todo relatório + log do path com `RUST_LOG=debug` |
+
+## Adendo (2026-07-07, pós-merge)
+
+Decisão de UX do usuário: `analyze` aceita `<PATH>` **opcional com default `.`** (diretório corrente), como no GitNexus. O caso de teste de exit 2 passou a usar flag inválida; novo teste `analyze_defaults_to_cwd` cobre o default.

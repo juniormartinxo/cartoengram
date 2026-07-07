@@ -20,7 +20,8 @@ struct Cli {
 enum Cmd {
     /// Indexa um repositório e reporta estatísticas.
     Analyze {
-        /// Diretório raiz do repositório.
+        /// Diretório raiz do repositório (default: diretório corrente).
+        #[arg(default_value = ".")]
         path: PathBuf,
         /// Grava nodes.jsonl + edges.jsonl neste diretório.
         #[arg(long)]
