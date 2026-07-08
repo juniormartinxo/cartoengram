@@ -17,6 +17,7 @@ pub struct LangBundle {
     pub query: Query,
     pub cap_name: u32,
     pub cap_call: Option<u32>,
+    pub cap_import: Option<u32>,
     pub def_caps: Vec<(u32, NodeLabel)>,
 }
 
@@ -25,6 +26,14 @@ const PY_QUERY: &str = r#"
 (class_definition name: (identifier) @name) @definition.class
 (call function: (identifier) @call.name)
 (call function: (attribute attribute: (identifier) @call.name))
+(import_statement) @import.stmt
+(import_from_statement) @import.stmt
+((call
+   function: (attribute
+     object: (identifier) @_dyn_obj
+     attribute: (identifier) @_dyn_attr)) @import.stmt
+ (#eq? @_dyn_obj "importlib")
+ (#eq? @_dyn_attr "import_module"))
 "#;
 
 const TS_QUERY: &str = r#"
@@ -36,6 +45,9 @@ const TS_QUERY: &str = r#"
 (variable_declarator name: (identifier) @name value: (arrow_function)) @definition.function
 (call_expression function: (identifier) @call.name)
 (call_expression function: (member_expression property: (property_identifier) @call.name))
+(import_statement) @import.stmt
+(export_statement) @import.stmt
+(call_expression function: (import)) @import.stmt
 "#;
 
 const JS_QUERY: &str = r#"
@@ -45,6 +57,9 @@ const JS_QUERY: &str = r#"
 (variable_declarator name: (identifier) @name value: (arrow_function)) @definition.function
 (call_expression function: (identifier) @call.name)
 (call_expression function: (member_expression property: (property_identifier) @call.name))
+(import_statement) @import.stmt
+(export_statement) @import.stmt
+(call_expression function: (import)) @import.stmt
 "#;
 
 const RS_QUERY: &str = r#"
@@ -55,6 +70,7 @@ const RS_QUERY: &str = r#"
 (call_expression function: (identifier) @call.name)
 (call_expression function: (field_expression field: (field_identifier) @call.name))
 (call_expression function: (scoped_identifier name: (identifier) @call.name))
+(use_declaration) @import.stmt
 "#;
 
 fn build_bundle(language: Language, query_src: &str, lang_name: &str) -> LangBundle {
@@ -62,14 +78,19 @@ fn build_bundle(language: Language, query_src: &str, lang_name: &str) -> LangBun
         .unwrap_or_else(|e| panic!("query de {lang_name} não compila: {e}"));
     let mut cap_name = None;
     let mut cap_call = None;
+    let mut cap_import = None;
     let mut def_caps = Vec::new();
     for (i, cname) in query.capture_names().iter().enumerate() {
         let i = i as u32;
         match *cname {
             "name" => cap_name = Some(i),
             "call.name" => cap_call = Some(i),
+            "import.stmt" => cap_import = Some(i),
             other => {
-                if let Some(suffix) = other.strip_prefix("definition.") {
+                if other.starts_with('_') {
+                    // Captura auxiliar usada só em predicado (#eq?/#match?),
+                    // sem uso na extração — ver query de import dinâmico do Python.
+                } else if let Some(suffix) = other.strip_prefix("definition.") {
                     let label = match suffix {
                         "function" => NodeLabel::Function,
                         "class" => NodeLabel::Class,
@@ -81,6 +102,8 @@ fn build_bundle(language: Language, query_src: &str, lang_name: &str) -> LangBun
                         _ => panic!("capture desconhecida em {lang_name}: @{other}"),
                     };
                     def_caps.push((i, label));
+                } else {
+                    panic!("capture desconhecida em {lang_name}: @{other}");
                 }
             }
         }
@@ -90,6 +113,7 @@ fn build_bundle(language: Language, query_src: &str, lang_name: &str) -> LangBun
         query,
         cap_name: cap_name.unwrap_or_else(|| panic!("{lang_name}: falta @name")),
         cap_call,
+        cap_import,
         def_caps,
     }
 }
@@ -181,6 +205,7 @@ mod tests {
             let b = lang.bundle();
             assert!(!b.def_caps.is_empty(), "{lang:?} sem @definition.*");
             assert!(b.cap_call.is_some(), "{lang:?} sem @call.name");
+            assert!(b.cap_import.is_some(), "{lang:?} sem @import.stmt");
             // cap_name é validado na construção (expect).
             let _ = b.cap_name;
         }
