@@ -415,6 +415,29 @@ fn ts_js_import_facts(node: TsNode, source: &str) -> Vec<ImportFact> {
                 return Vec::new();
             };
             let src_text = strip_quotes(text(src_node));
+            if let Some(ns_export) = find_named_child(node, "namespace_export") {
+                // `export * as ns from './m'` — node dedicado
+                // (`namespace_export`), distinto de `export_clause`.
+                // Espelha `import * as ns` (mesma convenção: name = source,
+                // alias = identificador local) — achado em revisão da
+                // Task 2 (antes caía no braço "sem export_clause" abaixo e
+                // virava Wildcard puro, perdendo o alias).
+                let mut nc = ns_export.walk();
+                let alias_text = ns_export.named_children(&mut nc).next().map(text);
+                let names = match alias_text {
+                    Some(a) => vec![ImportedName {
+                        name: src_text.clone(),
+                        alias: Some(a),
+                    }],
+                    None => Vec::new(),
+                };
+                return vec![ImportFact {
+                    kind: ImportKind::Namespace,
+                    source: src_text,
+                    names,
+                    line,
+                }];
+            }
             let Some(clause) = find_named_child(node, "export_clause") else {
                 // `export * from './m'` — sem export_clause: wildcard puro
                 // (vocabulário do oráculo não distingue reexport aqui).
@@ -496,6 +519,25 @@ fn rust_import_facts(use_decl: TsNode, source: &str) -> Vec<ImportFact> {
     facts
 }
 
+/// Combina o prefixo já resolvido por um `scoped_use_list` envolvente
+/// (`outer_source`) com o path próprio de um item interno (`inner`, `Some`
+/// só quando o item também é um `scoped_identifier`/`use_as_clause` com
+/// `path` — caso de `use a::{b::X}`, onde o item `b::X` tem seu próprio
+/// `path` field `b`). Sem isso, um `outer_source` não-vazio era descartado
+/// silenciosamente sempre que o item tinha path próprio (bug real, achado
+/// em revisão da Task 2): `use a::{b::X}` virava `source: "b"` em vez de
+/// `"a::b"`. Quando `outer_source` está vazio (nível superior de um
+/// `use_declaration`, fora de qualquer lista), o path do próprio item já é
+/// o caminho completo e vence sozinho.
+fn join_rust_source(outer_source: &str, inner: Option<String>) -> String {
+    match (outer_source.is_empty(), inner) {
+        (true, Some(p)) => p,
+        (true, None) => String::new(),
+        (false, Some(p)) => format!("{outer_source}::{p}"),
+        (false, None) => outer_source.to_string(),
+    }
+}
+
 /// `outer_source`: prefixo de caminho já resolvido por um `scoped_use_list`
 /// envolvente (para itens de `use a::{B, C}`); string vazia no nível
 /// superior de um `use_declaration`.
@@ -511,7 +553,7 @@ fn rust_use_arg_facts(
             let path = node.child_by_field_name("path");
             let name = node.child_by_field_name("name");
             let Some(name) = name else { return Vec::new() };
-            let src = path.map(text).unwrap_or_else(|| outer_source.to_string());
+            let src = join_rust_source(outer_source, path.map(text));
             vec![ImportFact {
                 kind: ImportKind::Named,
                 source: src,
@@ -541,10 +583,7 @@ fn rust_use_arg_facts(
             let (src, name_text) = if path.kind() == "scoped_identifier" {
                 let p = path.child_by_field_name("path");
                 match path.child_by_field_name("name") {
-                    Some(n) => (
-                        p.map(text).unwrap_or_else(|| outer_source.to_string()),
-                        text(n),
-                    ),
+                    Some(n) => (join_rust_source(outer_source, p.map(text)), text(n)),
                     None => (outer_source.to_string(), text(path)),
                 }
             } else {
@@ -1286,6 +1325,56 @@ mod tests {
                 line: 5,
             },
         ];
+        assert_eq!(f.imports, expected);
+    }
+
+    // --- SP3 Task 2 (achados de revisão): regressões de prefixo/alias ---
+
+    #[test]
+    fn rust_nested_scoped_use_list_item_keeps_outer_prefix() {
+        // Bug achado em revisão: item de lista com path próprio (`b::X`
+        // dentro de `use a::{...}`) descartava o prefixo externo `a`,
+        // virando source="b" em vez de "a::b".
+        let f = facts(Lang::Rust, "use a::{b::X};\nuse a::{b::X as Y};\n");
+        let expected = vec![
+            ImportFact {
+                kind: ImportKind::Named,
+                source: "a::b".to_string(),
+                names: vec![ImportedName {
+                    name: "X".to_string(),
+                    alias: None,
+                }],
+                line: 1,
+            },
+            ImportFact {
+                kind: ImportKind::Alias,
+                source: "a::b".to_string(),
+                names: vec![ImportedName {
+                    name: "X".to_string(),
+                    alias: Some("Y".to_string()),
+                }],
+                line: 2,
+            },
+        ];
+        assert_eq!(f.imports, expected);
+    }
+
+    #[test]
+    fn typescript_export_namespace_alias_captures_alias() {
+        // Bug achado em revisão: `export * as ns from './m'` produz um node
+        // `namespace_export` distinto de `export_clause`; sem reconhecê-lo,
+        // caía no braço "sem export_clause" e virava Wildcard puro,
+        // perdendo o alias `ns`. Espelha `import * as ns` (já correto).
+        let f = facts(Lang::TypeScript, "export * as ns from './m';\n");
+        let expected = vec![ImportFact {
+            kind: ImportKind::Namespace,
+            source: "./m".to_string(),
+            names: vec![ImportedName {
+                name: "./m".to_string(),
+                alias: Some("ns".to_string()),
+            }],
+            line: 1,
+        }];
         assert_eq!(f.imports, expected);
     }
 
