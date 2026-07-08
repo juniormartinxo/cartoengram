@@ -66,32 +66,58 @@
 //! ainda; ver progressão de decisão idêntica na Task 8 (aridade com
 //! default/varargs).
 //!
-//! ## Fan-out de interface — adaptação ao modelo de dados do cartoengram
+//! ## Fan-out de interface — mecanismo mecanicamente correto, mas
+//! **PROVAVELMENTE INATINGÍVEL por qualquer padrão TS/JS válido** (achado
+//! de revisão, severidade real — não uma limitação cosmética)
 //!
-//! O oráculo emite o fan-out (`emitInterfaceDispatchFor`) como um EXTRA
-//! sobre uma aresta PRIMÁRIA já emitida (a interface tem, ela mesma, um
-//! membro encontrável — TS captura `method_signature` dentro do corpo da
-//! interface no oráculo). **`languages.rs`/`parse.rs` do cartoengram NUNCA
-//! capturam `method_signature`/`property_signature` de dentro de um corpo de
-//! interface** (só a query da PRÓPRIA `interface_declaration`, ver
-//! `languages.rs` — mesma lacuna estrutural que a Task 8 documentou para
-//! `trait` do Rust sem corpo, mas aqui para TS/JS) — então
-//! `find_member`/`find_own_member` NUNCA encontram nada quando o dono é
-//! literalmente uma `Interface` (o corpo dela não tem `DefFact` nenhum).
+//! **O gatilho real do oráculo não é o que este módulo implementa.** No
+//! GitNexus real, `emitInterfaceDispatchFor` só é chamado dentro do "Case 4:
+//! simple typeBinding" — isto é, uma VARIÁVEL ou PARÂMETRO anotado com o
+//! tipo da interface (`function run(g: Greetable) { g.greet(); }`), nunca
+//! nos casos "composto"/"estático"/"self-this" que este módulo usa como
+//! gatilho (`resolve_via_owner`, atingido pelos casos 1/3/6). A revisão
+//! desta task confirmou empiricamente, testando o padrão REAL (`function
+//! run(g: Greetable) { g.greet(); }`): **zero arestas, nem primária nem
+//! fan-out** — porque cartoengram não captura anotação de tipo de
+//! parâmetro/variável em NENHUMA linguagem/task (a mesma lacuna de dado dos
+//! casos 4/5/7, documentada acima). O ÚNICO jeito de disparar o fan-out
+//! como está fiado hoje é chamar o NOME da interface como se fosse
+//! invocável (`Greetable.greet()`, via caso 3 — estático) — o que **nem é
+//! TypeScript válido**: interfaces são apagadas em runtime, `tsc`
+//! rejeitaria essa chamada. Ou seja: **o mecanismo, do jeito que está
+//! fiado, não deve aparecer em NENHUMA contagem real de CALLS
+//! `interface-dispatch` sobre código TS/JS legítimo** — só existe hoje como
+//! prova de que a MECÂNICA (inverter IMPLEMENTS, achar membro próprio por
+//! implementador) funciona quando alimentada por um receiver sintético.
 //!
-//! Decisão tomada (documentada aqui, não em `parse.rs`): quando
+//! **Por que não foi corrigido agora** (decisão consciente, escopo desta
+//! correção): o fix de verdade — capturar anotação de tipo de
+//! variável/parâmetro (`TypeBinding`, inexistente em `parse.rs`/`scopes.rs`
+//! hoje) — é uma extensão de escopo GRANDE, não um fix aditivo barato como
+//! o `ImplBlock` da Task 8. Fica registrado aqui e no relatório como
+//! preocupação para a Task 13 (validação O5 contra o GitNexus real): **se
+//! `interface-dispatch` nunca aparecer nas contagens de TS/JS, isso é
+//! ESPERADO dado o estado atual do parser, não uma surpresa a investigar
+//! do zero**.
+//!
+//! Mecânica implementada (correta quando de fato disparada): quando
 //! `resolve_via_owner` recebe um `owner_global` cujo `NodeLabel` é
-//! `Interface`, o CAMINHO NORMAL (`find_member` no próprio owner) é
-//! substituído inteiramente pelo fan-out — para CADA implementador
+//! `Interface` — e, adicionalmente, cartoengram nunca captura
+//! `method_signature`/`property_signature` de dentro de um corpo de
+//! interface (só a query da PRÓPRIA `interface_declaration`, ver
+//! `languages.rs` — mesma lacuna estrutural que a Task 8 documentou para
+//! `trait` do Rust sem corpo, mas aqui para TS/JS, então `find_member`
+//! nunca acharia nada no próprio owner de qualquer forma) — o caminho
+//! normal é substituído inteiramente pelo fan-out: para CADA implementador
 //! (invertendo as arestas IMPLEMENTS de `HeritageOutput.edges`), procura o
 //! membro PRÓPRIO (`find_own_member`, sem MRO) com esse nome; cada achado
 //! vira uma aresta CALLS `reason="interface-dispatch"`. Não há aresta
-//! PRIMÁRIA nesta adaptação (diferente do oráculo, que tem primária+extra)
-//! — puramente uma consequência da lacuna de dado acima, não uma escolha de
-//! design independente. Se um dia `parse.rs` passar a capturar membros de
-//! interface, o caminho certo é reverter esta substituição para
-//! "`find_member` no próprio owner primeiro, fan-out como EXTRA depois",
-//! como o oráculo faz.
+//! PRIMÁRIA nesta adaptação (diferente do oráculo, que tem primária+extra).
+//! Se um dia `parse.rs` ganhar captura de `TypeBinding` E de membros de
+//! interface, o caminho certo é (a) fiar o gatilho no caso 6 quando o
+//! `owner_global` sintetizado vier de um typeBinding real, não só de
+//! self/this, e (b) reverter esta substituição para "`find_member` no
+//! próprio owner primeiro, fan-out como EXTRA depois", como o oráculo faz.
 //!
 //! Ambiguidade dentro do fan-out (um implementador com >1 candidato do
 //! mesmo nome) é silenciosamente pulada (não conta em `ambiguous_count`,
@@ -109,29 +135,40 @@
 //! heritage tem. Este é o `handled` que as Tasks 10/11 (futuras) vão
 //! consumir/estender — contrato I2 real para o pipeline de ref-sites.
 //!
-//! ## `handled` — marca SÓ quando uma aresta é emitida (contrato I2, sem
-//! exceção "pós-tentativa" aqui)
+//! ## `handled` — marca quando uma aresta é emitida OU quando o site é
+//! ambíguo (correção pós-revisão)
 //!
 //! Diferente de `heritage::resolve_heritage` (que marca incondicionalmente,
 //! pre-emit) e diferente do free-call pass (Task 10, que marca pós-tentativa
 //! incondicional — exceção explícita documentada no plano SP3), esta pass
-//! segue a regra ESTRITA do invariante I2 do plano ("site entra em
-//! `handled` SSE aresta emitida"): um site AMBÍGUO (`MemberLookup::
-//! Ambiguous` em qualquer caso) incrementa `ambiguous_count` mas **NÃO**
-//! entra em `handled` — fica disponível para o resolvedor genérico de
-//! fallback (Task 11) tentar de novo com seu próprio algoritmo. Um site que
-//! nenhum dos 8 casos resolveu (nenhuma aresta, nenhuma ambiguidade) também
-//! não entra em `handled`, pelo mesmo motivo. Isto é uma leitura LITERAL do
-//! texto do plano (`docs/superpowers/plans/2026-07-08-sp3-resolucao.md`,
-//! Global Constraints: "I2 (site entra em `handled` sse aresta emitida;
-//! exceções: free-call marca pós-tentativa incondicional, heranças
-//! pre-marcam incondicional)" — nenhuma exceção é listada para esta pass),
-//! mesmo divergindo do oráculo real (que marca `handled` mesmo em caso
-//! ambíguo, para impedir o resolvedor genérico de tentar de novo e talvez
-//! acertar um alvo errado). Risco aceito: um site ambíguo aqui pode, na
-//! Task 11, acabar resolvido por um algoritmo DIFERENTE (evidence-weighted)
-//! — na pior hipótese, comportamento imperfeito, nunca uma aresta
-//! inconsistente por conflito de dado (o "handled" set é só consultivo).
+//! marca `handled` em DOIS casos: (1) >=1 aresta emitida (`Verdict::
+//! Resolved`); (2) o site é AMBÍGUO (`Verdict::Ambiguous`, originado de
+//! `MemberLookup::Ambiguous` em qualquer um dos 8 casos) — mesmo SEM
+//! nenhuma aresta. Um site que nenhum dos 8 casos sequer reconheceu (nenhuma
+//! aresta, nenhuma ambiguidade) continua FORA de `handled`, disponível para
+//! os passes seguintes.
+//!
+//! **Por que marcar ambíguo mudou de posição depois da primeira versão
+//! desta task**: a primeira versão lia o invariante I2 do plano ("site
+//! entra em `handled` sse aresta emitida; exceções: free-call marca
+//! pós-tentativa incondicional, heranças pre-marcam incondicional") de
+//! forma LITERAL — como nenhuma exceção é listada para esta pass, um site
+//! ambíguo (sem aresta) não entraria em `handled`. A revisão desta task leu
+//! o oráculo real (`lookup-core.ts`/`tie-breaks.ts`) e confirmou
+//! empiricamente que o resolvedor genérico de fallback (Task 11) **não tem
+//! semântica de supressão por empate** — ele SEMPRE produz um vencedor via
+//! desempate determinístico por id lexicográfico (`tie-breaks.ts:68-69`),
+//! nunca "desiste" por ambiguidade. Se um site que este pass já sabe ser
+//! ambíguo (>1 candidato, sem desempate por aridade) não for marcado
+//! `handled`, a Task 11 o reprocessaria e **encontraria** um vencedor
+//! arbitrário — violando o Global Constraint "Ambiguidade ⇒ supressão" do
+//! plano de verdade (não uma divergência de comportamento tolerável, um bug
+//! real que só apareceria quando a Task 11 fosse implementada seguindo o
+//! texto do plano, que não menciona essa nuance de eliminação total do
+//! resolvedor genérico). Corrigido no único ponto de despacho de `Verdict`
+//! (`resolve_receiver_calls`, braço `Verdict::Ambiguous`) — não duplicado
+//! dentro de cada `try_*`/`resolve_via_owner`, já que só o loop principal
+//! tem `file_idx`/`ref_idx` à mão para montar o `RefSiteId`.
 //!
 //! ## `reason` (`global` vs `import-resolved`) — origem do binding, não
 //! arquivo do alvo
@@ -231,8 +268,11 @@ pub struct ReceiverEdge {
 /// Saída de `resolve_receiver_calls`.
 pub struct ReceiverCallsOutput {
     pub edges: Vec<ReceiverEdge>,
-    /// Sites (com receiver) para os quais >=1 aresta foi emitida — ver
-    /// docstring do módulo p/ a regra exata de quando um site entra aqui.
+    /// Sites (com receiver) para os quais >=1 aresta foi emitida OU que
+    /// foram julgados ambíguos (`ambiguous_count`) — ver docstring do
+    /// módulo p/ a regra exata (correção pós-revisão: ambíguo também marca,
+    /// para o resolvedor genérico de fallback nunca reprocessar um site que
+    /// este pass já sabe não ter desempate).
     pub handled: HashSet<RefSiteId>,
     /// Sites suprimidos por ambiguidade em QUALQUER dos 8 casos
     /// (`MemberLookup::Ambiguous` do `find_member`/`find_own_member`) —
@@ -380,7 +420,22 @@ pub fn resolve_receiver_calls(
 
             match resolve_site(&ctx, interner) {
                 Verdict::NotHandled => {}
-                Verdict::Ambiguous => ambiguous_count += 1,
+                Verdict::Ambiguous => {
+                    ambiguous_count += 1;
+                    // Corrigido pós-revisão: um site ambíguo tem que ficar
+                    // marcado como `handled` mesmo sem aresta — o
+                    // resolvedor genérico de fallback (Task 11) não tem
+                    // semântica de supressão por empate (o oráculo,
+                    // `tie-breaks.ts`, sempre produz um vencedor via
+                    // desempate determinístico por id); se este site não
+                    // for marcado aqui, a Task 11 vai reprocessá-lo e
+                    // encontrar um "vencedor" arbitrário, violando
+                    // Ambiguidade=supressão. Ver docstring do módulo.
+                    handled.insert(RefSiteId {
+                        file: file_idx,
+                        ref_idx,
+                    });
+                }
                 Verdict::Resolved(mut new_edges) => {
                     edges.append(&mut new_edges);
                     handled.insert(RefSiteId {
@@ -985,7 +1040,13 @@ mod tests {
         assert_eq!(e.reason, "read");
     }
 
-    // --- interface com 2 impls -> fan-out (adaptado, ver docstring) ---
+    // --- interface com 2 impls -> fan-out (MECÂNICA, não padrão TS real —
+    // ver docstring do módulo: `Greetable.greet()` não é TypeScript válido
+    // (interfaces são apagadas em runtime); este teste prova só que
+    // "inverter IMPLEMENTS + achar membro próprio por implementador"
+    // funciona quando ALGUM caso entrega um owner Interface — o gatilho
+    // REAL do oráculo (variável/parâmetro tipado) está bloqueado pela
+    // mesma lacuna de typeBinding dos casos 4/5/7 e não é exercitado aqui) ---
 
     #[test]
     fn interface_receiver_fans_out_to_each_implementor() {
@@ -1021,10 +1082,13 @@ mod tests {
         assert_eq!(out.handled.len(), 1);
     }
 
-    // --- overload ambíguo => 0 arestas + contador, sem handled ---
+    // --- overload ambíguo => 0 arestas + contador, MAS handled (correção
+    // pós-revisão: sem isso, a Task 11 reprocessaria e encontraria um
+    // "vencedor" arbitrário via desempate determinístico, violando
+    // Ambiguidade=supressão — ver docstring do módulo) ---
 
     #[test]
-    fn ambiguous_overload_suppresses_edges_and_increments_counter() {
+    fn ambiguous_overload_suppresses_edges_increments_counter_and_marks_handled() {
         let f = facts(
             Lang::Python,
             "class Calc:\n    def add(self, x):\n        pass\n\n    def add(self, x, y):\n        pass\n\n    def compute(self):\n        self.add()\n",
@@ -1033,7 +1097,10 @@ mod tests {
 
         assert!(out.edges.is_empty());
         assert_eq!(out.ambiguous_count, 1);
-        assert!(out.handled.is_empty());
+        // Marcado handled MESMO sem aresta nenhuma — impede que a Task 11
+        // (fallback evidence-weighted, sem semântica de supressão por
+        // empate) reprocesse este site e produza um vencedor arbitrário.
+        assert_eq!(out.handled.len(), 1);
     }
 
     // --- caso 1: receiver composto namespace.Classe (2 segmentos) ---
