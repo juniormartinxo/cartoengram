@@ -10,7 +10,7 @@ mod scan;
 mod scopes;
 mod structure;
 
-pub use build::{BuildCounters, build_graph};
+pub use build::build_graph;
 pub use imports::finalize::{ImportGraphOutput, finalize_imports};
 pub use imports::paths::{FileSetIndex, PathResolution, resolve_import_path};
 pub use languages::{Lang, LangBundle};

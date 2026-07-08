@@ -58,7 +58,11 @@ fn persist_roundtrip_counts_calls_and_content() {
         &conn,
         "MATCH (a:Function {name:'top'})-[r:CodeRelation {type:'CALLS'}]->(b) RETURN r.confidence",
     );
-    assert!(conf.contains("0.95"), "confidence: {conf}");
+    // SP3 Task 12: CALLS não vem mais do tier-1 same-file (confidence 0.95)
+    // — `top()` chamando `helper()` é um free-call sem receiver, resolvido
+    // por `resolve::free_calls` (scope-chain, mesmo arquivo) com confidence
+    // fixa 0.85 (`CALLS_CONFIDENCE`, reaproveitada de `receiver_calls`).
+    assert!(conf.contains("0.85"), "confidence: {conf}");
     let content = count(&conn, "MATCH (f:Function {name:'helper'}) RETURN f.content");
     assert!(content.contains("def helper"), "content do span: {content}");
     // registry recebeu upsert
@@ -125,4 +129,92 @@ fn persist_dest_dir_with_single_quote_in_path() {
     let db = Database::new(dest.join("lbug"), SystemConfig::default()).unwrap();
     let conn = Connection::new(&db).unwrap();
     assert!(count(&conn, "MATCH (f:File) RETURN COUNT(*)").contains('5'));
+}
+
+/// SP3 Task 12 — cobertura de pares no DDL (`REL_PAIRS`, `schema.rs`): as
+/// arestas novas (EXTENDS/IMPLEMENTS/ACCESSES/METHOD_OVERRIDES/
+/// METHOD_IMPLEMENTS/IMPORTS), produzidas pela pipeline de resolução real
+/// sobre uma fixture multi-arquivo/multi-linguagem, precisam de um par
+/// (tabela-origem, tabela-destino) já declarado em `REL_PAIRS` — senão o
+/// `COPY CodeRelation ... (FROM=x, TO=y)` correspondente falha e `persist()`
+/// devolve `Err`. `SYMBOL_TABLES` já é o produto cruzado completo (todo par
+/// símbolo×símbolo) e `File`x{símbolo,File} também já está coberto — este
+/// teste prova empiricamente que isso é SUFICIENTE (nenhum par novo
+/// precisou ser adicionado para a Task 12), rodando `persist()` de ponta a
+/// ponta e conferindo que TODA aresta do grafo foi copiada (nenhuma perdida
+/// por falta de par).
+#[test]
+fn sp3_new_edge_types_persist_without_missing_rel_pairs() {
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = tmp.path().join("repo");
+    std::fs::create_dir_all(&repo).unwrap();
+    std::fs::write(
+        repo.join("animal.py"),
+        "class Animal:\n    def speak(self):\n        return \"...\"\n",
+    )
+    .unwrap();
+    std::fs::write(
+        repo.join("dog.py"),
+        "from animal import Animal\n\n\nclass Dog(Animal):\n    def speak(self):\n        return \"Woof\"\n\n\ndef make_animal():\n    return Animal()\n",
+    )
+    .unwrap();
+    std::fs::write(
+        repo.join("shape.ts"),
+        "export interface Shape {\n  area(): number;\n}\n",
+    )
+    .unwrap();
+    std::fs::write(
+        repo.join("circle.ts"),
+        "import { Shape } from './shape';\n\nexport class Circle implements Shape {\n  radius: number = 1;\n\n  area(): number {\n    return this.radius * this.radius;\n  }\n}\n",
+    )
+    .unwrap();
+    std::fs::write(
+        repo.join("greet_trait.rs"),
+        "trait Greetable {\n    fn greet(&self) {}\n}\n\nstruct RustCritter;\n\nimpl Greetable for RustCritter {\n    fn greet(&self) {}\n}\n",
+    )
+    .unwrap();
+
+    let (graph, _report) = analyze(&repo, &AnalyzeOptions::default()).unwrap();
+    // Sanidade: a fixture realmente produz os 6 tipos de aresta novos antes
+    // de provar que `persist()` os aceita — senão o teste provaria menos do
+    // que anuncia.
+    for ty in [
+        cartoengram_graph::EdgeType::Extends,
+        cartoengram_graph::EdgeType::Implements,
+        cartoengram_graph::EdgeType::Accesses,
+        cartoengram_graph::EdgeType::MethodOverrides,
+        cartoengram_graph::EdgeType::MethodImplements,
+        cartoengram_graph::EdgeType::Imports,
+        cartoengram_graph::EdgeType::Calls,
+    ] {
+        assert!(
+            graph.edges_of_type(ty).count() > 0,
+            "fixture deveria produzir >=1 aresta {ty:?} (checagem de sanidade do teste)"
+        );
+    }
+
+    let home = tempfile::tempdir().unwrap();
+    let dest = tmp.path().join(".cartoengram");
+    let stats = persist(&graph, &ctx_for(&repo, &dest, home.path())).expect(
+        "persist() não deveria falhar — todo par (tabela-origem, tabela-destino) das \
+         arestas novas já deveria existir em REL_PAIRS (produto símbolo×símbolo + \
+         File×{símbolo,File})",
+    );
+    assert_eq!(
+        stats.edges_copied as usize,
+        graph.edge_count(),
+        "toda aresta do grafo deveria ter sido copiada — uma contagem menor indicaria \
+         um par FROM/TO faltante silenciosamente ignorado"
+    );
+}
+
+fn ctx_for(repo_root: &Path, dest: &Path, registry: &Path) -> PersistContext {
+    PersistContext {
+        repo_root: repo_root.to_path_buf(),
+        dest_dir: dest.to_path_buf(),
+        repo_name: "sp3-edge-coverage".into(),
+        last_commit: None,
+        registry_dir: registry.to_path_buf(),
+        fail_before_swap: false,
+    }
 }

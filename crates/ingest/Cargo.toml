@@ -26,3 +26,7 @@ tempfile = { workspace = true }
 [[test]]
 name = "golden"
 path = "tests/golden.rs"
+
+[[test]]
+name = "resolution_pipeline"
+path = "tests/resolution_pipeline.rs"

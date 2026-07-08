@@ -1,30 +1,46 @@
-use crate::parse::{FileFacts, RefKind};
+use crate::parse::FileFacts;
 use cartoengram_graph::{Edge, EdgeType, FLAG_EXPORTED, KnowledgeGraph, Node, NodeId};
-use hashbrown::HashMap;
 
-#[derive(Debug, Default, Clone, Copy)]
-pub struct BuildCounters {
-    pub unresolved_calls: u32,
-    pub calls_without_enclosing: u32,
-}
-
-/// Merge determinístico (spec §7): DEFINES + CALLS tier-1 por arquivo.
+/// Merge determinístico (spec §7): DEFINES a partir de `facts`.
+///
+/// **SP3 Task 12**: o CALLS same-file tier-1 (SP1/Task 3, resolução por nome
+/// dentro do próprio arquivo) foi REMOVIDO desta fase — superseded pelas
+/// fases de resolução de `pipeline::analyze` (`resolve::heritage` →
+/// `resolve::dispatch` → `resolve::receiver_calls` → `resolve::free_calls` →
+/// `resolve::lookup`), que resolvem CALLS de verdade, same-file E
+/// cross-file, com evidência muito mais rica (MRO, imports, aridade) do que
+/// o "por nome, no mesmo arquivo" desta fase. `build_graph` continua
+/// responsável só por DEFINES (nós de def + arestas File→def).
+///
 /// `facts` deve estar em ordem de rel_path (garantido por scan + parse_files).
-pub fn build_graph(graph: &mut KnowledgeGraph, facts: &[FileFacts]) -> BuildCounters {
-    let mut counters = BuildCounters::default();
+///
+/// Retorna, além dos nós já adicionados a `graph`, um `Vec<NodeId>` FLAT com
+/// o `NodeId` de CADA def, na MESMA ordem/convenção de índice GLOBAL de def
+/// usada por todo o pipeline de resolução SP3
+/// (`resolve::heritage::file_def_offsets`: arquivo em ordem, def em ordem
+/// dentro do arquivo — `global_id(file, local_idx) = offset[file] +
+/// local_idx`). Este é o mapa `global_def_index -> NodeId` que
+/// `pipeline::analyze` usa para traduzir os índices abstratos das saídas de
+/// resolução (`ResolvedEdge`/`ReceiverEdge`/`FreeCallEdge`/`LookupEdge`/
+/// `MroMetaEdge`) em arestas de verdade do `KnowledgeGraph`.
+pub fn build_graph(graph: &mut KnowledgeGraph, facts: &[FileFacts]) -> Vec<NodeId> {
     let reason_parse = graph.intern("parse");
-    let reason_tier1 = graph.intern("tier-1");
+    let mut def_ids: Vec<NodeId> = Vec::new();
     for f in facts {
         let file_uid = graph.intern(&format!("File:{}", f.rel_path));
         let Some(file_id) = graph.node_id_by_uid(file_uid) else {
             // Arquivo sem nó File (não deve ocorrer: structure roda antes). Pula.
+            //
+            // NOTA: se isto acontecer na prática, o índice GLOBAL de def
+            // desalinha com `file_def_offsets` (que conta `f.defs.len()`
+            // incondicionalmente) — mesma limitação pré-existente ao SP1
+            // (o `by_name`/`def_ids` locais de antes desta task já pulavam
+            // o arquivo inteiro do mesmo jeito). Defensivo, não uma
+            // regressão desta task.
             continue;
         };
         let lang_id = graph.intern(f.lang.name());
         let rel_id = graph.intern(&f.rel_path);
-        // 1. Nós de definição + DEFINES.
-        let mut def_ids: Vec<NodeId> = Vec::with_capacity(f.defs.len());
-        let mut by_name: HashMap<&str, NodeId> = HashMap::new();
         for d in &f.defs {
             let uid = format!(
                 "{}:{}:{}@{}",
@@ -53,45 +69,9 @@ pub fn build_graph(graph: &mut KnowledgeGraph, facts: &[FileFacts]) -> BuildCoun
                 confidence: 100,
             });
             def_ids.push(id);
-            // Primeira def com o nome vence (defs ordenados por start_line).
-            by_name.entry(d.name.as_str()).or_insert(id);
-        }
-        // 2. CALLS tier-1: caller = menor span contendo a linha; callee por nome.
-        // Filtro `kind == Call` (SP3 Task 3): `f.refs` agora também carrega
-        // Read/Write (ACCESSES sites, capturados a partir desta task) — sem
-        // este filtro, um Write/Read por nome (ex.: `self.count = 1`)
-        // resolveria contra um DefFact qualquer com esse nome (incl. o
-        // Property "count") e geraria uma aresta CALLS espúria. Resolução
-        // real de ACCESSES fica para tasks futuras (9/10); aqui só evita a
-        // regressão nos refs que já existiam (Call).
-        for c in f.refs.iter().filter(|c| c.kind == RefKind::Call) {
-            let mut caller: Option<(u32, NodeId)> = None; // (span, id)
-            for (d, &id) in f.defs.iter().zip(&def_ids) {
-                if d.start_line <= c.line && c.line <= d.end_line {
-                    let span = d.end_line - d.start_line;
-                    if caller.is_none_or(|(best, _)| span < best) {
-                        caller = Some((span, id));
-                    }
-                }
-            }
-            let Some((_, caller_id)) = caller else {
-                counters.calls_without_enclosing += 1;
-                continue;
-            };
-            let Some(&callee_id) = by_name.get(c.name.as_str()) else {
-                counters.unresolved_calls += 1;
-                continue;
-            };
-            graph.add_edge(Edge {
-                source: caller_id,
-                target: callee_id,
-                reason: reason_tier1,
-                ty: EdgeType::Calls,
-                confidence: 95,
-            });
         }
     }
-    counters
+    def_ids
 }
 
 #[cfg(test)]
@@ -154,123 +134,63 @@ mod tests {
     }
 
     #[test]
-    fn build_emits_defines_and_tier1_calls() {
+    fn build_emits_defines_only_and_returns_flat_node_id_map_in_global_def_order() {
+        // SP3 Task 12: CALLS não é mais montado por `build_graph` (nem
+        // same-file nem cross-file) — só DEFINES. `refs` (incluindo um
+        // `Call` que colidiria por nome com uma def de OUTRO arquivo, se o
+        // pass tier-1 ainda existisse) é ignorado por completo.
         let mut g = KnowledgeGraph::new();
-        let files = vec![scanned("a.py", Lang::Python)];
+        let files = vec![
+            scanned("a.py", Lang::Python),
+            scanned("b.py", Lang::Python),
+        ];
         build_structure(&mut g, &files);
-        let facts = vec![FileFacts {
-            rel_path: "a.py".to_string(),
-            lang: Lang::Python,
-            loc: 10,
-            defs: vec![
-                def(NodeLabel::Function, "top", 1, 2),
-                def(NodeLabel::Function, "helper", 4, 5),
-                def(NodeLabel::Method, "greet", 8, 9),
-            ],
-            refs: vec![
-                refsite("helper", 2),
-                refsite("top", 9),
-                refsite("unknown_fn", 9),
-                refsite("orphan", 7),
-            ],
-            imports: Vec::new(),
-            scopes: Vec::new(),
-            impl_blocks: Vec::new(),
-            syntax_errors: false,
-        }];
-        let counters = build_graph(&mut g, &facts);
+        let facts = vec![
+            FileFacts {
+                rel_path: "a.py".to_string(),
+                lang: Lang::Python,
+                loc: 10,
+                defs: vec![
+                    def(NodeLabel::Function, "top", 1, 2),
+                    def(NodeLabel::Function, "helper", 4, 5),
+                ],
+                refs: vec![refsite("helper", 2), refsite("greet", 9)],
+                imports: Vec::new(),
+                scopes: Vec::new(),
+                impl_blocks: Vec::new(),
+                syntax_errors: false,
+            },
+            FileFacts {
+                rel_path: "b.py".to_string(),
+                lang: Lang::Python,
+                loc: 5,
+                defs: vec![def(NodeLabel::Method, "greet", 8, 9)],
+                refs: Vec::new(),
+                imports: Vec::new(),
+                scopes: Vec::new(),
+                impl_blocks: Vec::new(),
+                syntax_errors: false,
+            },
+        ];
+        let def_ids = build_graph(&mut g, &facts);
+
         assert_eq!(g.edges_of_type(EdgeType::Defines).count(), 3);
-        let calls: Vec<(String, String)> = g
-            .edges_of_type(EdgeType::Calls)
-            .map(|e| {
-                let s = g.strings();
-                (
-                    s.get(g.node(e.source).uid).to_string(),
-                    s.get(g.node(e.target).uid).to_string(),
-                )
-            })
-            .collect();
         assert_eq!(
-            calls,
-            vec![
-                (
-                    "Function:a.py:top@1".to_string(),
-                    "Function:a.py:helper@4".to_string()
-                ),
-                (
-                    "Method:a.py:greet@8".to_string(),
-                    "Function:a.py:top@1".to_string()
-                ),
-            ]
+            g.edges_of_type(EdgeType::Calls).count(),
+            0,
+            "CALLS foi removido de build_graph (SP3 Task 12) — mesmo com um \
+             RefSite::Call presente em `refs`, nenhuma aresta é montada aqui"
         );
-        // unknown_fn: com enclosing (greet) mas sem alvo → unresolved.
-        // orphan: linha 7, sem def contendo → sem aresta + calls_without_enclosing.
-        assert_eq!(counters.unresolved_calls, 1);
-        assert_eq!(counters.calls_without_enclosing, 1);
-        let e = g.edges_of_type(EdgeType::Calls).next().unwrap();
-        assert_eq!(e.confidence, 95);
-        assert_eq!(g.strings().get(e.reason), "tier-1");
-    }
 
-    #[test]
-    fn read_write_refs_do_not_produce_calls_edges() {
-        // SP3 Task 3: refs agora podem ser Read/Write (ACCESSES), não só
-        // Call. Sem o filtro `kind == RefKind::Call` em build_graph, um
-        // Write/Read de "count" resolveria por nome contra o DefFact
-        // Property "count" e geraria uma aresta CALLS espúria — regressão
-        // real (ver brief da Task 3), não hipotética.
-        let mut g = KnowledgeGraph::new();
-        let files = vec![scanned("a.py", Lang::Python)];
-        build_structure(&mut g, &files);
-        let mut write_ref = refsite("count", 2);
-        write_ref.kind = RefKind::Write;
-        let mut read_ref = refsite("count", 3);
-        read_ref.kind = RefKind::Read;
-        let facts = vec![FileFacts {
-            rel_path: "a.py".to_string(),
-            lang: Lang::Python,
-            loc: 5,
-            defs: vec![
-                def(NodeLabel::Method, "greet", 1, 4),
-                def(NodeLabel::Property, "count", 1, 1),
-            ],
-            refs: vec![write_ref, read_ref],
-            imports: Vec::new(),
-            scopes: Vec::new(),
-            impl_blocks: Vec::new(),
-            syntax_errors: false,
-        }];
-        let counters = build_graph(&mut g, &facts);
-        assert_eq!(g.edges_of_type(EdgeType::Calls).count(), 0);
-        assert_eq!(counters.unresolved_calls, 0);
-        assert_eq!(counters.calls_without_enclosing, 0);
-    }
-
-    #[test]
-    fn innermost_enclosing_wins() {
-        let mut g = KnowledgeGraph::new();
-        let files = vec![scanned("n.py", Lang::Python)];
-        build_structure(&mut g, &files);
-        let facts = vec![FileFacts {
-            rel_path: "n.py".to_string(),
-            lang: Lang::Python,
-            loc: 10,
-            defs: vec![
-                def(NodeLabel::Function, "outer", 1, 8),
-                def(NodeLabel::Function, "inner", 2, 5),
-                def(NodeLabel::Function, "leaf", 9, 10),
-            ],
-            refs: vec![refsite("leaf", 3)],
-            imports: Vec::new(),
-            scopes: Vec::new(),
-            impl_blocks: Vec::new(),
-            syntax_errors: false,
-        }];
-        build_graph(&mut g, &facts);
-        let e = g.edges_of_type(EdgeType::Calls).next().unwrap();
+        // Índice GLOBAL de def == ordem flat (arquivo em ordem, def em ordem
+        // dentro do arquivo) — mesma convenção de
+        // `resolve::heritage::file_def_offsets`.
+        assert_eq!(def_ids.len(), 3);
+        assert_eq!(g.strings().get(g.node(def_ids[0]).uid), "Function:a.py:top@1");
         assert_eq!(
-            g.strings().get(g.node(e.source).uid),
-            "Function:n.py:inner@2"
+            g.strings().get(g.node(def_ids[1]).uid),
+            "Function:a.py:helper@4"
         );
+        assert_eq!(g.strings().get(g.node(def_ids[2]).uid), "Method:b.py:greet@8");
     }
 }

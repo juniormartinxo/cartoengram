@@ -1,8 +1,17 @@
 use crate::build::build_graph;
-use crate::parse::parse_files;
+use crate::imports::finalize::finalize_imports;
+use crate::imports::paths::{FileSetIndex, PathResolution, resolve_import_path};
+use crate::languages::Lang;
+use crate::parse::{FileFacts, ImportFact, ImportKind, parse_files};
+use crate::resolve::dispatch::DispatchIndex;
+use crate::resolve::free_calls::resolve_free_calls;
+use crate::resolve::heritage::resolve_heritage;
+use crate::resolve::lookup::resolve_lookup_fallback;
+use crate::resolve::mro_meta::compute_mro_meta;
+use crate::resolve::receiver_calls::{CallerId, resolve_receiver_calls};
 use crate::scan::scan;
 use crate::structure::build_structure;
-use cartoengram_graph::{KnowledgeGraph, MemStats};
+use cartoengram_graph::{Edge, EdgeType, Interner, KnowledgeGraph, MemStats, NodeId};
 use hashbrown::HashMap;
 use serde::Serialize;
 use std::path::Path;
@@ -40,7 +49,35 @@ pub struct AnalyzeReport {
     pub skipped_minified: u32,
     pub files_failed: u32,
     pub files_with_syntax_errors: u32,
-    pub unresolved_calls: u32,
+    /// Tentativas de binding de import (Named/Alias/Reexport: 1 por nome;
+    /// Namespace/Wildcard: 1 por `ImportFact`; Dynamic*/SideEffect: nunca
+    /// contam — ver docstring de `ImportGraphOutput::unresolved_imports`)
+    /// que RESOLVERAM (viraram entrada em `module_bindings`) — `total
+    /// attempts - imports_unresolved`.
+    pub imports_resolved: u32,
+    /// Mesmas tentativas acima que NUNCA viraram binding — passthrough
+    /// direto de `ImportGraphOutput::unresolved_imports`.
+    pub imports_unresolved: u32,
+    /// Soma de `ReceiverCallsOutput::ambiguous_count` +
+    /// `FreeCallsOutput::ambiguous_count` — sites suprimidos por empate sem
+    /// desempate de aridade. `LookupOutput` (resolvedor genérico, Task 11)
+    /// NUNCA suprime por ambiguidade (sempre produz um vencedor
+    /// determinístico quando há >=1 candidato — ver docstring de
+    /// `resolve::lookup`), então não contribui aqui.
+    pub calls_suppressed_ambiguous: u32,
+    /// Sites `RefSite` (Call/Read/Write) que NUNCA entraram em `handled` em
+    /// nenhuma das 3 passes de CALLS/ACCESSES (Receiver/FreeCalls/Lookup) E
+    /// para os quais o resolvedor genérico (Task 11) não produziu aresta —
+    /// isto é, ausência TOTAL de sinal em toda a pipeline. Calculado como
+    /// `total_refs - handled_final.len() - lookup_edges.len()` (`handled_final`
+    /// é a união de Receiver+FreeCalls, contrato de `FreeCallsOutput::handled`;
+    /// todo `RefSite` cai em EXATAMENTE um dos 3 buckets: handled,
+    /// resolvido só pelo lookup, ou nenhum dos dois).
+    pub refs_unresolved: u32,
+    /// Usos do fallback `CallerId::File(_)` (nenhum Function/Method/
+    /// Constructor/Class/Interface/Struct/Enum ancestral) nas arestas
+    /// emitidas por Receiver/FreeCalls/Lookup — substitui a semântica do
+    /// SP1 (que contava refs sem NENHUM def contendo a linha).
     pub calls_without_enclosing: u32,
     pub nodes_by_label: Vec<(String, u32)>,
     pub edges_by_type: Vec<(String, u32)>,
@@ -54,7 +91,130 @@ fn sorted_counts(map: HashMap<&'static str, u32>) -> Vec<(String, u32)> {
     v
 }
 
-/// scan → structure → parse → build (spec §7). Erro só por ambiente (spec §8).
+/// Reconstrói o `source` que `resolve_import_path` (Task 5) espera — ver
+/// docstring de `imports/paths.rs`: para Rust, `ImportFact::source` EXCLUI o
+/// último segmento do path (`use a::b::C;` produz `source: "a::b"`, `names:
+/// [{name: "C"}]`) — precisa virar `"a::b::C"` antes de resolver. Para as
+/// demais linguagens, `ImportFact::source` já é o caminho completo, sem
+/// alteração. `names` vazio em Rust só acontece em `ImportKind::Wildcard`
+/// (`use a::*;`), onde `source` já é completo por si só.
+fn import_source_for_path_resolution(lang: Lang, fact: &ImportFact) -> String {
+    if lang != Lang::Rust {
+        return fact.source.clone();
+    }
+    match fact.names.first() {
+        Some(n) => format!("{}::{}", fact.source, n.name),
+        None => fact.source.clone(),
+    }
+}
+
+/// Total de tentativas de binding de import em `facts` — mesma granularidade
+/// de `ImportGraphOutput::unresolved_imports` (ver docstring lá): Named/
+/// Alias/Reexport contam 1 por `ImportedName`; Namespace/Wildcard contam 1
+/// por `ImportFact` (não têm essa granularidade); Dynamic*/SideEffect nunca
+/// tentam materializar um binding, então nunca contam.
+fn total_import_binding_attempts(facts: &[FileFacts]) -> u32 {
+    facts
+        .iter()
+        .flat_map(|f| f.imports.iter())
+        .map(|imp| match imp.kind {
+            ImportKind::Named | ImportKind::Alias | ImportKind::Reexport => imp.names.len() as u32,
+            ImportKind::Namespace | ImportKind::Wildcard => 1,
+            ImportKind::DynamicResolved | ImportKind::SideEffect | ImportKind::DynamicUnresolved => {
+                0
+            }
+        })
+        .sum()
+}
+
+/// Os dois mapas de tradução índice-abstrato → `NodeId` real, já criados por
+/// `build_graph` (`def_node_ids`, índice GLOBAL de def) e por este próprio
+/// módulo (`file_node_ids`, índice de arquivo) — agrupados num struct só
+/// para manter `add_caller_edge` dentro do limite de aridade do clippy
+/// (`too_many_arguments`), não uma mudança de comportamento.
+struct NodeIdMaps<'a> {
+    def_node_ids: &'a [NodeId],
+    file_node_ids: &'a [Option<NodeId>],
+}
+
+/// Traduz um `CallerId` (índice GLOBAL de def, ou índice de arquivo no
+/// fallback) para o `NodeId` real já criado por `build_graph`/`build_structure`.
+fn caller_node_id(caller: CallerId, maps: &NodeIdMaps) -> Option<NodeId> {
+    match caller {
+        CallerId::Def(g) => maps.def_node_ids.get(g as usize).copied(),
+        CallerId::File(f) => maps.file_node_ids.get(f).copied().flatten(),
+    }
+}
+
+/// Adiciona ao grafo uma aresta cujo source/target são índices GLOBAIS de
+/// def (heritage EXTENDS/IMPLEMENTS, mro_meta METHOD_OVERRIDES/
+/// METHOD_IMPLEMENTS) — `None` silencioso se algum dos dois índices estiver
+/// fora do `def_node_ids` conhecido (defensivo; não deveria ocorrer, já que
+/// as fases de resolução operam sobre os MESMOS `facts` que `build_graph`).
+fn add_def_edge(
+    graph: &mut KnowledgeGraph,
+    def_node_ids: &[NodeId],
+    source_global: u32,
+    target_global: u32,
+    ty: EdgeType,
+    confidence: u8,
+    reason: &str,
+) {
+    let Some(&src) = def_node_ids.get(source_global as usize) else {
+        return;
+    };
+    let Some(&dst) = def_node_ids.get(target_global as usize) else {
+        return;
+    };
+    let reason = graph.intern(reason);
+    graph.add_edge(Edge {
+        source: src,
+        target: dst,
+        reason,
+        ty,
+        confidence,
+    });
+}
+
+/// Adiciona ao grafo uma aresta cujo source é um `CallerId` (receiver_calls/
+/// free_calls/lookup: CALLS/ACCESSES) e o target é um índice GLOBAL de def.
+fn add_caller_edge(
+    graph: &mut KnowledgeGraph,
+    maps: &NodeIdMaps,
+    source: CallerId,
+    target_global: u32,
+    ty: EdgeType,
+    confidence: u8,
+    reason: &str,
+) {
+    let Some(src) = caller_node_id(source, maps) else {
+        return;
+    };
+    let Some(&dst) = maps.def_node_ids.get(target_global as usize) else {
+        return;
+    };
+    let reason = graph.intern(reason);
+    graph.add_edge(Edge {
+        source: src,
+        target: dst,
+        reason,
+        ty,
+        confidence,
+    });
+}
+
+/// scan → structure → parse → resolução (imports/heritage/dispatch/calls) →
+/// build (SP3 Task 12, contrato I1). Erro só por ambiente (spec §8).
+///
+/// Ordem de EXECUÇÃO (load-bearing, não reordenar): todas as fases de
+/// resolução (Tasks 5-11) rodam PRIMEIRO, sobre `facts: &[FileFacts]` puro —
+/// nenhuma delas toca o grafo, todas operam com índices abstratos (global de
+/// def / de arquivo). Só DEPOIS `build_graph` cria os nós DEFINES e devolve
+/// o mapa `global_def_index -> NodeId`; as arestas resolvidas (que só
+/// existem como índices abstratos até aqui) são então traduzidas e
+/// adicionadas ao grafo. `build_graph` PRECISA rodar depois da resolução
+/// (que não precisa do grafo) mas antes da tradução (que precisa dos
+/// `NodeId`s que só `build_graph` cria).
 pub fn analyze(
     root: &Path,
     opts: &AnalyzeOptions,
@@ -73,8 +233,159 @@ pub fn analyze(
     let parse_ms = t.elapsed().as_millis() as u64;
 
     let t = Instant::now();
-    let counters = build_graph(&mut graph, &parsed.facts);
+    let facts = &parsed.facts;
+
+    // ---- fases de resolução (Tasks 5-11): índices abstratos, sem grafo ----
+    let mut interner = Interner::new();
+
+    // Task 5: path-resolution de imports.
+    let rel_paths: Vec<String> = facts.iter().map(|f| f.rel_path.clone()).collect();
+    let file_set_index = FileSetIndex::new(rel_paths);
+    let resolutions: Vec<Vec<PathResolution>> = facts
+        .iter()
+        .map(|f| {
+            f.imports
+                .iter()
+                .map(|imp| {
+                    let source = import_source_for_path_resolution(f.lang, imp);
+                    resolve_import_path(f.lang, &f.rel_path, &source, &file_set_index)
+                })
+                .collect()
+        })
+        .collect();
+
+    // Task 6: materialização de bindings de import + arestas IMPORTS.
+    let import_graph = finalize_imports(facts, &resolutions, &mut interner);
+
+    // Task 7: heranças (EXTENDS/IMPLEMENTS).
+    let heritage = resolve_heritage(facts, &import_graph.module_bindings, &mut interner);
+
+    // Task 8: índice de dispatch (MRO + lookup de membro).
+    let dispatch_index = DispatchIndex::build(facts, &heritage, &mut interner);
+
+    // Task 9: CALLS/ACCESSES receiver-bound (8 casos + fan-out de interface).
+    let receiver_out = resolve_receiver_calls(
+        facts,
+        &import_graph.module_bindings,
+        &import_graph.namespace_targets,
+        &heritage,
+        &dispatch_index,
+        &mut interner,
+    );
+
+    // Task 10: CALLS free-call (sem receiver), usa `handled` da Task 9.
+    let free_out = resolve_free_calls(
+        facts,
+        &import_graph.module_bindings,
+        &dispatch_index,
+        &receiver_out.handled,
+        &mut interner,
+    );
+
+    // Task 11-A: resolvedor genérico de fallback (evidence-weighted), usa
+    // `handled` união de Tasks 9+10.
+    let lookup_out = resolve_lookup_fallback(
+        facts,
+        &import_graph.module_bindings,
+        &dispatch_index,
+        &free_out.handled,
+        &mut interner,
+    );
+
+    // Task 11-B: metadados de MRO (METHOD_OVERRIDES/METHOD_IMPLEMENTS) —
+    // independente de `handled`/CALLS, só precisa de `heritage.parents`.
+    let mro_meta_out = compute_mro_meta(facts, &heritage);
+
+    // ---- build_graph: cria nós DEFINES + devolve o mapa NodeId ----
+    let def_node_ids = build_graph(&mut graph, facts);
+    let file_node_ids: Vec<Option<NodeId>> = facts
+        .iter()
+        .map(|f| {
+            let uid = graph.intern(&format!("File:{}", f.rel_path));
+            graph.node_id_by_uid(uid)
+        })
+        .collect();
+    let maps = NodeIdMaps {
+        def_node_ids: &def_node_ids,
+        file_node_ids: &file_node_ids,
+    };
+
+    // ---- traduz índices abstratos -> NodeId reais, adiciona as arestas ----
+    for e in &heritage.edges {
+        add_def_edge(
+            &mut graph,
+            &def_node_ids,
+            e.source,
+            e.target,
+            e.ty,
+            e.confidence,
+            e.reason,
+        );
+    }
+    for e in &receiver_out.edges {
+        add_caller_edge(&mut graph, &maps, e.source, e.target, e.ty, e.confidence, e.reason);
+    }
+    for e in &free_out.edges {
+        add_caller_edge(&mut graph, &maps, e.source, e.target, e.ty, e.confidence, e.reason);
+    }
+    for e in &lookup_out.edges {
+        add_caller_edge(&mut graph, &maps, e.source, e.target, e.ty, e.confidence, e.reason);
+    }
+    for e in &mro_meta_out.edges {
+        add_def_edge(
+            &mut graph,
+            &def_node_ids,
+            e.source,
+            e.target,
+            e.ty,
+            e.confidence,
+            e.reason,
+        );
+    }
+    // IMPORTS: pares (from_file, to_file) já dedupados por `finalize_imports`
+    // — confidence 1.0, reason por linguagem do arquivo IMPORTADOR.
+    for &(from, to) in &import_graph.import_edges {
+        let (Some(&Some(src)), Some(&Some(dst))) =
+            (file_node_ids.get(from), file_node_ids.get(to))
+        else {
+            continue;
+        };
+        let reason_text = format!("{}-import", facts[from].lang.name());
+        let reason = graph.intern(&reason_text);
+        graph.add_edge(Edge {
+            source: src,
+            target: dst,
+            reason,
+            ty: EdgeType::Imports,
+            confidence: 100,
+        });
+    }
     let build_ms = t.elapsed().as_millis() as u64;
+
+    // ---- contadores do report ----
+    let total_import_attempts = total_import_binding_attempts(facts);
+    let imports_unresolved = import_graph.unresolved_imports;
+    let imports_resolved = total_import_attempts.saturating_sub(imports_unresolved);
+    let calls_suppressed_ambiguous = receiver_out.ambiguous_count + free_out.ambiguous_count;
+    let total_ref_sites: u32 = facts.iter().map(|f| f.refs.len() as u32).sum();
+    let refs_unresolved = total_ref_sites
+        .saturating_sub(free_out.handled.len() as u32)
+        .saturating_sub(lookup_out.edges.len() as u32);
+    let calls_without_enclosing = receiver_out
+        .edges
+        .iter()
+        .filter(|e| matches!(e.source, CallerId::File(_)))
+        .count() as u32
+        + free_out
+            .edges
+            .iter()
+            .filter(|e| matches!(e.source, CallerId::File(_)))
+            .count() as u32
+        + lookup_out
+            .edges
+            .iter()
+            .filter(|e| matches!(e.source, CallerId::File(_)))
+            .count() as u32;
 
     let mut files_by_lang: HashMap<&'static str, u32> = HashMap::new();
     for f in &scanned.files {
@@ -96,8 +407,11 @@ pub fn analyze(
         skipped_minified: parsed.skipped_minified,
         files_failed: parsed.files_failed,
         files_with_syntax_errors: parsed.files_with_syntax_errors,
-        unresolved_calls: counters.unresolved_calls,
-        calls_without_enclosing: counters.calls_without_enclosing,
+        imports_resolved,
+        imports_unresolved,
+        calls_suppressed_ambiguous,
+        refs_unresolved,
+        calls_without_enclosing,
         nodes_by_label: sorted_counts(nodes_by_label),
         edges_by_type: sorted_counts(edges_by_type),
         phase_ms: PhaseMs {
@@ -114,6 +428,81 @@ pub fn analyze(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::parse::ImportedName;
+
+    fn named(name: &str) -> ImportedName {
+        ImportedName {
+            name: name.to_string(),
+            alias: None,
+        }
+    }
+
+    fn import(kind: ImportKind, source: &str, names: Vec<ImportedName>) -> ImportFact {
+        ImportFact {
+            kind,
+            source: source.to_string(),
+            names,
+            line: 1,
+        }
+    }
+
+    #[test]
+    fn rust_source_reconstruction_appends_first_name_when_present() {
+        // `use a::b::C;` -> ImportFact { source: "a::b", names: [C] } -- o
+        // path completo pra `resolve_import_path` é "a::b::C", não "a::b"
+        // (que resolveria um segmento curto demais — ver docstring de
+        // `imports/paths.rs`).
+        let fact = import(ImportKind::Named, "a::b", vec![named("C")]);
+        assert_eq!(
+            import_source_for_path_resolution(Lang::Rust, &fact),
+            "a::b::C"
+        );
+    }
+
+    #[test]
+    fn rust_source_reconstruction_uses_source_verbatim_for_wildcard() {
+        // `use a::*;` -> ImportFact { source: "a", names: [] } (Wildcard é a
+        // ÚNICA variante Rust com `names` vazio) -- `source` já é o path
+        // completo, sem reconstrução.
+        let fact = import(ImportKind::Wildcard, "a", vec![]);
+        assert_eq!(import_source_for_path_resolution(Lang::Rust, &fact), "a");
+    }
+
+    #[test]
+    fn non_rust_source_reconstruction_is_passthrough() {
+        let fact = import(ImportKind::Named, "./util", vec![named("helper")]);
+        assert_eq!(
+            import_source_for_path_resolution(Lang::TypeScript, &fact),
+            "./util"
+        );
+    }
+
+    #[test]
+    fn total_import_binding_attempts_counts_by_granularity() {
+        let f = FileFacts {
+            rel_path: "a.ts".to_string(),
+            lang: Lang::TypeScript,
+            loc: 1,
+            defs: Vec::new(),
+            refs: Vec::new(),
+            imports: vec![
+                // Named: 2 nomes -> 2 tentativas.
+                import(ImportKind::Named, "./b", vec![named("x"), named("y")]),
+                // Namespace: 1 tentativa, independente de `names.len()`.
+                import(ImportKind::Namespace, "./c", vec![named("./c")]),
+                // Wildcard: 1 tentativa (names vazio, mas ainda conta 1).
+                import(ImportKind::Wildcard, "./d", vec![]),
+                // Dynamic*/SideEffect: nunca contam.
+                import(ImportKind::DynamicResolved, "./e", vec![]),
+                import(ImportKind::SideEffect, "./f", vec![]),
+                import(ImportKind::DynamicUnresolved, "expr", vec![]),
+            ],
+            scopes: Vec::new(),
+            impl_blocks: Vec::new(),
+            syntax_errors: false,
+        };
+        assert_eq!(total_import_binding_attempts(&[f]), 4);
+    }
 
     #[test]
     fn minified_file_counted_and_excluded_from_symbols_but_file_node_kept() {

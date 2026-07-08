@@ -80,8 +80,12 @@ fn print_text_report(report: &AnalyzeReport, rss: Option<u64>, persist_ms: u64, 
         println!("  {ty:<14} {n}");
     }
     println!(
-        "calls: unresolved={} sem_enclosing={}",
-        report.unresolved_calls, report.calls_without_enclosing
+        "imports: resolved={} unresolved={}",
+        report.imports_resolved, report.imports_unresolved
+    );
+    println!(
+        "calls: suprimidos_ambiguos={} refs_unresolved={} sem_enclosing={}",
+        report.calls_suppressed_ambiguous, report.refs_unresolved, report.calls_without_enclosing
     );
     let p = &report.phase_ms;
     println!(
