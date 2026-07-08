@@ -5,6 +5,7 @@ mod languages;
 mod parse;
 mod pipeline;
 mod scan;
+mod scopes;
 mod structure;
 
 pub use build::{BuildCounters, build_graph};
@@ -15,4 +16,7 @@ pub use parse::{
 };
 pub use pipeline::{AnalyzeOptions, AnalyzeReport, PhaseMs, analyze};
 pub use scan::{ScanOutput, ScannedFile, scan};
+pub use scopes::{
+    Binding, BindingOrigin, BindingTarget, CallerAnchor, LookupHit, ScopeId, ScopeKind, ScopeTree,
+};
 pub use structure::build_structure;

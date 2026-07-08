@@ -1,5 +1,6 @@
 use crate::languages::Lang;
 use crate::scan::ScannedFile;
+use crate::scopes::ScopeKind;
 use cartoengram_graph::NodeLabel;
 use rayon::prelude::*;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -75,11 +76,43 @@ pub struct RefSite {
     pub end_byte: u32,
 }
 
-/// Placeholder — Task 4 completa a definição (`kind: ScopeKind`,
-/// `start_byte`, `end_byte`). Nesta task `FileFacts.scopes` é sempre vazio;
-/// nenhuma captura de escopos ainda.
-#[derive(Clone, Debug, PartialEq)]
-pub struct ScopeFact {}
+/// Um escopo léxico bruto (module/class/function; block fica para task
+/// futura — ver `scope_kind_for_label`) capturado por arquivo: `kind` +
+/// range de bytes. A estrutura de aninhamento (parent/child) NÃO é
+/// carregada aqui — é inferida depois por `ScopeTree::build` a partir da
+/// contenção de ranges (mesma ideia de "capturar âncora mínima, resolver
+/// depois" já usada por `RefSite`/`DefFact`). Nenhum binding mora aqui:
+/// bindings (nomes visíveis dentro do escopo) são responsabilidade do
+/// `ScopeTree`, materializados a partir de `DefFact`s locais (Task 4,
+/// `BindingOrigin::Local`) e de imports resolvidos (Task 5/6, demais
+/// origins) — nunca dentro de `ScopeFact`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ScopeFact {
+    pub kind: ScopeKind,
+    pub start_byte: u32,
+    pub end_byte: u32,
+}
+
+/// Mapeia o label (já refinado — Method/Constructor incluídos) de uma
+/// definição para o `ScopeKind` que ela forma, se algum. `Function`/
+/// `Method`/`Constructor` formam escopo de função; `Class`/`Interface`/
+/// `Struct`/`Enum`/`Trait` formam escopo de classe (métodos de Rust
+/// entram por uma via separada — ver `cap_scope`/`@scope.node` em
+/// `languages.rs`, já que moram num `impl_item` fora do `struct_item`).
+/// `Property`/`Variable`/outros não formam escopo (`None`).
+fn scope_kind_for_label(label: NodeLabel) -> Option<ScopeKind> {
+    match label {
+        NodeLabel::Function | NodeLabel::Method | NodeLabel::Constructor => {
+            Some(ScopeKind::Function)
+        }
+        NodeLabel::Class
+        | NodeLabel::Interface
+        | NodeLabel::Struct
+        | NodeLabel::Enum
+        | NodeLabel::Trait => Some(ScopeKind::Class),
+        _ => None,
+    }
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct DefFact {
@@ -112,7 +145,11 @@ pub struct FileFacts {
     /// Imports crus do arquivo, um `ImportFact` por statement/`use` (ou por
     /// nome decomposto — ver `decompose_import`), ordenados por linha.
     pub imports: Vec<ImportFact>,
-    /// Sempre vazio nesta task (captura real é Task 4).
+    /// Escopos léxicos brutos do arquivo (Task 4 SP3): sempre inclui um
+    /// `Module` cobrindo o arquivo inteiro, mais um `Function`/`Class` por
+    /// definição que forma escopo (ver `scope_kind_for_label`); ordenado
+    /// por `(start_byte asc, end_byte desc)` — escopo maior primeiro em
+    /// empate de início. `Block` não é capturado ainda (ver Task 4 SP3).
     pub scopes: Vec<ScopeFact>,
     pub syntax_errors: bool,
 }
@@ -860,6 +897,15 @@ pub fn extract_facts(parser: &mut Parser, lang: Lang, rel_path: &str, source: &s
     let mut defs = Vec::new();
     let mut refs = Vec::new();
     let mut imports = Vec::new();
+    // Module scope é sempre o arquivo inteiro — nunca vem de uma query
+    // (não existe node de gramática para "o módulo"), então é sintetizado
+    // aqui incondicionalmente, mesmo quando o parse falhar por completo
+    // logo abaixo (o texto-fonte ainda existe, mesmo sem árvore utilizável).
+    let mut scopes = vec![ScopeFact {
+        kind: ScopeKind::Module,
+        start_byte: 0,
+        end_byte: source.len() as u32,
+    }];
     // (self_type_name, trait_name) de cada `impl Trait for S` (Rust) — o
     // node de heritage é separado do próprio def de `S`, então só dá pra
     // mesclar depois que todos os defs já foram coletados (ver fim da
@@ -873,7 +919,7 @@ pub fn extract_facts(parser: &mut Parser, lang: Lang, rel_path: &str, source: &s
             defs,
             refs,
             imports: Vec::new(),
-            scopes: Vec::new(),
+            scopes,
             syntax_errors: true,
         };
     };
@@ -887,6 +933,7 @@ pub fn extract_facts(parser: &mut Parser, lang: Lang, rel_path: &str, source: &s
         let mut access_node: Option<TsNode> = None;
         let mut impl_trait_node: Option<TsNode> = None;
         let mut impl_self_node: Option<TsNode> = None;
+        let mut scope_node: Option<TsNode> = None;
         for cap in m.captures {
             if let Some(&(_, label)) = bundle.def_caps.iter().find(|&&(idx, _)| idx == cap.index) {
                 def = Some((label, cap.node));
@@ -902,6 +949,8 @@ pub fn extract_facts(parser: &mut Parser, lang: Lang, rel_path: &str, source: &s
                 impl_trait_node = Some(cap.node);
             } else if Some(cap.index) == bundle.cap_impl_self {
                 impl_self_node = Some(cap.node);
+            } else if Some(cap.index) == bundle.cap_scope {
+                scope_node = Some(cap.node);
             }
         }
         if let (Some((label, dnode)), Some(nnode)) = (def, name_node) {
@@ -909,6 +958,13 @@ pub fn extract_facts(parser: &mut Parser, lang: Lang, rel_path: &str, source: &s
             let label = refine_label(lang, label, dnode, &name);
             let exported = is_exported(lang, dnode, &name);
             let heritage = heritage_of(lang, label, dnode, source);
+            if let Some(kind) = scope_kind_for_label(label) {
+                scopes.push(ScopeFact {
+                    kind,
+                    start_byte: dnode.start_byte() as u32,
+                    end_byte: dnode.end_byte() as u32,
+                });
+            }
             defs.push(DefFact {
                 label,
                 name,
@@ -970,6 +1026,18 @@ pub fn extract_facts(parser: &mut Parser, lang: Lang, rel_path: &str, source: &s
                 source[snode.byte_range()].to_string(),
                 source[tnode.byte_range()].to_string(),
             ));
+        } else if let Some(snode) = scope_node {
+            // Rust `impl_item` (com ou sem trait) — Class-scope que hospeda
+            // os `function_item`/Method dentro dele (ver `cap_scope` em
+            // `languages.rs`). Match separado do braço `impl.trait`/
+            // `impl.self` acima: mesmo node pode satisfazer os dois
+            // padrões da query (heritage e scope são preocupações
+            // ortogonais), cada um vira seu próprio `Match` na iteração.
+            scopes.push(ScopeFact {
+                kind: ScopeKind::Class,
+                start_byte: snode.start_byte() as u32,
+                end_byte: snode.end_byte() as u32,
+            });
         }
     }
     for (self_name, trait_name) in pending_impl_heritage {
@@ -980,6 +1048,14 @@ pub fn extract_facts(parser: &mut Parser, lang: Lang, rel_path: &str, source: &s
     defs.sort_by(|a, b| (a.start_line, a.name.as_str()).cmp(&(b.start_line, b.name.as_str())));
     refs.sort_by(|a, b| (a.line, a.name.as_str()).cmp(&(b.line, b.name.as_str())));
     imports.sort_by_key(|f| f.line);
+    // Escopo maior primeiro em empate de início (Module sempre start_byte=0
+    // e cobre o arquivo inteiro — deve vir antes de um def que também
+    // comece em 0, ex.: arquivo cujo primeiro byte já é `def`/`class`).
+    scopes.sort_by(|a, b| {
+        a.start_byte
+            .cmp(&b.start_byte)
+            .then(b.end_byte.cmp(&a.end_byte))
+    });
     FileFacts {
         rel_path: rel_path.to_string(),
         lang,
@@ -987,7 +1063,7 @@ pub fn extract_facts(parser: &mut Parser, lang: Lang, rel_path: &str, source: &s
         defs,
         refs,
         imports,
-        scopes: Vec::new(),
+        scopes,
         syntax_errors: tree.root_node().has_error(),
     }
 }
@@ -1253,11 +1329,97 @@ mod tests {
     }
 
     #[test]
-    fn file_facts_imports_and_scopes_start_empty() {
+    fn file_facts_imports_and_refs_start_empty() {
         let f = facts(Lang::Python, "def top():\n    pass\n");
         assert!(f.imports.is_empty());
-        assert!(f.scopes.is_empty());
         assert!(f.refs.is_empty());
+    }
+
+    // --- SP3 Task 4: captura real de ScopeFact (Module/Class/Function) ---
+
+    #[test]
+    fn python_scopes_module_and_function() {
+        let src = "def top():\n    pass\n";
+        let f = facts(Lang::Python, src);
+        let k: Vec<ScopeKind> = f.scopes.iter().map(|s| s.kind).collect();
+        assert_eq!(k, vec![ScopeKind::Module, ScopeKind::Function]);
+        // Module cobre o arquivo inteiro.
+        assert_eq!(f.scopes[0].start_byte, 0);
+        assert_eq!(f.scopes[0].end_byte, src.len() as u32);
+        // Function do "top" tem o mesmo range do próprio DefFact.
+        let top = &f.defs[0];
+        assert_eq!(f.scopes[1].start_byte, top.start_byte);
+        assert_eq!(f.scopes[1].end_byte, top.end_byte);
+    }
+
+    #[test]
+    fn python_scopes_nested_class_and_method() {
+        let src = "class Greeter:\n    def greet(self):\n        pass\n";
+        let f = facts(Lang::Python, src);
+        let k: Vec<ScopeKind> = f.scopes.iter().map(|s| s.kind).collect();
+        // Module primeiro (maior span), depois Class (engloba o arquivo
+        // inteiro exceto talvez trailing newline), depois Function
+        // (aninhada dentro da Class) — ordenados por start_byte asc, span
+        // desc em empate.
+        assert_eq!(
+            k,
+            vec![ScopeKind::Module, ScopeKind::Class, ScopeKind::Function]
+        );
+        let class_scope = f.scopes[1];
+        let fn_scope = f.scopes[2];
+        // Function (greet) está estritamente contida na Class (Greeter).
+        assert!(fn_scope.start_byte >= class_scope.start_byte);
+        assert!(fn_scope.end_byte <= class_scope.end_byte);
+    }
+
+    #[test]
+    fn typescript_scopes_class_with_method_and_sibling_function() {
+        let src = "class Registry {\n  register(fn: () => void): void {\n    fn();\n  }\n}\n\nfunction free(): void {}\n";
+        let f = facts(Lang::TypeScript, src);
+        let k: Vec<ScopeKind> = f.scopes.iter().map(|s| s.kind).collect();
+        assert_eq!(
+            k,
+            vec![
+                ScopeKind::Module,
+                ScopeKind::Class,
+                ScopeKind::Function,
+                ScopeKind::Function
+            ]
+        );
+        let class_scope = f.scopes[1];
+        let method_scope = f.scopes[2];
+        let free_fn_scope = f.scopes[3];
+        assert!(method_scope.start_byte >= class_scope.start_byte);
+        assert!(method_scope.end_byte <= class_scope.end_byte);
+        // A função livre (`free`) NÃO está contida na Class.
+        assert!(
+            free_fn_scope.start_byte >= class_scope.end_byte
+                || free_fn_scope.end_byte <= class_scope.start_byte
+        );
+    }
+
+    #[test]
+    fn rust_scopes_impl_block_hosts_method_with_or_without_trait() {
+        // impl SEM trait (`impl Engine`) também precisa virar Class-scope
+        // (não só `impl Trait for S`) — é o caso comum de método inerente.
+        let src = "struct Engine {\n    count: u32,\n}\n\nimpl Engine {\n    fn tick(&mut self) {\n        self.count += 1;\n    }\n}\n";
+        let f = facts(Lang::Rust, src);
+        let k: Vec<ScopeKind> = f.scopes.iter().map(|s| s.kind).collect();
+        // Module, Class (struct Engine — sem métodos dentro), Class (impl
+        // Engine, hospeda tick), Function (tick, aninhada no impl).
+        assert_eq!(
+            k,
+            vec![
+                ScopeKind::Module,
+                ScopeKind::Class,
+                ScopeKind::Class,
+                ScopeKind::Function
+            ]
+        );
+        let impl_scope = f.scopes[2];
+        let tick_scope = f.scopes[3];
+        assert!(tick_scope.start_byte >= impl_scope.start_byte);
+        assert!(tick_scope.end_byte <= impl_scope.end_byte);
     }
 
     #[test]

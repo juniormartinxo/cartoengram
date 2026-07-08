@@ -30,6 +30,18 @@ pub struct LangBundle {
     /// carrega sua própria heritage no mesmo node de definição).
     pub cap_impl_trait: Option<u32>,
     pub cap_impl_self: Option<u32>,
+    /// `@scope.node` — só Rust (`impl_item`, capturado inteiro). Function/
+    /// Class scopes das demais 4 linguagens (e do próprio Rust p/
+    /// struct/enum/trait/function/method) são derivados em `parse.rs` a
+    /// partir do node de definição já capturado por `@definition.*` — sem
+    /// capture nova (mesmo padrão de `refine_label`/`heritage_of`). Rust
+    /// precisa desta capture extra porque métodos moram num `impl_item`
+    /// SEPARADO do `struct_item`/`enum_item`/`trait_item` (ao contrário de
+    /// Python/TS/JS, onde o corpo da classe já contém os métodos), e
+    /// `impl_item` sem trait (`impl S { ... }`) não é capturado por nenhum
+    /// padrão existente (`@impl.trait`/`@impl.self` só casa `impl Trait for
+    /// S`) — ver Task 4 SP3.
+    pub cap_scope: Option<u32>,
     pub def_caps: Vec<(u32, NodeLabel)>,
 }
 
@@ -92,6 +104,7 @@ const RS_QUERY: &str = r#"
 (use_declaration) @import.stmt
 (field_expression) @access.node
 (impl_item trait: (type_identifier) @impl.trait type: (type_identifier) @impl.self)
+(impl_item) @scope.node
 "#;
 
 fn build_bundle(language: Language, query_src: &str, lang_name: &str) -> LangBundle {
@@ -103,6 +116,7 @@ fn build_bundle(language: Language, query_src: &str, lang_name: &str) -> LangBun
     let mut cap_access = None;
     let mut cap_impl_trait = None;
     let mut cap_impl_self = None;
+    let mut cap_scope = None;
     let mut def_caps = Vec::new();
     for (i, cname) in query.capture_names().iter().enumerate() {
         let i = i as u32;
@@ -113,6 +127,7 @@ fn build_bundle(language: Language, query_src: &str, lang_name: &str) -> LangBun
             "access.node" => cap_access = Some(i),
             "impl.trait" => cap_impl_trait = Some(i),
             "impl.self" => cap_impl_self = Some(i),
+            "scope.node" => cap_scope = Some(i),
             other => {
                 if other.starts_with('_') {
                     // Captura auxiliar usada só em predicado (#eq?/#match?),
@@ -145,6 +160,7 @@ fn build_bundle(language: Language, query_src: &str, lang_name: &str) -> LangBun
         cap_access,
         cap_impl_trait,
         cap_impl_self,
+        cap_scope,
         def_caps,
     }
 }
@@ -253,5 +269,23 @@ mod tests {
         assert!(b.cap_impl_self.is_some(), "rust sem @impl.self");
         assert!(Lang::Python.bundle().cap_impl_trait.is_none());
         assert!(Lang::TypeScript.bundle().cap_impl_trait.is_none());
+    }
+
+    #[test]
+    fn rust_bundle_resolves_scope_capture_others_dont() {
+        // `@scope.node` (SP3 Task 4) só existe na query do Rust — captura
+        // `impl_item` inteiro (com ou sem trait) p/ servir de Class-scope
+        // que hospeda os métodos (que moram num node separado do
+        // struct/enum/trait). Python/TS/JS derivam Function/Class scope
+        // direto do node de `@definition.*` já capturado, sem capture
+        // nova — ver `scope_kind_for_label` em `parse.rs`.
+        assert!(
+            Lang::Rust.bundle().cap_scope.is_some(),
+            "rust sem @scope.node"
+        );
+        assert!(Lang::Python.bundle().cap_scope.is_none());
+        assert!(Lang::TypeScript.bundle().cap_scope.is_none());
+        assert!(Lang::Tsx.bundle().cap_scope.is_none());
+        assert!(Lang::JavaScript.bundle().cap_scope.is_none());
     }
 }
