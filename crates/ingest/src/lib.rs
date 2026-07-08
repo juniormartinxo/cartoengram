@@ -19,6 +19,7 @@ pub use parse::{
     ScopeFact, extract_facts, parse_files,
 };
 pub use pipeline::{AnalyzeOptions, AnalyzeReport, PhaseMs, analyze};
+pub use resolve::dispatch::{ArityCompat, DispatchIndex, MemberLookup};
 pub use resolve::heritage::{
     HERITAGE_CONFIDENCE, HeritageOutput, REASON_INHERITS, ResolvedEdge, SiteId, resolve_heritage,
 };

@@ -125,8 +125,13 @@ pub struct HeritageOutput {
 
 /// Offset do primeiro def de cada arquivo no índice global flat (ver
 /// docstring do módulo) — `offsets[i] + local_idx` é o índice global de
-/// `facts[i].defs[local_idx]`.
-fn file_def_offsets(facts: &[FileFacts]) -> Vec<u32> {
+/// `facts[i].defs[local_idx]`. `pub(crate)` (não só `fn`): a Task 8
+/// (`resolve::dispatch`) precisa da MESMA inversão índice-global →
+/// `(file, local_idx)` para achar "membros próprios por nome" de uma
+/// classe (que vivem em `FileFacts.defs`, endereçáveis só por `(file,
+/// local_idx)`, nunca pelo índice global sozinho) — reaproveitada em vez
+/// de duplicada, por recomendação da revisão da Task 7.
+pub(crate) fn file_def_offsets(facts: &[FileFacts]) -> Vec<u32> {
     let mut offsets = Vec::with_capacity(facts.len());
     let mut running: u32 = 0;
     for f in facts {
