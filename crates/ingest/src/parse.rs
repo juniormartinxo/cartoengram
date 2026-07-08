@@ -93,6 +93,33 @@ pub struct ScopeFact {
     pub end_byte: u32,
 }
 
+/// Rust apenas: um bloco `impl` do arquivo (`impl S { .. }` OU `impl Trait
+/// for S { .. }`) — `start_byte`/`end_byte` são o MESMO range do
+/// `ScopeFact` de kind `Class` pushado para o mesmo `impl_item` (via
+/// `cap_scope`/`@scope.node`, Task 4); `self_name` é o texto cru do
+/// tipo-alvo `S` (mesmo campo `type:` do `impl_item` que
+/// `pending_impl_heritage` já lê para mesclar heritage em
+/// `extract_facts`, aqui também preservado).
+///
+/// Existe porque, ao contrário de Python/TS/JS/Tsx (onde o corpo da classe
+/// contém os métodos e um `DefFact` de struct/enum/trait basta pra achar
+/// "métodos próprios" por contenção de range), um `impl_item` em Rust é um
+/// node IRMÃO do `struct_item`/`enum_item`/`trait_item` a que se refere —
+/// nunca seu filho. Sem persistir esse vínculo em algum lugar de
+/// `FileFacts`, nada rio abaixo (SP3 Task 8, `resolve::dispatch`) consegue
+/// achar "os métodos de Dog" a partir de `struct Dog;` sozinho, mesmo sem
+/// heritage nenhuma envolvida — bug real encontrado na revisão da Task 8
+/// (reproduzido com `struct Dog; impl Dog { fn bark(&self) {} }`, sem
+/// trait, sem herança: `find_member` retornava `NotFound` pra um método
+/// PRÓPRIO). Vazio nas demais 4 linguagens (sem blocos `impl` separados do
+/// corpo da classe).
+#[derive(Clone, Debug, PartialEq)]
+pub struct ImplBlock {
+    pub start_byte: u32,
+    pub end_byte: u32,
+    pub self_name: String,
+}
+
 /// Mapeia o label (já refinado — Method/Constructor incluídos) de uma
 /// definição para o `ScopeKind` que ela forma, se algum. `Function`/
 /// `Method`/`Constructor` formam escopo de função; `Class`/`Interface`/
@@ -151,6 +178,13 @@ pub struct FileFacts {
     /// por `(start_byte asc, end_byte desc)` — escopo maior primeiro em
     /// empate de início. `Block` não é capturado ainda (ver Task 4 SP3).
     pub scopes: Vec<ScopeFact>,
+    /// Rust apenas: um `ImplBlock` por bloco `impl` do arquivo — ver
+    /// docstring de `ImplBlock` pra por que isso existe (dispatch de
+    /// método via `struct`/`impl` separado, SP3 Task 8). Vazio nas demais
+    /// 4 linguagens. Ordenado por `start_byte` (mesma convenção de
+    /// `scopes`), sem sobreposição entre blocos (nodes irmãos no nível do
+    /// módulo, nunca aninhados).
+    pub impl_blocks: Vec<ImplBlock>,
     pub syntax_errors: bool,
 }
 
@@ -911,6 +945,9 @@ pub fn extract_facts(parser: &mut Parser, lang: Lang, rel_path: &str, source: &s
     // mesclar depois que todos os defs já foram coletados (ver fim da
     // função, antes do sort).
     let mut pending_impl_heritage: Vec<(String, String)> = Vec::new();
+    // Um `ImplBlock` por `impl_item` (Rust, com ou sem trait) — ver
+    // docstring de `ImplBlock` (SP3 Task 8, correção pós-review).
+    let mut impl_blocks: Vec<ImplBlock> = Vec::new();
     let Some(tree) = parser.parse(source.as_bytes(), None) else {
         return FileFacts {
             rel_path: rel_path.to_string(),
@@ -920,6 +957,7 @@ pub fn extract_facts(parser: &mut Parser, lang: Lang, rel_path: &str, source: &s
             refs,
             imports: Vec::new(),
             scopes,
+            impl_blocks,
             syntax_errors: true,
         };
     };
@@ -1038,6 +1076,19 @@ pub fn extract_facts(parser: &mut Parser, lang: Lang, rel_path: &str, source: &s
                 start_byte: snode.start_byte() as u32,
                 end_byte: snode.end_byte() as u32,
             });
+            // Vínculo impl→tipo-alvo (SP3 Task 8, correção pós-review):
+            // reaproveita o MESMO campo `type:` de `impl_item` que o braço
+            // `impl.trait`/`impl.self` acima já lê para heritage — mas
+            // aqui incondicionalmente (`impl S { .. }` sem trait também
+            // tem campo `type:`, só não casa o padrão de heritage que
+            // exige `trait:` presente). Sem query nova.
+            if let Some(self_node) = snode.child_by_field_name("type") {
+                impl_blocks.push(ImplBlock {
+                    start_byte: snode.start_byte() as u32,
+                    end_byte: snode.end_byte() as u32,
+                    self_name: source[self_node.byte_range()].to_string(),
+                });
+            }
         }
     }
     for (self_name, trait_name) in pending_impl_heritage {
@@ -1056,6 +1107,7 @@ pub fn extract_facts(parser: &mut Parser, lang: Lang, rel_path: &str, source: &s
             .cmp(&b.start_byte)
             .then(b.end_byte.cmp(&a.end_byte))
     });
+    impl_blocks.sort_by_key(|b| b.start_byte);
     FileFacts {
         rel_path: rel_path.to_string(),
         lang,
@@ -1064,6 +1116,7 @@ pub fn extract_facts(parser: &mut Parser, lang: Lang, rel_path: &str, source: &s
         refs,
         imports,
         scopes,
+        impl_blocks,
         syntax_errors: tree.root_node().has_error(),
     }
 }
@@ -1479,6 +1532,38 @@ mod tests {
                 ("main", Some(0)),
             ]
         );
+    }
+
+    // --- SP3 Task 8 (correção pós-review): ImplBlock captura self_name
+    // com e sem trait, sem query nova (reaproveita @scope.node) ---
+
+    #[test]
+    fn rust_impl_blocks_capture_self_name_with_and_without_trait() {
+        let f = facts(
+            Lang::Rust,
+            "struct Dog;\n\nimpl Dog {\n    fn bark(&self) {}\n}\n\ntrait Greetable {\n    fn greet(&self);\n}\n\nimpl Greetable for Dog {\n    fn greet(&self) {}\n}\n",
+        );
+        let names: Vec<&str> = f.impl_blocks.iter().map(|b| b.self_name.as_str()).collect();
+        assert_eq!(names, vec!["Dog", "Dog"]);
+        let bark = f.defs.iter().find(|d| d.name == "bark").unwrap();
+        let greet = f.defs.iter().find(|d| d.name == "greet").unwrap();
+        assert!(
+            f.impl_blocks[0].start_byte <= bark.start_byte
+                && bark.end_byte <= f.impl_blocks[0].end_byte
+        );
+        assert!(
+            f.impl_blocks[1].start_byte <= greet.start_byte
+                && greet.end_byte <= f.impl_blocks[1].end_byte
+        );
+    }
+
+    #[test]
+    fn non_rust_languages_never_populate_impl_blocks() {
+        let f = facts(
+            Lang::Python,
+            "class Dog:\n    def bark(self):\n        pass\n",
+        );
+        assert!(f.impl_blocks.is_empty());
     }
 
     // heritage_not_yet_captured_stays_empty (SP3 Task 1) foi substituído

@@ -483,6 +483,7 @@ mod tests {
             refs: Vec::new(),
             imports,
             scopes: Vec::new(),
+            impl_blocks: Vec::new(),
             syntax_errors: false,
         }
     }

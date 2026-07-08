@@ -15,8 +15,8 @@ pub use imports::finalize::{ImportGraphOutput, finalize_imports};
 pub use imports::paths::{FileSetIndex, PathResolution, resolve_import_path};
 pub use languages::{Lang, LangBundle};
 pub use parse::{
-    DefFact, FileFacts, ImportFact, ImportKind, ImportedName, ParseOutput, RefKind, RefSite,
-    ScopeFact, extract_facts, parse_files,
+    DefFact, FileFacts, ImplBlock, ImportFact, ImportKind, ImportedName, ParseOutput, RefKind,
+    RefSite, ScopeFact, extract_facts, parse_files,
 };
 pub use pipeline::{AnalyzeOptions, AnalyzeReport, PhaseMs, analyze};
 pub use resolve::dispatch::{ArityCompat, DispatchIndex, MemberLookup};

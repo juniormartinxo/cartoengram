@@ -27,25 +27,29 @@
 //! o caller de uma CALLS tier-1; trata nesting corretamente (uma classe
 //! aninhada não perde membro pra outer).
 //!
-//! **Limitação aceita para Rust**: um bloco `impl S { fn m() {} }` NÃO está
+//! **Rust — correção pós-review**: um bloco `impl S { fn m() {} }` NÃO está
 //! contido no range do `struct`/`enum` a que se refere — são nodes IRMÃOS
 //! no nível do módulo (ver o comentário de `scope_kind_for_label` em
 //! `parse.rs` e o push do `ScopeFact` via `cap_scope`/`@scope.node` em
 //! `extract_facts`, que usa o range do PRÓPRIO `impl_item`, não o do
-//! struct). O nome do tipo-alvo do impl (`impl.self`) só existe como texto
-//! cru durante o parse, usado transitoriamente para mesclar heritage
-//! (`pending_impl_heritage` em `extract_facts`) — não é persistido em
-//! `FileFacts`. Sem esse dado, `dispatch.rs` não tem como saber que `fn
-//! bark` de `impl Dog { ... }` pertence a `Dog`, então `own_members`/
-//! `find_member` para structs/enums Rust não encontram métodos declarados
-//! em blocos `impl` separados (a busca em `[self, ...mro]` cai direto em
-//! `NotFound`, já que `mro_for` também é sempre vazio pra Rust — ver
-//! abaixo). Persistir esse vínculo exigiria estender `parse.rs`/
-//! `FileFacts` (fora do `Files` desta task — só `dispatch.rs` — e das
-//! Tasks 1-7 já aprovadas); aceito como simplificação documentada, não bug:
-//! espelha a caracterização do próprio plano SP3 de Rust como
-//! `qualified-syntax`, sem resolução automática (nem de herança, nem —
-//! como fica claro aqui — de membership entre struct e seus blocos impl).
+//! struct). A primeira versão desta task documentava isso como limitação
+//! ACEITA (sem dado suficiente em `FileFacts` pra resolver) — a revisão da
+//! Task 8 encontrou EMPIRICAMENTE que isso quebrava dispatch de método
+//! Rust mesmo SEM herança nenhuma envolvida (`struct Dog; impl Dog { fn
+//! bark(&self) {} }` ⇒ `find_member(Dog, "bark", ..)` retornava
+//! `NotFound`), crítico o bastante (Rust é uma das 5 linguagens) pra
+//! justificar uma extensão mínima de `parse.rs`/`FileFacts`:
+//! `FileFacts::impl_blocks: Vec<ImplBlock>` (novo — ver `parse.rs`), um
+//! `ImplBlock { start_byte, end_byte, self_name }` por bloco `impl` do
+//! arquivo (com ou sem trait), reaproveitando o MESMO campo `type:` de
+//! `impl_item` que `pending_impl_heritage` já lia (só que agora também
+//! persistido, não descartado após o merge de heritage). `tightest_owner`
+//! consulta essa lista como FALLBACK quando a contenção direta em
+//! `f.defs` não acha nada — ver docstring de `tightest_owner` pro
+//! algoritmo completo. `ScopeFact` (Task 4) não foi tocado (é `Copy`;
+//! adicionar um campo `String` ali quebraria essa propriedade e afetaria
+//! `ScopeTree::build`, Task 4 já aprovada) — `ImplBlock` é um tipo NOVO e
+//! paralelo, não uma extensão de `ScopeFact`.
 //!
 //! ## Rust: `mro_for` sempre vazio
 //!
@@ -272,11 +276,23 @@ fn compute_mro(class_def: u32, parents: &[Vec<u32>]) -> Vec<u32> {
     order
 }
 
-/// Dono (índice LOCAL do def, no MESMO arquivo) com o MENOR range que
-/// contém ESTRITAMENTE o range de `f.defs[local_idx]`, entre os defs cujo
-/// label forma Class-scope (`scope_kind_for_label`). `None` quando nenhum
-/// def do arquivo contém o alvo (top-level, ou — Rust — dono em outro node
-/// como `impl_item`, ver docstring do módulo).
+/// Dono (índice LOCAL do def, no MESMO arquivo) de `f.defs[local_idx]`.
+/// Dois caminhos:
+///
+/// 1. **Contenção direta em `f.defs`** (Python/TS/JS/Tsx, e Rust p/
+///    declarações que moram DENTRO do próprio node de classe — ex.:
+///    assinatura de método de trait, campo de struct): o MENOR range que
+///    contém ESTRITAMENTE o candidato, entre os defs cujo label forma
+///    Class-scope (`scope_kind_for_label`).
+/// 2. **Fallback via `f.impl_blocks`** (Rust apenas — correção pós-review
+///    da Task 8): quando (1) não acha nada, procura um `ImplBlock` cujo
+///    range contenha o candidato (método declarado num `impl S { .. }`/
+///    `impl Trait for S { .. }`, que é IRMÃO do `struct`/`enum`/`trait`,
+///    não seu filho — por isso (1) sozinho nunca encontra) e resolve
+///    `self_name` pro DefFact Class-like com esse nome no MESMO arquivo.
+///
+/// `None` quando nenhum dos dois caminhos acha um dono (def realmente
+/// top-level, sem classe/impl envolvente).
 fn tightest_owner(f: &FileFacts, local_idx: usize) -> Option<usize> {
     let d = &f.defs[local_idx];
     let mut best: Option<(u32, usize)> = None; // (span, owner_local_idx)
@@ -294,7 +310,16 @@ fn tightest_owner(f: &FileFacts, local_idx: usize) -> Option<usize> {
             }
         }
     }
-    best.map(|(_, idx)| idx)
+    if let Some((_, idx)) = best {
+        return Some(idx);
+    }
+    let block = f
+        .impl_blocks
+        .iter()
+        .find(|b| b.start_byte <= d.start_byte && d.end_byte <= b.end_byte)?;
+    f.defs.iter().position(|owner| {
+        owner.name == block.self_name && scope_kind_for_label(owner.label) == Some(ScopeKind::Class)
+    })
 }
 
 /// Modelo de aridade EXATA (Opção A — ver docstring do módulo).
@@ -415,6 +440,73 @@ mod tests {
         let idx = DispatchIndex::build(&[f], &heritage, &mut interner);
 
         assert!(idx.mro_for(dog).is_empty());
+    }
+
+    // --- correção pós-review: dispatch de método Rust via bloco `impl`
+    // (achado empírico do revisor — `impl` é IRMÃO do `struct`/`enum` a
+    // que se refere, nunca seu filho; sem consultar `FileFacts::impl_blocks`
+    // (novo, `parse.rs`), `tightest_owner` nunca achava o dono de um método
+    // Rust, mesmo sem herança nenhuma envolvida) ---
+
+    #[test]
+    fn rust_own_method_in_bare_impl_block_is_found() {
+        let f = facts(
+            Lang::Rust,
+            "struct Dog;\n\nimpl Dog {\n    fn bark(&self) {}\n}\n",
+        );
+        let dog = idx_of(&f, "Dog") as u32;
+        let bark = idx_of(&f, "bark") as u32;
+        let total = f.defs.len();
+        let heritage = heritage_output(total, Vec::new());
+        let mut interner = Interner::new();
+        let idx = DispatchIndex::build(&[f], &heritage, &mut interner);
+        let bark_name = interner.intern("bark");
+
+        // `bark` não tem trait nem herança — reproduz EXATAMENTE o probe do
+        // revisor: `struct Dog; impl Dog { fn bark(&self) {} }`.
+        assert_eq!(
+            idx.find_member(dog, bark_name, Some(0)),
+            MemberLookup::Found(bark)
+        );
+    }
+
+    #[test]
+    fn rust_own_method_in_trait_impl_block_is_found_alongside_implements_edge() {
+        use crate::resolve::heritage::resolve_heritage;
+
+        let f = facts(
+            Lang::Rust,
+            "trait Greetable {\n    fn greet(&self);\n}\n\nstruct Dog;\n\nimpl Greetable for Dog {\n    fn greet(&self) {}\n}\n",
+        );
+        let greetable = idx_of(&f, "Greetable") as u32;
+        let dog = idx_of(&f, "Dog") as u32;
+        // A declaração `fn greet(&self);` dentro do trait (sem corpo) vira
+        // `function_signature_item` na gramática — não casa
+        // `(function_item ...)` da query, então não gera `DefFact` — só a
+        // implementação dentro do `impl` (com corpo) aparece em `f.defs`.
+        let greet_impl = idx_of(&f, "greet") as u32;
+        let files = [f];
+        let mut interner = Interner::new();
+
+        // Heritage de VERDADE (Task 7), não construída à mão — prova que a
+        // correção desta task não interfere na aresta IMPLEMENTS que a
+        // Task 7 já emite pra `impl Greetable for Dog`.
+        let heritage = resolve_heritage(&files, &[Vec::new()], &mut interner);
+        assert_eq!(heritage.edges.len(), 1);
+        assert_eq!(heritage.edges[0].source, dog);
+        assert_eq!(heritage.edges[0].target, greetable);
+
+        let idx = DispatchIndex::build(&files, &heritage, &mut interner);
+        let greet_name = interner.intern("greet");
+
+        // mro_for continua vazio (regra Rust intacta).
+        assert!(idx.mro_for(dog).is_empty());
+        // find_member acha o método PRÓPRIO de Dog (via impl_blocks), não
+        // a declaração do trait.
+        assert_eq!(
+            idx.find_member(dog, greet_name, Some(1)),
+            MemberLookup::Found(greet_impl)
+        );
     }
 
     // --- semântica 5 (vetor extra do brief): método próprio sombreia herdado ---

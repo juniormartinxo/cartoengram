@@ -175,6 +175,7 @@ mod tests {
             ],
             imports: Vec::new(),
             scopes: Vec::new(),
+            impl_blocks: Vec::new(),
             syntax_errors: false,
         }];
         let counters = build_graph(&mut g, &facts);
@@ -236,6 +237,7 @@ mod tests {
             refs: vec![write_ref, read_ref],
             imports: Vec::new(),
             scopes: Vec::new(),
+            impl_blocks: Vec::new(),
             syntax_errors: false,
         }];
         let counters = build_graph(&mut g, &facts);
@@ -261,6 +263,7 @@ mod tests {
             refs: vec![refsite("leaf", 3)],
             imports: Vec::new(),
             scopes: Vec::new(),
+            impl_blocks: Vec::new(),
             syntax_errors: false,
         }];
         build_graph(&mut g, &facts);
