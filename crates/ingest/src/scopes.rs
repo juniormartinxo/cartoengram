@@ -209,6 +209,30 @@ impl ScopeTree {
         self.scopes[id.0 as usize].kind
     }
 
+    /// Escopo-pai de `id`, se houver (`None` só na raiz). Usado por
+    /// consumidores (Task 7: materialização de bindings locais) que
+    /// precisam registrar o nome de uma def no escopo ENVOLVENTE, não no
+    /// escopo que a própria def forma (uma classe/função não é visível
+    /// dentro do próprio corpo pelo nome — é visível de fora).
+    pub fn parent(&self, id: ScopeId) -> Option<ScopeId> {
+        self.scopes[id.0 as usize].parent
+    }
+
+    /// Escopo raiz (Module) do arquivo — sempre `ScopeId` de índice 0: por
+    /// construção (`build`, ordenação `start_byte asc, end_byte desc`), o
+    /// Module (sempre `start_byte == 0` e o maior span possível, o arquivo
+    /// inteiro) é sempre o primeiro nó inserido na arena, mesmo quando outra
+    /// def começa no mesmo byte 0 (ela terá span menor, logo ordena depois).
+    /// O fallback defensivo de `build` para `scopes` vazio também sintetiza
+    /// o Module como o único nó (índice 0). Accessor direto evita que
+    /// consumidores precisem adivinhar isso via `scope_at(0)`, que escolhe o
+    /// escopo de MENOR span contendo o byte — daria errado (retornaria uma
+    /// Class/Function) sempre que uma def começar exatamente no início do
+    /// arquivo.
+    pub fn root(&self) -> ScopeId {
+        ScopeId(0)
+    }
+
     /// Escopo mais interno (menor range) que contém `byte` — busca linear
     /// por contenção (`start_byte <= byte < end_byte`) + menor span; sem
     /// depender da forma da árvore (não usa `parent`), então funciona

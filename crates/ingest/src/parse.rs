@@ -100,7 +100,7 @@ pub struct ScopeFact {
 /// entram por uma via separada — ver `cap_scope`/`@scope.node` em
 /// `languages.rs`, já que moram num `impl_item` fora do `struct_item`).
 /// `Property`/`Variable`/outros não formam escopo (`None`).
-fn scope_kind_for_label(label: NodeLabel) -> Option<ScopeKind> {
+pub(crate) fn scope_kind_for_label(label: NodeLabel) -> Option<ScopeKind> {
     match label {
         NodeLabel::Function | NodeLabel::Method | NodeLabel::Constructor => {
             Some(ScopeKind::Function)

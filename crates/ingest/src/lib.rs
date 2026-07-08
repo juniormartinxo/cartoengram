@@ -5,6 +5,7 @@ mod imports;
 mod languages;
 mod parse;
 mod pipeline;
+mod resolve;
 mod scan;
 mod scopes;
 mod structure;
@@ -18,6 +19,9 @@ pub use parse::{
     ScopeFact, extract_facts, parse_files,
 };
 pub use pipeline::{AnalyzeOptions, AnalyzeReport, PhaseMs, analyze};
+pub use resolve::heritage::{
+    HERITAGE_CONFIDENCE, HeritageOutput, REASON_INHERITS, ResolvedEdge, SiteId, resolve_heritage,
+};
 pub use scan::{ScanOutput, ScannedFile, scan};
 pub use scopes::{
     Binding, BindingOrigin, BindingTarget, CallerAnchor, LookupHit, ScopeId, ScopeKind, ScopeTree,
