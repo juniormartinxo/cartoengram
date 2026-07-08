@@ -18,12 +18,25 @@ pub struct LangBundle {
     pub cap_name: u32,
     pub cap_call: Option<u32>,
     pub cap_import: Option<u32>,
+    /// `@access.node` — nó de member/attribute/field access (usado tanto p/
+    /// receiver de calls quanto p/ sites de leitura/escrita ACCESSES; a
+    /// decisão call-vs-access é feita em `parse.rs` andando a árvore a
+    /// partir do node capturado, sem query nova por caso).
+    pub cap_access: Option<u32>,
+    /// `@impl.trait`/`@impl.self` (só Rust) — par de captures do mesmo match
+    /// de `impl Trait for S`, usado para anexar heritage ao DefFact de `S`
+    /// depois que os defs já foram todos coletados (heritage cruzado entre
+    /// dois nodes distintos, ao contrário de Python/TS onde a classe já
+    /// carrega sua própria heritage no mesmo node de definição).
+    pub cap_impl_trait: Option<u32>,
+    pub cap_impl_self: Option<u32>,
     pub def_caps: Vec<(u32, NodeLabel)>,
 }
 
 const PY_QUERY: &str = r#"
 (function_definition name: (identifier) @name) @definition.function
 (class_definition name: (identifier) @name) @definition.class
+(class_definition body: (block (expression_statement (assignment left: (identifier) @name) @definition.property)))
 (call function: (identifier) @call.name)
 (call function: (attribute attribute: (identifier) @call.name))
 (import_statement) @import.stmt
@@ -34,6 +47,7 @@ const PY_QUERY: &str = r#"
      attribute: (identifier) @_dyn_attr)) @import.stmt
  (#eq? @_dyn_obj "importlib")
  (#eq? @_dyn_attr "import_module"))
+(attribute) @access.node
 "#;
 
 const TS_QUERY: &str = r#"
@@ -43,11 +57,13 @@ const TS_QUERY: &str = r#"
 (interface_declaration name: (type_identifier) @name) @definition.interface
 (enum_declaration name: (identifier) @name) @definition.enum
 (variable_declarator name: (identifier) @name value: (arrow_function)) @definition.function
+(public_field_definition name: (property_identifier) @name) @definition.property
 (call_expression function: (identifier) @call.name)
 (call_expression function: (member_expression property: (property_identifier) @call.name))
 (import_statement) @import.stmt
 (export_statement) @import.stmt
 (call_expression function: (import)) @import.stmt
+(member_expression) @access.node
 "#;
 
 const JS_QUERY: &str = r#"
@@ -55,11 +71,13 @@ const JS_QUERY: &str = r#"
 (class_declaration name: (identifier) @name) @definition.class
 (method_definition name: (property_identifier) @name) @definition.method
 (variable_declarator name: (identifier) @name value: (arrow_function)) @definition.function
+(field_definition property: (property_identifier) @name) @definition.property
 (call_expression function: (identifier) @call.name)
 (call_expression function: (member_expression property: (property_identifier) @call.name))
 (import_statement) @import.stmt
 (export_statement) @import.stmt
 (call_expression function: (import)) @import.stmt
+(member_expression) @access.node
 "#;
 
 const RS_QUERY: &str = r#"
@@ -67,10 +85,13 @@ const RS_QUERY: &str = r#"
 (struct_item name: (type_identifier) @name) @definition.struct
 (enum_item name: (type_identifier) @name) @definition.enum
 (trait_item name: (type_identifier) @name) @definition.trait
+(field_declaration name: (field_identifier) @name) @definition.property
 (call_expression function: (identifier) @call.name)
 (call_expression function: (field_expression field: (field_identifier) @call.name))
 (call_expression function: (scoped_identifier name: (identifier) @call.name))
 (use_declaration) @import.stmt
+(field_expression) @access.node
+(impl_item trait: (type_identifier) @impl.trait type: (type_identifier) @impl.self)
 "#;
 
 fn build_bundle(language: Language, query_src: &str, lang_name: &str) -> LangBundle {
@@ -79,6 +100,9 @@ fn build_bundle(language: Language, query_src: &str, lang_name: &str) -> LangBun
     let mut cap_name = None;
     let mut cap_call = None;
     let mut cap_import = None;
+    let mut cap_access = None;
+    let mut cap_impl_trait = None;
+    let mut cap_impl_self = None;
     let mut def_caps = Vec::new();
     for (i, cname) in query.capture_names().iter().enumerate() {
         let i = i as u32;
@@ -86,6 +110,9 @@ fn build_bundle(language: Language, query_src: &str, lang_name: &str) -> LangBun
             "name" => cap_name = Some(i),
             "call.name" => cap_call = Some(i),
             "import.stmt" => cap_import = Some(i),
+            "access.node" => cap_access = Some(i),
+            "impl.trait" => cap_impl_trait = Some(i),
+            "impl.self" => cap_impl_self = Some(i),
             other => {
                 if other.starts_with('_') {
                     // Captura auxiliar usada só em predicado (#eq?/#match?),
@@ -99,6 +126,7 @@ fn build_bundle(language: Language, query_src: &str, lang_name: &str) -> LangBun
                         "struct" => NodeLabel::Struct,
                         "enum" => NodeLabel::Enum,
                         "trait" => NodeLabel::Trait,
+                        "property" => NodeLabel::Property,
                         _ => panic!("capture desconhecida em {lang_name}: @{other}"),
                     };
                     def_caps.push((i, label));
@@ -114,6 +142,9 @@ fn build_bundle(language: Language, query_src: &str, lang_name: &str) -> LangBun
         cap_name: cap_name.unwrap_or_else(|| panic!("{lang_name}: falta @name")),
         cap_call,
         cap_import,
+        cap_access,
+        cap_impl_trait,
+        cap_impl_self,
         def_caps,
     }
 }
@@ -206,8 +237,21 @@ mod tests {
             assert!(!b.def_caps.is_empty(), "{lang:?} sem @definition.*");
             assert!(b.cap_call.is_some(), "{lang:?} sem @call.name");
             assert!(b.cap_import.is_some(), "{lang:?} sem @import.stmt");
+            assert!(b.cap_access.is_some(), "{lang:?} sem @access.node");
             // cap_name é validado na construção (expect).
             let _ = b.cap_name;
         }
+    }
+
+    #[test]
+    fn rust_bundle_resolves_impl_heritage_captures() {
+        // impl.trait/impl.self só existem na query do Rust (heritage
+        // via `impl Trait for S` — Python/TS carregam heritage na própria
+        // definição da classe, ver `heritage_of` em parse.rs).
+        let b = Lang::Rust.bundle();
+        assert!(b.cap_impl_trait.is_some(), "rust sem @impl.trait");
+        assert!(b.cap_impl_self.is_some(), "rust sem @impl.self");
+        assert!(Lang::Python.bundle().cap_impl_trait.is_none());
+        assert!(Lang::TypeScript.bundle().cap_impl_trait.is_none());
     }
 }

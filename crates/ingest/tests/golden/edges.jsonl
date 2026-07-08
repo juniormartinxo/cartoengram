@@ -25,6 +25,7 @@
 {"src":"Function:lib.ts:greet@1","dst":"Function:lib.ts:decorate@5","type":"CALLS","confidence":95,"reason":"tier-1"}
 {"src":"Function:lib.ts:shout@15","dst":"Function:lib.ts:decorate@5","type":"CALLS","confidence":95,"reason":"tier-1"}
 {"src":"File:main.rs","dst":"Struct:main.rs:Engine@1","type":"DEFINES","confidence":100,"reason":"parse"}
+{"src":"File:main.rs","dst":"Property:main.rs:count@2","type":"DEFINES","confidence":100,"reason":"parse"}
 {"src":"File:main.rs","dst":"Method:main.rs:tick@6","type":"DEFINES","confidence":100,"reason":"parse"}
 {"src":"File:main.rs","dst":"Function:main.rs:log@12","type":"DEFINES","confidence":100,"reason":"parse"}
 {"src":"File:main.rs","dst":"Function:main.rs:main@16","type":"DEFINES","confidence":100,"reason":"parse"}

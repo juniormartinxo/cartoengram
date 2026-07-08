@@ -20,6 +20,7 @@
 {"uid":"Method:lib.ts:register@10","label":"Method","name":"register","file":"lib.ts","lang":"typescript","start":10,"end":12,"exported":true}
 {"uid":"Function:lib.ts:shout@15","label":"Function","name":"shout","file":"lib.ts","lang":"typescript","start":15,"end":15,"exported":true}
 {"uid":"Struct:main.rs:Engine@1","label":"Struct","name":"Engine","file":"main.rs","lang":"rust","start":1,"end":3,"exported":true}
+{"uid":"Property:main.rs:count@2","label":"Property","name":"count","file":"main.rs","lang":"rust","start":2,"end":2,"exported":false}
 {"uid":"Method:main.rs:tick@6","label":"Method","name":"tick","file":"main.rs","lang":"rust","start":6,"end":9,"exported":true}
 {"uid":"Function:main.rs:log@12","label":"Function","name":"log","file":"main.rs","lang":"rust","start":12,"end":14,"exported":false}
 {"uid":"Function:main.rs:main@16","label":"Function","name":"main","file":"main.rs","lang":"rust","start":16,"end":19,"exported":true}

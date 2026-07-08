@@ -54,17 +54,21 @@ pub enum RefKind {
 }
 
 /// Um ponto de referência a um identificador (call/read/write) num arquivo.
-/// Substitui `CallFact` do SP1 com campos adicionais para resolução futura
-/// (receiver, aridade, range de bytes) — nesta task só `Call` é produzido,
-/// com `receiver: None` e `arg_count: None` sempre (captura real é Task 3).
+/// Substitui `CallFact` do SP1 com campos adicionais (receiver, aridade,
+/// range de bytes) — capturados de verdade a partir da Task 3 (SP3).
+/// `receiver`/`arg_count` são derivados andando a árvore a partir do node
+/// já capturado pela query (mesmo padrão de `refine_label`/`is_exported`),
+/// nunca via captures novas por caso.
 #[derive(Clone, Debug, PartialEq)]
 pub struct RefSite {
     pub kind: RefKind,
     /// Identificador referenciado (último segmento, ex.: `m` em `obj.m()`).
     pub name: String,
-    /// Texto cru do receiver (`self`, `models.User`, `foo()`); `None` p/ free calls.
+    /// Texto cru do receiver (`self`, `models.User`, `svc.api`); `None` p/
+    /// free calls (`f()`) e nunca `None` p/ `Read`/`Write` (só emitidos a
+    /// partir de member/attribute/field access, que sempre tem receiver).
     pub receiver: Option<String>,
-    /// Aridade do call site; `None` p/ `Read`/`Write` (e p/ `Call` nesta task).
+    /// Aridade do call site; `None` p/ `Read`/`Write` (não se aplica).
     pub arg_count: Option<u8>,
     pub line: u32,
     pub start_byte: u32,
@@ -88,8 +92,13 @@ pub struct DefFact {
     pub arg_count: Option<u8>,
     pub start_byte: u32,
     pub end_byte: u32,
-    /// Nomes crus de superclasses/interfaces/traits; vazio p/ não-classe e,
-    /// nesta task, também vazio p/ classes (captura real é Task 3).
+    /// Nomes crus (não resolvidos) de superclasses/interfaces/traits; vazio
+    /// p/ labels que não os carregam. Python (`class B(A)`): ordem da
+    /// `superclasses` list. TS/JS (`class B extends A implements I, J`):
+    /// extends antes de implements (ordem de origem). Rust: heritage de um
+    /// `struct`/`enum` ganha o nome do trait via `impl Trait for S`
+    /// (node separado do próprio def, mesclado depois — ver
+    /// `cap_impl_trait`/`cap_impl_self` em `languages.rs`).
     pub heritage: Vec<String>,
 }
 
@@ -131,7 +140,21 @@ pub(crate) fn is_minified(source: &str) -> bool {
     source.lines().any(|l| l.len() > MAX_LINE_LEN)
 }
 
-fn refine_label(lang: Lang, label: NodeLabel, node: TsNode) -> NodeLabel {
+/// Reclassifica o label bruto de uma definição a partir de contexto que a
+/// query não expressa sozinha: Function→Method dentro de classe/impl
+/// (Python/Rust — como antes), e Method→Constructor quando o nome é
+/// literalmente "constructor" (TS/JS/Tsx — não existe node de gramática
+/// dedicado para isso, é puramente convenção de nome, ver exploração da
+/// árvore real em `method_definition`). Python `__init__` fica Method,
+/// paridade com o oráculo (não há relabeling equivalente por nome no braço
+/// Python).
+fn refine_label(lang: Lang, label: NodeLabel, node: TsNode, name: &str) -> NodeLabel {
+    if label == NodeLabel::Method
+        && name == "constructor"
+        && matches!(lang, Lang::TypeScript | Lang::Tsx | Lang::JavaScript)
+    {
+        return NodeLabel::Constructor;
+    }
     if label != NodeLabel::Function {
         return label;
     }
@@ -190,6 +213,142 @@ fn def_arg_count(dnode: TsNode) -> Option<u8> {
             .and_then(|v| v.child_by_field_name("parameters"))
     })?;
     Some(params.named_child_count().min(u8::MAX as usize) as u8)
+}
+
+/// Heritage crua (nomes não resolvidos) de uma definição `Class`, a partir
+/// do próprio `dnode` já capturado por `@definition.class` — sem query
+/// nova. `None`/vazio p/ labels que não carregam heritage no próprio node
+/// (Rust fica sempre vazio aqui: heritage de struct/enum via `impl Trait
+/// for S` chega por um node separado, mesclada depois em `extract_facts`).
+fn heritage_of(lang: Lang, label: NodeLabel, dnode: TsNode, source: &str) -> Vec<String> {
+    if label != NodeLabel::Class {
+        return Vec::new();
+    }
+    let text = |n: TsNode| source[n.byte_range()].to_string();
+    match lang {
+        Lang::Python => {
+            let Some(superclasses) = dnode.child_by_field_name("superclasses") else {
+                return Vec::new();
+            };
+            let mut cursor = superclasses.walk();
+            superclasses
+                .named_children(&mut cursor)
+                // `metaclass=Foo` (keyword_argument) não é base — ver
+                // `class Foo(Base, metaclass=Meta)`.
+                .filter(|c| c.kind() != "keyword_argument")
+                .map(text)
+                .collect()
+        }
+        Lang::TypeScript | Lang::Tsx | Lang::JavaScript => {
+            // `class_heritage` é filho nomeado sem field name dedicado
+            // (não é `child_by_field_name`-acessível); contém
+            // `extends_clause` (sempre antes) e `implements_clause`
+            // (TS only) na ordem de origem — confirmado via `to_sexp()`.
+            let Some(heritage) = find_named_child(dnode, "class_heritage") else {
+                return Vec::new();
+            };
+            let mut result = Vec::new();
+            let mut cursor = heritage.walk();
+            for child in heritage.named_children(&mut cursor) {
+                match child.kind() {
+                    "extends_clause" => {
+                        if let Some(v) = child.child_by_field_name("value") {
+                            result.push(text(v));
+                        }
+                    }
+                    "implements_clause" => {
+                        let mut tc = child.walk();
+                        result.extend(child.named_children(&mut tc).map(text));
+                    }
+                    _ => {}
+                }
+            }
+            result
+        }
+        Lang::Rust => Vec::new(),
+    }
+}
+
+/// Nomes de campo (receiver, name) de um node de member/attribute/field
+/// access, por `node.kind()` — cada gramática usa nomes de campo próprios
+/// (confirmado via `to_sexp()`: Python `attribute` = object/attribute,
+/// TS/JS `member_expression` = object/property, Rust `field_expression` =
+/// value/field). `scoped_identifier` (Rust, `Api::new()`) não entra aqui —
+/// só usado como receiver de call, nunca como ACCESSES site (ver brief).
+fn member_field_names(kind: &str) -> Option<(&'static str, &'static str)> {
+    match kind {
+        "attribute" => Some(("object", "attribute")),
+        "member_expression" => Some(("object", "property")),
+        "field_expression" => Some(("value", "field")),
+        _ => None,
+    }
+}
+
+/// `true` se `node` é exatamente o campo `function` de um `call`/
+/// `call_expression` — usado para dedup: um member/attribute/field usado
+/// como alvo de uma chamada (`obj.m()`) já vira `RefKind::Call` no braço de
+/// call; sem esta checagem, o mesmo node casaria de novo via `@access.node`
+/// (que casa qualquer node do kind, dentro ou fora de call) e duplicaria
+/// como um Read espúrio de `m` — a regressão que o brief pede pra evitar.
+fn is_call_function(node: TsNode) -> bool {
+    node.parent()
+        .map(|p| {
+            matches!(p.kind(), "call" | "call_expression")
+                && p.child_by_field_name("function") == Some(node)
+        })
+        .unwrap_or(false)
+}
+
+/// `true` se `node` é o lado esquerdo (`left`) de uma atribuição simples ou
+/// composta — nas 3 gramáticas, kind names distintos sem colisão
+/// (confirmado via `to_sexp()`): Python `assignment`/`augmented_assignment`,
+/// TS/JS `assignment_expression`/`augmented_assignment_expression`, Rust
+/// `assignment_expression`/`compound_assignment_expr`.
+fn is_write_target(node: TsNode) -> bool {
+    node.parent()
+        .map(|p| {
+            matches!(
+                p.kind(),
+                "assignment"
+                    | "augmented_assignment"
+                    | "assignment_expression"
+                    | "augmented_assignment_expression"
+                    | "compound_assignment_expr"
+            ) && p.child_by_field_name("left") == Some(node)
+        })
+        .unwrap_or(false)
+}
+
+/// Deriva receiver textual e node de argumentos de um call site a partir
+/// do node `@call.name` já capturado (a própria identificador da chamada)
+/// — mesmo padrão de "capturar âncora mínima, andar a árvore em Rust" já
+/// usado por `refine_label`/`is_exported`/`def_arg_count`, nenhuma capture
+/// nova. Cobre free calls (`f()` — sem receiver), member/attribute/field
+/// calls (`obj.m()`, `cfg.load()` — receiver = texto cru do subtree
+/// completo do campo receiver, incluindo cadeias compostas tipo
+/// `svc.api.get()` → `"svc.api"`, sem decompor) e Rust scoped calls
+/// (`Api::new()` — receiver = texto do campo `path`).
+fn call_site_context<'a>(cnode: TsNode<'a>) -> (Option<TsNode<'a>>, Option<TsNode<'a>>) {
+    let is_call = |k: &str| matches!(k, "call" | "call_expression");
+    let Some(parent) = cnode.parent() else {
+        return (None, None);
+    };
+    if is_call(parent.kind()) {
+        // Free call: cnode já é o campo `function` direto do call.
+        return (None, parent.child_by_field_name("arguments"));
+    }
+    let receiver_field = match parent.kind() {
+        "attribute" | "member_expression" => "object",
+        "field_expression" => "value",
+        "scoped_identifier" => "path",
+        _ => return (None, None),
+    };
+    let receiver_node = parent.child_by_field_name(receiver_field);
+    let args = parent
+        .parent()
+        .filter(|gp| is_call(gp.kind()))
+        .and_then(|gp| gp.child_by_field_name("arguments"));
+    (receiver_node, args)
 }
 
 /// Decompõe o node âncora capturado por `@import.stmt` (um statement de
@@ -641,6 +800,11 @@ pub fn extract_facts(parser: &mut Parser, lang: Lang, rel_path: &str, source: &s
     let mut defs = Vec::new();
     let mut refs = Vec::new();
     let mut imports = Vec::new();
+    // (self_type_name, trait_name) de cada `impl Trait for S` (Rust) — o
+    // node de heritage é separado do próprio def de `S`, então só dá pra
+    // mesclar depois que todos os defs já foram coletados (ver fim da
+    // função, antes do sort).
+    let mut pending_impl_heritage: Vec<(String, String)> = Vec::new();
     let Some(tree) = parser.parse(source.as_bytes(), None) else {
         return FileFacts {
             rel_path: rel_path.to_string(),
@@ -660,6 +824,9 @@ pub fn extract_facts(parser: &mut Parser, lang: Lang, rel_path: &str, source: &s
         let mut name_node: Option<TsNode> = None;
         let mut call_node: Option<TsNode> = None;
         let mut import_node: Option<TsNode> = None;
+        let mut access_node: Option<TsNode> = None;
+        let mut impl_trait_node: Option<TsNode> = None;
+        let mut impl_self_node: Option<TsNode> = None;
         for cap in m.captures {
             if let Some(&(_, label)) = bundle.def_caps.iter().find(|&&(idx, _)| idx == cap.index) {
                 def = Some((label, cap.node));
@@ -669,12 +836,19 @@ pub fn extract_facts(parser: &mut Parser, lang: Lang, rel_path: &str, source: &s
                 call_node = Some(cap.node);
             } else if Some(cap.index) == bundle.cap_import {
                 import_node = Some(cap.node);
+            } else if Some(cap.index) == bundle.cap_access {
+                access_node = Some(cap.node);
+            } else if Some(cap.index) == bundle.cap_impl_trait {
+                impl_trait_node = Some(cap.node);
+            } else if Some(cap.index) == bundle.cap_impl_self {
+                impl_self_node = Some(cap.node);
             }
         }
         if let (Some((label, dnode)), Some(nnode)) = (def, name_node) {
             let name = source[nnode.byte_range()].to_string();
-            let label = refine_label(lang, label, dnode);
+            let label = refine_label(lang, label, dnode, &name);
             let exported = is_exported(lang, dnode, &name);
+            let heritage = heritage_of(lang, label, dnode, source);
             defs.push(DefFact {
                 label,
                 name,
@@ -684,20 +858,58 @@ pub fn extract_facts(parser: &mut Parser, lang: Lang, rel_path: &str, source: &s
                 arg_count: def_arg_count(dnode),
                 start_byte: dnode.start_byte() as u32,
                 end_byte: dnode.end_byte() as u32,
-                heritage: Vec::new(),
+                heritage,
             });
         } else if let Some(cnode) = call_node {
+            let (receiver_node, args_node) = call_site_context(cnode);
             refs.push(RefSite {
                 kind: RefKind::Call,
                 name: source[cnode.byte_range()].to_string(),
-                receiver: None,
-                arg_count: None,
+                receiver: receiver_node.map(|n| source[n.byte_range()].to_string()),
+                arg_count: args_node.map(|a| a.named_child_count().min(u8::MAX as usize) as u8),
                 line: cnode.start_position().row as u32 + 1,
                 start_byte: cnode.start_byte() as u32,
                 end_byte: cnode.end_byte() as u32,
             });
         } else if let Some(inode) = import_node {
             imports.extend(decompose_import(lang, inode, source));
+        } else if let Some(anode) = access_node {
+            // Dedup: um member/attribute/field usado como alvo de call já
+            // virou RefSite::Call no braço acima (mesmo node, match
+            // separado) — não duplica como Read/Write aqui.
+            if !is_call_function(anode) {
+                if let Some((recv_field, name_field)) = member_field_names(anode.kind()) {
+                    if let (Some(recv), Some(nnode)) = (
+                        anode.child_by_field_name(recv_field),
+                        anode.child_by_field_name(name_field),
+                    ) {
+                        let kind = if is_write_target(anode) {
+                            RefKind::Write
+                        } else {
+                            RefKind::Read
+                        };
+                        refs.push(RefSite {
+                            kind,
+                            name: source[nnode.byte_range()].to_string(),
+                            receiver: Some(source[recv.byte_range()].to_string()),
+                            arg_count: None,
+                            line: nnode.start_position().row as u32 + 1,
+                            start_byte: nnode.start_byte() as u32,
+                            end_byte: nnode.end_byte() as u32,
+                        });
+                    }
+                }
+            }
+        } else if let (Some(tnode), Some(snode)) = (impl_trait_node, impl_self_node) {
+            pending_impl_heritage.push((
+                source[snode.byte_range()].to_string(),
+                source[tnode.byte_range()].to_string(),
+            ));
+        }
+    }
+    for (self_name, trait_name) in pending_impl_heritage {
+        if let Some(d) = defs.iter_mut().find(|d| d.name == self_name) {
+            d.heritage.push(trait_name);
         }
     }
     defs.sort_by(|a, b| (a.start_line, a.name.as_str()).cmp(&(b.start_line, b.name.as_str())));
@@ -889,13 +1101,22 @@ mod tests {
             d,
             vec![
                 ("Engine", NodeLabel::Struct, true),
+                // SP3 Task 3: `count: u32` no corpo do struct agora também
+                // é um DefFact (Property) — não existia até esta task.
+                ("count", NodeLabel::Property, false),
                 ("tick", NodeLabel::Method, true),
                 ("log", NodeLabel::Function, false),
                 ("main", NodeLabel::Function, true),
             ]
         );
+        // SP3 Task 3: `self.count += 1` (Write) e o `self.count` lido como
+        // argumento de `log(...)` (Read) agora também aparecem em `refs`
+        // (antes só existiam Call sites) — daí "count" aparecer 2x.
         let c: Vec<(&str, u32)> = f.refs.iter().map(|c| (c.name.as_str(), c.line)).collect();
-        assert_eq!(c, vec![("log", 8), ("tick", 18)]);
+        assert_eq!(
+            c,
+            vec![("count", 7), ("count", 8), ("log", 8), ("tick", 18)]
+        );
     }
 
     #[test]
@@ -1024,6 +1245,8 @@ mod tests {
             counts,
             vec![
                 ("Engine", None),
+                // SP3 Task 3: Property novo, sem campo `parameters` → None.
+                ("count", None),
                 ("tick", Some(1)),
                 ("log", Some(1)),
                 ("main", Some(0)),
@@ -1031,13 +1254,10 @@ mod tests {
         );
     }
 
-    #[test]
-    fn heritage_not_yet_captured_stays_empty() {
-        // SP3 Task 1 só cria o campo; captura real de heritage é Task 3.
-        let f = facts(Lang::Python, "class B(A):\n    pass\n");
-        assert_eq!(f.defs[0].name, "B");
-        assert_eq!(f.defs[0].heritage, Vec::<String>::new());
-    }
+    // heritage_not_yet_captured_stays_empty (SP3 Task 1) foi substituído
+    // pelos testes de heritage reais da Task 3 (ver seção correspondente
+    // abaixo) — o comentário original já avisava que a captura real viria
+    // nesta task.
 
     // --- SP3 Task 2: captura real de ImportFact nas 5 linguagens ---
 
@@ -1412,5 +1632,274 @@ mod tests {
             FileResult::Minified => {}
             other => panic!("esperava Minified, veio {other:?}"),
         }
+    }
+
+    // --- SP3 Task 3: receivers, ACCESSES sites, property defs, heranças ---
+
+    /// (kind, name, receiver, arg_count, line) — forma achatada de um
+    /// `RefSite` usada nos asserts de vetores da Task 3 (menos ruído visual
+    /// que comparar `RefSite` completo campo a campo).
+    type RefTuple<'a> = (RefKind, &'a str, Option<&'a str>, Option<u8>, u32);
+
+    fn ref_tuple(r: &RefSite) -> RefTuple<'_> {
+        (
+            r.kind,
+            r.name.as_str(),
+            r.receiver.as_deref(),
+            r.arg_count,
+            r.line,
+        )
+    }
+
+    #[test]
+    fn python_call_receivers_and_arity() {
+        let f = facts(
+            Lang::Python,
+            "def f(a, b):\n    return a + b\n\nclass Greeter:\n    def greet(self):\n        obj.m()\n        self.helper()\n        models.User()\n        f(1, 2)\n        f()\n",
+        );
+        let refs: Vec<_> = f.refs.iter().map(ref_tuple).collect();
+        assert_eq!(
+            refs,
+            vec![
+                (RefKind::Call, "m", Some("obj"), Some(0), 6),
+                (RefKind::Call, "helper", Some("self"), Some(0), 7),
+                (RefKind::Call, "User", Some("models"), Some(0), 8),
+                (RefKind::Call, "f", None, Some(2), 9),
+                (RefKind::Call, "f", None, Some(0), 10),
+            ]
+        );
+        // Dedup: nenhum dos calls com receiver também vira Read do receiver.
+        assert!(f.refs.iter().all(|r| r.kind == RefKind::Call));
+    }
+
+    #[test]
+    fn python_call_receiver_is_not_also_read() {
+        // Vetor explícito de dedup: obj.m() (Call) e obj.other (Read) usam o
+        // mesmo receiver "obj" — o Call NÃO deve gerar um Read extra de "m".
+        let f = facts(
+            Lang::Python,
+            "def use():\n    obj.m()\n    return obj.other\n",
+        );
+        let refs: Vec<(RefKind, &str, Option<&str>)> = f
+            .refs
+            .iter()
+            .map(|r| (r.kind, r.name.as_str(), r.receiver.as_deref()))
+            .collect();
+        assert_eq!(
+            refs,
+            vec![
+                (RefKind::Call, "m", Some("obj")),
+                (RefKind::Read, "other", Some("obj")),
+            ]
+        );
+    }
+
+    #[test]
+    fn python_access_sites_read_write() {
+        let f = facts(
+            Lang::Python,
+            "class Greeter:\n    def __init__(self):\n        self.total = 0\n\n    def add(self, x):\n        self.total += x\n        return self.total\n",
+        );
+        let refs: Vec<(RefKind, &str, Option<&str>, u32)> = f
+            .refs
+            .iter()
+            .map(|r| (r.kind, r.name.as_str(), r.receiver.as_deref(), r.line))
+            .collect();
+        assert_eq!(
+            refs,
+            vec![
+                (RefKind::Write, "total", Some("self"), 3),
+                (RefKind::Write, "total", Some("self"), 6),
+                (RefKind::Read, "total", Some("self"), 7),
+            ]
+        );
+        // __init__ continua Method (paridade com o oráculo), não Constructor.
+        let init = f.defs.iter().find(|d| d.name == "__init__").unwrap();
+        assert_eq!(init.label, NodeLabel::Method);
+    }
+
+    #[test]
+    fn python_class_attribute_is_property() {
+        let f = facts(
+            Lang::Python,
+            "class Greeter:\n    total = 0\n\n    def method(self):\n        local = 1\n        return local\n",
+        );
+        let d: Vec<(&str, NodeLabel)> = f.defs.iter().map(|d| (d.name.as_str(), d.label)).collect();
+        assert_eq!(
+            d,
+            vec![
+                ("Greeter", NodeLabel::Class),
+                ("total", NodeLabel::Property),
+                ("method", NodeLabel::Method),
+            ]
+        );
+        // Atribuição local dentro do método não é Property nem ACCESSES
+        // (identificador solto, sem receiver — fora de escopo por ora).
+        assert!(f.refs.is_empty());
+    }
+
+    #[test]
+    fn python_heritage_multiple_bases() {
+        let f = facts(
+            Lang::Python,
+            "class A:\n    pass\n\nclass B(A):\n    pass\n\nclass C(A, B):\n    pass\n",
+        );
+        let h: Vec<(&str, &[String])> = f
+            .defs
+            .iter()
+            .map(|d| (d.name.as_str(), d.heritage.as_slice()))
+            .collect();
+        assert_eq!(
+            h,
+            vec![
+                ("A", &[] as &[String]),
+                ("B", &["A".to_string()] as &[String]),
+                ("C", &["A".to_string(), "B".to_string()] as &[String]),
+            ]
+        );
+    }
+
+    #[test]
+    fn typescript_call_receivers_and_arity() {
+        let f = facts(
+            Lang::TypeScript,
+            "class Registry {\n  run(): void {\n    this.run();\n    svc.api.get();\n  }\n}\n\nfunction f(a: number, b: number): number {\n  return a + b;\n}\n\nfunction g(): void {\n  f(1, 2);\n  f();\n}\n",
+        );
+        let calls: Vec<RefTuple<'_>> = f
+            .refs
+            .iter()
+            .filter(|r| r.kind == RefKind::Call)
+            .map(ref_tuple)
+            .collect();
+        assert_eq!(
+            calls,
+            vec![
+                (RefKind::Call, "run", Some("this"), Some(0), 3),
+                (RefKind::Call, "get", Some("svc.api"), Some(0), 4),
+                (RefKind::Call, "f", None, Some(2), 13),
+                (RefKind::Call, "f", None, Some(0), 14),
+            ]
+        );
+    }
+
+    #[test]
+    fn typescript_access_sites_read_write() {
+        let f = facts(
+            Lang::TypeScript,
+            "class Counter {\n  m(): number {\n    this.count = 1;\n    return this.count;\n  }\n}\n",
+        );
+        let refs: Vec<(RefKind, &str, Option<&str>, u32)> = f
+            .refs
+            .iter()
+            .map(|r| (r.kind, r.name.as_str(), r.receiver.as_deref(), r.line))
+            .collect();
+        assert_eq!(
+            refs,
+            vec![
+                (RefKind::Write, "count", Some("this"), 3),
+                (RefKind::Read, "count", Some("this"), 4),
+            ]
+        );
+    }
+
+    #[test]
+    fn typescript_property_and_constructor() {
+        let f = facts(
+            Lang::TypeScript,
+            "class Widget {\n  count: number;\n\n  constructor() {\n    this.count = 0;\n  }\n}\n",
+        );
+        let d: Vec<(&str, NodeLabel, Option<u8>)> = f
+            .defs
+            .iter()
+            .map(|d| (d.name.as_str(), d.label, d.arg_count))
+            .collect();
+        assert_eq!(
+            d,
+            vec![
+                ("Widget", NodeLabel::Class, None),
+                ("count", NodeLabel::Property, None),
+                ("constructor", NodeLabel::Constructor, Some(0)),
+            ]
+        );
+        let writes: Vec<(RefKind, &str, Option<&str>)> = f
+            .refs
+            .iter()
+            .map(|r| (r.kind, r.name.as_str(), r.receiver.as_deref()))
+            .collect();
+        assert_eq!(writes, vec![(RefKind::Write, "count", Some("this"))]);
+    }
+
+    #[test]
+    fn typescript_heritage_extends_before_implements() {
+        let f = facts(Lang::TypeScript, "class B extends A implements I, J {\n}\n");
+        assert_eq!(
+            f.defs[0].heritage,
+            vec!["A".to_string(), "I".to_string(), "J".to_string()]
+        );
+    }
+
+    #[test]
+    fn rust_call_receivers_and_arity() {
+        let f = facts(
+            Lang::Rust,
+            "struct Cfg;\n\nimpl Cfg {\n    fn load(&self) {}\n}\n\nstruct Api;\n\nimpl Api {\n    fn new() -> Api {\n        Api\n    }\n}\n\nfn f(a: u32, b: u32) -> u32 {\n    a + b\n}\n\nfn g() {\n    let cfg = Cfg;\n    cfg.load();\n    Api::new();\n    f(1, 2);\n    f();\n}\n",
+        );
+        let calls: Vec<RefTuple<'_>> = f
+            .refs
+            .iter()
+            .filter(|r| r.kind == RefKind::Call)
+            .map(ref_tuple)
+            .collect();
+        assert_eq!(
+            calls,
+            vec![
+                (RefKind::Call, "load", Some("cfg"), Some(0), 21),
+                (RefKind::Call, "new", Some("Api"), Some(0), 22),
+                (RefKind::Call, "f", None, Some(2), 23),
+                (RefKind::Call, "f", None, Some(0), 24),
+            ]
+        );
+    }
+
+    #[test]
+    fn rust_access_sites_and_property_def() {
+        let f = facts(
+            Lang::Rust,
+            "struct Engine {\n    count: u32,\n}\n\nimpl Engine {\n    fn tick(&mut self) {\n        self.count = 1;\n        self.count += 1;\n        let _x = self.count;\n    }\n}\n",
+        );
+        let d: Vec<(&str, NodeLabel)> = f.defs.iter().map(|d| (d.name.as_str(), d.label)).collect();
+        assert_eq!(
+            d,
+            vec![
+                ("Engine", NodeLabel::Struct),
+                ("count", NodeLabel::Property),
+                ("tick", NodeLabel::Method),
+            ]
+        );
+        let refs: Vec<(RefKind, &str, Option<&str>, u32)> = f
+            .refs
+            .iter()
+            .map(|r| (r.kind, r.name.as_str(), r.receiver.as_deref(), r.line))
+            .collect();
+        assert_eq!(
+            refs,
+            vec![
+                (RefKind::Write, "count", Some("self"), 7),
+                (RefKind::Write, "count", Some("self"), 8),
+                (RefKind::Read, "count", Some("self"), 9),
+            ]
+        );
+    }
+
+    #[test]
+    fn rust_heritage_from_impl_trait_for() {
+        let f = facts(
+            Lang::Rust,
+            "trait Trait {}\n\nstruct S;\n\nimpl Trait for S {}\n\nimpl S {\n    fn m(&self) {}\n}\n",
+        );
+        let s = f.defs.iter().find(|d| d.name == "S").unwrap();
+        assert_eq!(s.heritage, vec!["Trait".to_string()]);
+        let trait_def = f.defs.iter().find(|d| d.name == "Trait").unwrap();
+        assert_eq!(trait_def.heritage, Vec::<String>::new());
     }
 }

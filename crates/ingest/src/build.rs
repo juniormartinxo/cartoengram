@@ -1,4 +1,4 @@
-use crate::parse::FileFacts;
+use crate::parse::{FileFacts, RefKind};
 use cartoengram_graph::{Edge, EdgeType, FLAG_EXPORTED, KnowledgeGraph, Node, NodeId};
 use hashbrown::HashMap;
 
@@ -57,7 +57,14 @@ pub fn build_graph(graph: &mut KnowledgeGraph, facts: &[FileFacts]) -> BuildCoun
             by_name.entry(d.name.as_str()).or_insert(id);
         }
         // 2. CALLS tier-1: caller = menor span contendo a linha; callee por nome.
-        for c in &f.refs {
+        // Filtro `kind == Call` (SP3 Task 3): `f.refs` agora também carrega
+        // Read/Write (ACCESSES sites, capturados a partir desta task) — sem
+        // este filtro, um Write/Read por nome (ex.: `self.count = 1`)
+        // resolveria contra um DefFact qualquer com esse nome (incl. o
+        // Property "count") e geraria uma aresta CALLS espúria. Resolução
+        // real de ACCESSES fica para tasks futuras (9/10); aqui só evita a
+        // regressão nos refs que já existiam (Call).
+        for c in f.refs.iter().filter(|c| c.kind == RefKind::Call) {
             let mut caller: Option<(u32, NodeId)> = None; // (span, id)
             for (d, &id) in f.defs.iter().zip(&def_ids) {
                 if d.start_line <= c.line && c.line <= d.end_line {
@@ -202,6 +209,39 @@ mod tests {
         let e = g.edges_of_type(EdgeType::Calls).next().unwrap();
         assert_eq!(e.confidence, 95);
         assert_eq!(g.strings().get(e.reason), "tier-1");
+    }
+
+    #[test]
+    fn read_write_refs_do_not_produce_calls_edges() {
+        // SP3 Task 3: refs agora podem ser Read/Write (ACCESSES), não só
+        // Call. Sem o filtro `kind == RefKind::Call` em build_graph, um
+        // Write/Read de "count" resolveria por nome contra o DefFact
+        // Property "count" e geraria uma aresta CALLS espúria — regressão
+        // real (ver brief da Task 3), não hipotética.
+        let mut g = KnowledgeGraph::new();
+        let files = vec![scanned("a.py", Lang::Python)];
+        build_structure(&mut g, &files);
+        let mut write_ref = refsite("count", 2);
+        write_ref.kind = RefKind::Write;
+        let mut read_ref = refsite("count", 3);
+        read_ref.kind = RefKind::Read;
+        let facts = vec![FileFacts {
+            rel_path: "a.py".to_string(),
+            lang: Lang::Python,
+            loc: 5,
+            defs: vec![
+                def(NodeLabel::Method, "greet", 1, 4),
+                def(NodeLabel::Property, "count", 1, 1),
+            ],
+            refs: vec![write_ref, read_ref],
+            imports: Vec::new(),
+            scopes: Vec::new(),
+            syntax_errors: false,
+        }];
+        let counters = build_graph(&mut g, &facts);
+        assert_eq!(g.edges_of_type(EdgeType::Calls).count(), 0);
+        assert_eq!(counters.unresolved_calls, 0);
+        assert_eq!(counters.calls_without_enclosing, 0);
     }
 
     #[test]
