@@ -260,8 +260,15 @@ pub struct RawSignals {
 }
 
 /// `composeEvidence` + `confidenceFromEvidence` do oráculo, fundidos numa
-/// função pura só: soma aditiva de todo sinal presente, capada em 1.0 (sem
-/// piso — o oráculo também não menciona piso, só "capped at 1.0").
+/// função pura só: soma aditiva de todo sinal presente, capada em `[0.0,
+/// 1.0]` — achado Important de revisão: a versão anterior só capava o
+/// teto (`sum.min(1.0)`); o oráculo (`evidence.ts:145-151`) capa nos DOIS
+/// sentidos (`if (sum < 0) return 0;`). Com pesos negativos
+/// (`scope_chain_per_depth` -0.02/hop, `arity_incompatible` -0.15), uma
+/// soma negativa é matematicamente alcançável — sem o piso, a garantia
+/// documentada desta função pública ("confidence sempre em [0,1]")
+/// ficava quebrada, mesmo não afetando a aresta final hoje (que já
+/// clampa em `resolve_lookup_fallback` na conversão pra `u8`).
 pub fn compose_confidence(signals: &RawSignals) -> f64 {
     let mut sum = 0.0;
     if let Some(origin) = signals.origin {
@@ -290,7 +297,7 @@ pub fn compose_confidence(signals: &RawSignals) -> f64 {
     if signals.dynamic_unresolved {
         sum += EvidenceWeights::DYNAMIC_IMPORT_UNRESOLVED;
     }
-    sum.min(1.0)
+    sum.clamp(0.0, 1.0)
 }
 
 /// `TieBreakKey` do oráculo — informação lateral por candidato usada só
@@ -734,6 +741,22 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(compose_confidence(&signals), 0.02);
+    }
+
+    #[test]
+    fn compose_confidence_clamps_negative_sum_to_zero_floor() {
+        // Achado Important da revisão: `evidence.ts:145-151` do oráculo
+        // capa em [0,1] nos DOIS sentidos (`if (sum < 0) return 0;`) --
+        // a versão anterior só capava o teto (`sum.min(1.0)`). Com pesos
+        // negativos (`scope_chain_per_depth` -0.02/hop,
+        // `arity_incompatible` -0.15) uma soma negativa é alcançável:
+        // aqui, só `arity_incompatible` (-0.15) sem nenhum `origin` que a
+        // compense.
+        let signals = RawSignals {
+            arity_verdict: Some(ArityCompat::Incompatible),
+            ..Default::default()
+        };
+        assert_eq!(compose_confidence(&signals), 0.0);
     }
 
     // ─────────────────────── motor de evidência: tie-break ─────────────

@@ -33,7 +33,7 @@ pub use resolve::lookup::{
 };
 pub use resolve::mro_meta::{
     MroMetaEdge, MroMetaOutput, REASON_METHOD_IMPLEMENTS, REASON_MRO_OVERRIDE,
-    REASON_MRO_OVERRIDE_FALLBACK, c3_linearize, compute_mro_meta,
+    REASON_MRO_OVERRIDE_FALLBACK, REASON_SINGLE_ANCESTOR_OVERRIDE, c3_linearize, compute_mro_meta,
 };
 pub use resolve::receiver_calls::{
     ACCESSES_CONFIDENCE, CALLS_CONFIDENCE, CallerId, REASON_GLOBAL, REASON_IMPORT_RESOLVED,
