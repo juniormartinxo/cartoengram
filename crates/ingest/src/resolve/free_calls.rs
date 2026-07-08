@@ -5,6 +5,17 @@
 //! heranças pre-emit → receiver-bound (Task 9) → **free-call (esta task)**
 //! → lookup genérico (Task 11) → imports).
 //!
+//! **Correção pós-revisão**: a primeira versão desta task documentava as
+//! decisões de ordem/reason como tomadas "sem acesso ao oráculo real". Isso
+//! estava ERRADO — o oráculo (`~/apps/community/GitNexus/gitnexus/src/
+//! core/ingestion/scope-resolution/passes/free-call-fallback.ts`, 876
+//! linhas) estava acessível o tempo todo neste ambiente; a nota anterior
+//! induzia revisões futuras ao mesmo engano. A revisão desta correção leu o
+//! arquivo INTEIRO linha a linha (mais `method-registry.ts` para
+//! `lookupAllByOwner`) e encontrou 4 divergências reais (Important),
+//! corrigidas abaixo — a docstring atual já reflete o comportamento
+//! verificado contra o código real, não interpretação.
+//!
 //! ## Investigação: `new X()` TS/JS não gerava NENHUM `RefSite`
 //!
 //! Confirmado empiricamente ANTES de implementar (probe descartável,
@@ -42,64 +53,121 @@
 //! `app.js`) precisou ser regenerada (`UPDATE_GOLDEN=1`) para incluir
 //! `boot@11 -> App@1`, único diff.
 //!
-//! ## `constructorCallTargetsClass` — por que NÃO precisa de caso especial
+//! ## `constructorCallTargetsClass` — unificado em `try_scope_chain`, MAS
+//! com preferência por Constructor explícito (achado #3 da revisão)
 //!
-//! O oráculo trata "forma construtora" como um caso à parte, mas aqui ela
-//! emerge de graça do scope-chain genérico (`try_scope_chain`, ver
-//! abaixo): resolvendo o NOME chamado (`Foo` em `new Foo()`, ou `X` em
-//! `X()` Python) via `ScopeTree::lookup` **sem filtrar por label** (ao
-//! contrário do caso 3 — `try_static_class` — de `receiver_calls.rs`, que
-//! FILTRA por class-like porque ali o "nome" é um RECEIVER, que só faz
-//! sentido se for classe) — se o binding resolvido apontar pra uma
-//! `Class`/`Struct`/`Interface`/`Enum`/`Trait`, a aresta CALLS já aponta
-//! pra ELA mesma (não pra um "construtor" sintetizado), exatamente o
-//! comportamento `constructorCallTargetsClass`. Zero código extra: é a
-//! MESMA resolução genérica que atende chamadas de função comuns.
+//! O oráculo trata "forma construtora" (`site.callForm === 'constructor'`)
+//! como um branch dedicado (`pickConstructorOrClass`), discriminado por uma
+//! marcação de SINTAXE que este port não captura (`RefSite` não tem
+//! `callForm` — TS/JS `new X()` e Python `X()` chegam como o MESMO
+//! `RefKind::Call` sem receiver). Aqui, o mesmo efeito é obtido de forma
+//! unificada dentro de `try_scope_chain`: resolve o NOME chamado via
+//! `ScopeTree::lookup` **sem filtrar por label** (cobre função comum E
+//! "forma construtora" na mesma passada) — mas quando o binding resolvido
+//! é `NodeLabel::Class`, a Task 9 (self/this) e o próprio oráculo
+//! (`pickConstructorOrClass`, `free-call-fallback.ts:744-776`: "return the
+//! X class's explicit Constructor def... or the Class def itself when no
+//! explicit Constructor exists") concordam que o alvo de verdade é o
+//! CONSTRUCTOR explícito da classe quando ele existe — só cai pra Class
+//! quando a classe não tem `constructor` próprio. `constructorCallTargetsClass:
+//! true` (sempre Class, nunca procura Constructor) é opt-in só de
+//! Swift/Dart no oráculo — nenhuma das 5 linguagens do cartoengram usa essa
+//! opção, então o comportamento certo aqui é SEMPRE preferir o Constructor.
+//! `find_constructor_member` implementa isso via `DispatchIndex::
+//! find_own_member` (SEM MRO — um Constructor é sempre membro PRÓPRIO,
+//! nunca herdado) filtrando pelo nome literal `"constructor"` (o mesmo
+//! texto que `refine_label`/`parse.rs` já usa pra rotular `NodeLabel::
+//! Constructor` em TS/JS/Tsx — Python/Rust nunca produzem esse label, então
+//! a busca simplesmente não acha nada e cai pro Class, sem efeito colateral
+//! nessas linguagens).
 //!
-//! ## Ordem dos 3 sub-mecanismos por site
+//! ## Ordem dos 3 sub-mecanismos por site — CORRIGIDA (achado Minor #1)
 //!
-//! 1. **`try_scope_chain`** — `ScopeTree::lookup` do nome chamado a partir
-//!    do escopo do site; SEM filtro de label (cobre função comum E
-//!    "forma construtora", ver acima). `reason`: `BindingOrigin::Local` ⇒
-//!    `"local-call"`; `Import`/`Namespace`/`Reexport`/`Wildcard` ⇒
-//!    `"import-resolved"` (mesma convenção de origem-decide-reason da
-//!    Task 9, mas com os literais PRÓPRIOS desta task — `"local-call"`,
-//!    não `"global"` — confirmados pela tabela de confidences do design
-//!    doc, §5.4: "CALLS via passes (receiver-bound, free-call, super) |
-//!    0.85 | `global` / `import-resolved` / `local-call`" — exatamente 3
-//!    reasons compartilhados pela família Task9+Task10, nenhum novo).
-//! 2. **`try_implicit_this`** — só tentado se (1) não achou nada.
-//!    `dispatch::owner_of_range` acha a classe ENVOLVENTE do site (mesmo
-//!    mecanismo do caso 6/`try_self_this` de `receiver_calls.rs`, mas sem
-//!    exigir texto `self`/`this` — aqui o "receiver implícito" é a
-//!    ausência total de receiver dentro de um corpo de método) e
-//!    `DispatchIndex::find_member` (self + MRO, sombreamento) procura o
-//!    nome chamado como se fosse `self.nome()`/`this.nome()`. Único jeito
-//!    de este sub-caso divergir de (1): o nome NÃO está diretamente
-//!    vinculado no escopo da classe do site (ex.: método HERDADO de uma
-//!    classe ancestral — `build_tree_with_bindings` só registra os
-//!    PRÓPRIOS `DefFact`s de um arquivo no escopo que os envolve, nunca os
-//!    de uma classe ancestral) — só MRO alcança. `reason` sempre
-//!    `"local-call"` (convenção "self/this sintetizado ⇒ Local",
-//!    idêntica à Task 9). Ambíguo ⇒ suprime (sem aresta), mas o site
-//!    ainda fica `handled` (ver seção dedicada abaixo).
+//! A primeira versão tentava scope-chain ANTES de implicit-this. O oráculo
+//! faz o INVERSO (`free-call-fallback.ts:165-233`: `pickImplicitThisOverload`
+//! roda primeiro; scope-chain só quando `fnDef === undefined` depois
+//! disso). Corrigido para bater com a ordem real:
+//!
+//! 1. **`try_implicit_this`** — `dispatch::owner_of_range` acha a classe
+//!    ENVOLVENTE do site (mesmo mecanismo do caso 6/`try_self_this` de
+//!    `receiver_calls.rs`, mas sem exigir texto `self`/`this` — aqui o
+//!    "receiver implícito" é a ausência total de receiver dentro de um
+//!    corpo de método) e `DispatchIndex::find_own_member` procura o nome
+//!    chamado como se fosse `self.nome()`/`this.nome()`.
+//!
+//!    **Achado de revisão (Important #1, o mais sério)**: a primeira
+//!    versão usava `find_member` (self + MRO, sombreamento) — MAS o
+//!    oráculo (`pickImplicitThisOverload`, via `model.methods.
+//!    lookupAllByOwner`) usa lookup EXATO por `(ownerNodeId, methodName)`
+//!    — SEM caminhar herança (confirmado em `method-registry.ts:175-180`:
+//!    chave `${ownerNodeId}\0${methodName}`, `register()` nunca propaga
+//!    pra descendentes). Isso bate com a própria redação do brief
+//!    ("implicit-this (MESMO escopo de classe)") e é semanticamente
+//!    load-bearing, não cosmético: o design da Task 11 reserva
+//!    `type_binding_by_mro_depth [0.50,0.42,0.36,0.32,0.30]` como
+//!    evidência DEGRADANTE por profundidade de MRO no resolvedor genérico,
+//!    que roda só sobre sites `NÃO handled`. Resolver um método HERDADO
+//!    aqui, com confidence FIXA 0.85 e `handled` incondicional, rouba
+//!    definitivamente esse site da Task 11 — substituindo uma confiança
+//!    degradante correta por uma fixa e superestimada. Corrigido:
+//!    `find_own_member` (sem MRO) — um método herdado que não é próprio da
+//!    classe envolvente NÃO resolve aqui, fica pra Task 11.
+//!
+//!    `reason` sempre `"local-call"` (convenção "self/this sintetizado ⇒
+//!    Local", idêntica à Task 9 — membros próprios são sempre same-file
+//!    dado como `DispatchIndex::own_members` é construído hoje, ver
+//!    docstring de `dispatch.rs`). Ambíguo ⇒ suprime (sem aresta), mas o
+//!    site ainda fica `handled`.
+//! 2. **`try_scope_chain`** — só tentado se (1) não achou nada.
+//!    `ScopeTree::lookup` do nome chamado a partir do escopo do site; SEM
+//!    filtro de label (cobre função comum E "forma construtora", com
+//!    preferência por Constructor explícito — ver seção acima).
 //! 3. **`try_global_fallback`** — só tentado se (1) e (2) não acharam
 //!    nada; gated por linguagem (`Lang::JavaScript`/`Lang::Rust` SOMENTE —
-//!    Python/TypeScript/Tsx NUNCA, confirmado na tabela §5.5 do design
-//!    doc: "global free-call fallback | não | não | **sim** | **sim**").
-//!    Busca o nome chamado em TODOS os defs do workspace (índice
-//!    `by_name`, sem filtro de label — mesma postura de (1): não
-//!    restringe por tipo, deixa a ambiguidade real decidir), por
-//!    exatidão de nome. Exatamente 1 candidato ⇒ resolve (`reason:
-//!    "global"` — reaproveita o MESMO literal/constante de
-//!    `receiver_calls::REASON_GLOBAL`, não um 4º reason nunca mencionado
-//!    na tabela); >1 candidato ⇒ suprime (ambíguo).
+//!    Python/TypeScript/Tsx NUNCA, confirmado na tabela §5.5 do design doc
+//!    E no oráculo: `options.allowGlobalFallback`). Busca o nome chamado
+//!    em TODOS os defs do workspace, por exatidão de nome.
 //!
-//! Nenhum dos 3 sub-mecanismos filtra candidatos por `NodeLabel` — decisão
-//! deliberada e uniforme (YAGNI): tanto `try_scope_chain` quanto
-//! `try_global_fallback` deixam qualquer def (função, classe, struct,
-//! variável...) ser candidato, e é exatamente essa ausência de filtro que
-//! faz `constructorCallTargetsClass` emergir de graça em (1).
+//!    **Achado de revisão (Important #4)**: a primeira versão usava um
+//!    único índice `by_name` sem filtro de `NodeLabel` — qualquer def
+//!    (inclusive `Variable`/`Property`) entrava, podendo mudar resultado
+//!    de ambiguidade quando nomes colidem entre tipos diferentes. O
+//!    oráculo usa DOIS índices separados e filtrados
+//!    (`buildGlobalCallableIndex`: `Function|Method|Constructor`;
+//!    `buildGlobalClassIndex`: `Class|Struct|Interface` — linhas 528-583).
+//!    Corrigido: `global_callables`/`global_classes`, tentados nessa
+//!    ordem (callable primeiro — reduz risco de uma classe global
+//!    homônima sequestrar uma chamada de função comum, já que este port
+//!    não tem o `site.callForm` que discrimina os dois casos no oráculo);
+//!    um candidato único do índice de classes passa pela MESMA preferência
+//!    por Constructor explícito de `try_scope_chain`, e um `Interface`
+//!    nunca é aceito como alvo final (`globalClass.type === 'Interface' ?
+//!    undefined : ...`, linha 157 do oráculo — Interfaces não são
+//!    instanciáveis).
+//!
+//! Exatamente 1 candidato ⇒ resolve; >1 candidato ⇒ suprime (ambíguo).
+//!
+//! ## `reason` — regra UNIFORME por comparação de arquivo (achado
+//! Important #2, corrige a versão anterior)
+//!
+//! A primeira versão usava `REASON_GLOBAL` ("global") pro fallback global —
+//! **essa string NUNCA aparece em `free-call-fallback.ts`** (confirmado
+//! por leitura completa + grep: zero ocorrências de `'global'` no arquivo)
+//! — é uma string de OUTRO arquivo (`receiver-bound-calls.ts`, Task 9, com
+//! significado semântico diferente: lá "global" indica que o RECEIVER
+//! resolveu localmente mesmo quando o alvo herdado é cross-file). O
+//! oráculo computa `reason` de forma UNIFORME para toda resolução
+//! bem-sucedida (construtor, implicit-this, scope-chain, OU fallback
+//! global), em UM ÚNICO PONTO (linha 452-455): `fnDef.filePath !==
+//! parsed.filePath ? 'import-resolved' : 'local-call'`. Corrigido: os 3
+//! sub-mecanismos não computam mais `reason` cada um a seu modo — cada
+//! `try_*` devolve só `(target_global, target_file_idx)`; o `reason` final
+//! é computado UMA VEZ, no loop principal, comparando `target_file_idx`
+//! com o `file_idx` do site (exatamente a regra do oráculo). Para
+//! `try_implicit_this`, `target_file_idx` é sempre `ctx.file_idx` (membros
+//! próprios são same-file, dado como `own_members` é construído hoje) —
+//! resultado idêntico ao `"local-call"` hardcoded anterior, mas agora
+//! calculado pela MESMA regra, não uma exceção.
 //!
 //! ## `handled` — marca INCONDICIONALMENTE pós-tentativa (contrato I2,
 //! exceção Task 10 — DIFERENTE da Task 9)
@@ -120,7 +188,11 @@
 //! `handled`). Se este pass deixasse um free-call NotFound fora de
 //! `handled`, a Task 11 o reprocessaria e inventaria um vencedor
 //! arbitrário — o mesmo bug de fundo, só que pra um universo de sites
-//! maior (aqui, TODO NotFound, não só os ambíguos).
+//! maior (aqui, TODO NotFound, não só os ambíguos). É exatamente por isso
+//! que o achado #1 (implicit-this sem MRO) importa: um método herdado
+//! precisa ficar `NotFound` AQUI (não "resolvido errado com confidence
+//! alta") para a Task 11 ter a chance de aplicar sua evidência degradante
+//! por profundidade de MRO.
 //!
 //! ## `handled_in`/`handled` de saída — UNIÃO, não filtro isolado
 //!
@@ -140,34 +212,34 @@
 //!
 //! ## Reaproveitamento (YAGNI — não reimplementa nada da Task 7/8/9)
 //!
-//! `RefSiteId`/`CallerId`/`CALLS_CONFIDENCE`/`REASON_GLOBAL`/
-//! `REASON_IMPORT_RESOLVED` vêm de `receiver_calls` (não redefinidos);
-//! `heritage::build_tree_with_bindings`/`heritage::file_def_offsets`
-//! (mesmo `ScopeTree` + bindings de qualquer pass anterior);
-//! `dispatch::owner_of_range`/`DispatchIndex::find_member` (Task 8/9, sem
-//! nenhuma variante nova). Rust `X::new()` (via receiver `scoped_
-//! identifier`) NÃO é tocado aqui — já é resolvido pela Task 9 (caso 3,
-//! estático) porque tem receiver; reimplementá-lo aqui seria duplicação,
-//! não extensão (YAGNI, ver brief).
+//! `RefSiteId`/`CallerId`/`CALLS_CONFIDENCE`/`REASON_IMPORT_RESOLVED` vêm
+//! de `receiver_calls` (não redefinidos; `REASON_GLOBAL` NÃO é mais usado
+//! aqui, ver achado #2); `heritage::build_tree_with_bindings`/`heritage::
+//! file_def_offsets` (mesmo `ScopeTree` + bindings de qualquer pass
+//! anterior); `dispatch::owner_of_range`/`DispatchIndex::find_own_member`
+//! (Task 8/9, sem nenhuma variante nova). Rust `X::new()` (via receiver
+//! `scoped_identifier`) NÃO é tocado aqui — já é resolvido pela Task 9
+//! (caso 3, estático) porque tem receiver; reimplementá-lo aqui seria
+//! duplicação, não extensão (YAGNI, ver brief).
 
 use crate::languages::Lang;
-use crate::parse::{FileFacts, RefKind};
+use crate::parse::{FileFacts, RefKind, RefSite};
 use crate::resolve::dispatch::{self, DispatchIndex, MemberLookup};
 use crate::resolve::heritage;
 use crate::resolve::receiver_calls::{
-    CALLS_CONFIDENCE, CallerId, REASON_GLOBAL, REASON_IMPORT_RESOLVED, RefSiteId,
+    CALLS_CONFIDENCE, CallerId, REASON_IMPORT_RESOLVED, RefSiteId,
 };
-use crate::scopes::{
-    Binding, BindingOrigin, BindingTarget, CallerAnchor, LookupHit, ScopeId, ScopeTree,
-};
-use cartoengram_graph::{EdgeType, Interner, StrId};
+use crate::scopes::{Binding, BindingTarget, CallerAnchor, LookupHit, ScopeId, ScopeTree};
+use cartoengram_graph::{EdgeType, Interner, NodeLabel, StrId};
 use hashbrown::{HashMap, HashSet};
 
 /// Reason exclusivo desta task (distinto do `REASON_GLOBAL` de
-/// `receiver_calls` — mesma "família" de 3 literais fixos da tabela de
-/// confidences do design doc, mas `"local-call"` é usado APENAS pelo
-/// scope-chain/implicit-this same-file desta pass, nunca pelos 8 casos da
-/// Task 9).
+/// `receiver_calls`, que esta pass NÃO usa mais — ver achado #2 na
+/// docstring do módulo). `"local-call"` é usado quando o alvo resolvido
+/// está no MESMO arquivo do site; `REASON_IMPORT_RESOLVED` quando está em
+/// outro — regra ÚNICA e uniforme (`file_reason`), aplicada a TODOS os
+/// sub-mecanismos no ponto de emissão da aresta, nunca dentro de cada
+/// `try_*`.
 pub const REASON_LOCAL_CALL: &str = "local-call";
 
 /// Uma aresta CALLS resolvida por este pass — sempre `EdgeType::Calls`
@@ -198,6 +270,20 @@ pub struct FreeCallsOutput {
     pub ambiguous_count: u32,
 }
 
+/// `reason` de uma aresta CALLS deste pass — regra ÚNICA e uniforme
+/// (achado de revisão #2): `target_file != caller_file` ⇒
+/// `import-resolved`; mesmo arquivo ⇒ `local-call`. Espelha
+/// `fnDef.filePath !== parsed.filePath ? 'import-resolved' : 'local-call'`
+/// do oráculo (`free-call-fallback.ts:454`), computado UMA VEZ no ponto de
+/// emissão da aresta — nenhum `try_*` decide `reason` sozinho.
+fn file_reason(caller_file: usize, target_file: usize) -> &'static str {
+    if target_file != caller_file {
+        REASON_IMPORT_RESOLVED
+    } else {
+        REASON_LOCAL_CALL
+    }
+}
+
 fn make_edge(caller: CallerId, target: u32, reason: &'static str) -> FreeCallEdge {
     FreeCallEdge {
         source: caller,
@@ -210,42 +296,39 @@ fn make_edge(caller: CallerId, target: u32, reason: &'static str) -> FreeCallEdg
 
 /// Resultado de `resolve_site` — um free-call site nunca gera mais de 1
 /// aresta (sem fan-out, ao contrário do caso de interface-dispatch da
-/// Task 9).
+/// Task 9). `Resolved` carrega só o def-alvo + o arquivo onde ele vive —
+/// `reason` é computado depois, uma única vez, via `file_reason` (achado
+/// #2).
 enum Verdict {
     NotHandled,
     Ambiguous,
-    Resolved(FreeCallEdge),
+    Resolved { target: u32, target_file: usize },
 }
 
 /// Igual a `receiver_calls::resolve_class_binding`/`heritage::resolve_hit`
 /// no formato geral (traduz um `LookupHit` pra índice global do def), mas
 /// SEM o filtro "class-like" de `resolve_class_binding` (aqui QUALQUER
 /// label é candidato válido — ver docstring do módulo, seção
-/// `constructorCallTargetsClass`) e retornando `BindingOrigin` (que
-/// `heritage::resolve_hit` não devolve). Duplicação pequena e deliberada
-/// (mesmo padrão já registrado em `receiver_calls.rs`: "não vale mudar a
-/// assinatura de uma função já testada de outra task por uma necessidade
-/// só desta task").
-struct ScopeHit {
-    global: u32,
-    origin: BindingOrigin,
-}
-
+/// `constructorCallTargetsClass`) e devolvendo o ÍNDICE DO ARQUIVO do alvo
+/// (em vez de `BindingOrigin` — não precisamos mais disso, `reason` agora
+/// vem só da comparação de arquivo, achado #2). Duplicação pequena e
+/// deliberada (mesmo padrão já registrado em `receiver_calls.rs`: "não
+/// vale mudar a assinatura de uma função já testada de outra task por uma
+/// necessidade só desta task").
 fn resolve_scope_hit(
     hit: LookupHit,
     origin_file: usize,
     facts: &[FileFacts],
     offsets: &[u32],
     rel_path_index: &HashMap<&str, usize>,
-) -> Option<ScopeHit> {
+) -> Option<(u32, usize)> {
     let LookupHit::Found { binding, .. } = hit else {
         return None;
     };
-    let origin = binding.origin;
-    let global = match binding.target {
+    match binding.target {
         BindingTarget::Def(local_idx) => {
             facts[origin_file].defs.get(local_idx)?;
-            offsets[origin_file] + local_idx as u32
+            Some((offsets[origin_file] + local_idx as u32, origin_file))
         }
         BindingTarget::ImportedFrom { file, name } => {
             let &target_file = rel_path_index.get(file.as_str())?;
@@ -254,11 +337,10 @@ fn resolve_scope_hit(
                 .iter()
                 .enumerate()
                 .find(|(_, d)| d.name == name)?;
-            offsets[target_file] + local_idx as u32
+            Some((offsets[target_file] + local_idx as u32, target_file))
         }
-        BindingTarget::NamespaceOf(_) => return None,
-    };
-    Some(ScopeHit { global, origin })
+        BindingTarget::NamespaceOf(_) => None,
+    }
 }
 
 /// Contexto somente-leitura de um free-call site, montado uma vez por
@@ -267,85 +349,171 @@ struct FreeCallCtx<'a> {
     facts: &'a [FileFacts],
     offsets: &'a [u32],
     rel_path_index: &'a HashMap<&'a str, usize>,
+    labels: &'a [NodeLabel],
     f: &'a FileFacts,
     file_idx: usize,
-    site: &'a crate::parse::RefSite,
-    caller: CallerId,
+    site: &'a RefSite,
     from_scope: ScopeId,
     tree: &'a ScopeTree,
     name_id: StrId,
+    ctor_name_id: StrId,
     arity: Option<u8>,
     dispatch_index: &'a DispatchIndex,
-    by_name: &'a HashMap<StrId, Vec<u32>>,
+    /// `simpleName -> [(arquivo, def GLOBAL)]` — só `Function`/`Method`/
+    /// `Constructor` (achado #4: índice FILTRADO, espelha
+    /// `buildGlobalCallableIndex` do oráculo).
+    global_callables: &'a HashMap<StrId, Vec<(usize, u32)>>,
+    /// `simpleName -> [(arquivo, def GLOBAL)]` — só `Class`/`Struct`/
+    /// `Interface` (achado #4: espelha `buildGlobalClassIndex`).
+    global_classes: &'a HashMap<StrId, Vec<(usize, u32)>>,
 }
 
-// ─── sub-mecanismo 1: scope-chain (cobre constructorCallTargetsClass) ──
+/// Acha o Constructor EXPLÍCITO de `class_global` (membro PRÓPRIO — nunca
+/// herdado, `find_own_member` sem MRO — um constructor não é algo que se
+/// herda por MRO nas 5 linguagens do cartoengram) pelo nome literal
+/// `"constructor"` (mesma convenção de `refine_label` em `parse.rs`, que
+/// só rotula `NodeLabel::Constructor` em TS/JS/Tsx quando o nome do método
+/// é exatamente esse texto — Python/Rust nunca produzem esse label, então
+/// esta busca nunca acha nada nessas linguagens, caindo pro fallback Class
+/// sem efeito colateral). Ambíguo (>1 constructor sem desempate de
+/// aridade) é tratado como "não achou" aqui — cai pro Class, não suprime o
+/// site inteiro (divergência deliberada do oráculo, que usa `ctors[0]`
+/// como fallback determinístico; nenhum vetor de teste desta correção
+/// exercita múltiplos constructors, e inventar semântica de "primeiro
+/// registrado" abriria escopo além do pedido pela revisão).
+fn find_constructor_member(ctx: &FreeCallCtx, class_global: u32, arity: Option<u8>) -> Option<u32> {
+    match ctx
+        .dispatch_index
+        .find_own_member(class_global, ctx.ctor_name_id, arity)
+    {
+        MemberLookup::Found(target) => Some(target),
+        MemberLookup::NotFound | MemberLookup::Ambiguous => None,
+    }
+}
 
-fn try_scope_chain(ctx: &FreeCallCtx) -> Option<FreeCallEdge> {
+/// `Some(pick)` só quando `candidates` tem EXATAMENTE 1 item (`(arquivo,
+/// def)`); `None` implícito via `PickResult::NotFound`/`Ambiguous` — ver
+/// enum abaixo. Compartilhado por `try_global_fallback` pros dois índices
+/// (callables/classes).
+enum PickResult {
+    NotFound,
+    Found((usize, u32)),
+    Ambiguous,
+}
+
+fn pick_unique(candidates: Option<&Vec<(usize, u32)>>) -> PickResult {
+    match candidates.map(Vec::as_slice) {
+        None | Some([]) => PickResult::NotFound,
+        Some([only]) => PickResult::Found(*only),
+        Some(_) => PickResult::Ambiguous,
+    }
+}
+
+// ─── sub-mecanismo 1: implicit-this (self/this sintetizado, SEM MRO — ───
+// ─── achado de revisão Important #1) ────────────────────────────────────
+
+fn try_implicit_this(ctx: &FreeCallCtx) -> Option<Verdict> {
+    let owner_local =
+        dispatch::owner_of_range(ctx.f, ctx.site.start_byte, ctx.site.end_byte, None)?;
+    let owner_global = ctx.offsets[ctx.file_idx] + owner_local as u32;
+    // `find_own_member` (NÃO `find_member`): espelha `lookupAllByOwner` do
+    // oráculo, chave EXATA `(owner, name)`, sem caminhar herança — ver
+    // docstring do módulo, achado #1.
+    match ctx
+        .dispatch_index
+        .find_own_member(owner_global, ctx.name_id, ctx.arity)
+    {
+        MemberLookup::NotFound => None,
+        MemberLookup::Ambiguous => Some(Verdict::Ambiguous),
+        MemberLookup::Found(target) => Some(Verdict::Resolved {
+            target,
+            // Membros próprios são sempre same-file, dado como
+            // `DispatchIndex::own_members` é construído hoje (ver
+            // docstring de `dispatch.rs`) — `target_file` = arquivo do
+            // OWNER = arquivo do site.
+            target_file: ctx.file_idx,
+        }),
+    }
+}
+
+// ─── sub-mecanismo 2: scope-chain (cobre constructorCallTargetsClass, ──
+// ─── com preferência por Constructor explícito — achado #3) ───────────
+
+fn try_scope_chain(ctx: &FreeCallCtx) -> Option<(u32, usize)> {
     let hit = ctx.tree.lookup(ctx.from_scope, ctx.name_id);
-    let resolved = resolve_scope_hit(
+    let (global, target_file) = resolve_scope_hit(
         hit,
         ctx.file_idx,
         ctx.facts,
         ctx.offsets,
         ctx.rel_path_index,
     )?;
-    let reason = match resolved.origin {
-        BindingOrigin::Local => REASON_LOCAL_CALL,
-        BindingOrigin::Import
-        | BindingOrigin::Namespace
-        | BindingOrigin::Reexport
-        | BindingOrigin::Wildcard => REASON_IMPORT_RESOLVED,
-    };
-    Some(make_edge(ctx.caller, resolved.global, reason))
-}
-
-// ─── sub-mecanismo 2: implicit-this (self/this sintetizado, MRO) ───────
-
-fn try_implicit_this(ctx: &FreeCallCtx) -> Option<Verdict> {
-    let owner_local =
-        dispatch::owner_of_range(ctx.f, ctx.site.start_byte, ctx.site.end_byte, None)?;
-    let owner_global = ctx.offsets[ctx.file_idx] + owner_local as u32;
-    match ctx
-        .dispatch_index
-        .find_member(owner_global, ctx.name_id, ctx.arity)
-    {
-        MemberLookup::NotFound => None,
-        MemberLookup::Ambiguous => Some(Verdict::Ambiguous),
-        MemberLookup::Found(target) => Some(Verdict::Resolved(make_edge(
-            ctx.caller,
-            target,
-            REASON_LOCAL_CALL,
-        ))),
+    if ctx.labels[global as usize] == NodeLabel::Class {
+        if let Some(ctor) = find_constructor_member(ctx, global, ctx.arity) {
+            return Some((ctor, target_file));
+        }
     }
+    Some((global, target_file))
 }
 
-// ─── sub-mecanismo 3: fallback global (nome único, gated JS/Rust) ──────
+// ─── sub-mecanismo 3: fallback global (nome único, gated JS/Rust, ─────
+// ─── índices filtrados por tipo — achado #4) ───────────────────────────
 
 fn try_global_fallback(ctx: &FreeCallCtx) -> Option<Verdict> {
     if !matches!(ctx.f.lang, Lang::JavaScript | Lang::Rust) {
         return None;
     }
-    let candidates = ctx.by_name.get(&ctx.name_id)?;
-    match candidates.as_slice() {
-        // Defensivo: `by_name` nunca guarda uma chave com Vec vazio (só
-        // insere ao achar um def) — mas `None` é a resposta segura.
-        [] => None,
-        [only] => Some(Verdict::Resolved(make_edge(
-            ctx.caller,
-            *only,
-            REASON_GLOBAL,
-        ))),
-        _ => Some(Verdict::Ambiguous),
+    match pick_unique(ctx.global_callables.get(&ctx.name_id)) {
+        PickResult::Found((target_file, target)) => {
+            return Some(Verdict::Resolved {
+                target,
+                target_file,
+            });
+        }
+        PickResult::Ambiguous => return Some(Verdict::Ambiguous),
+        PickResult::NotFound => {}
+    }
+    match pick_unique(ctx.global_classes.get(&ctx.name_id)) {
+        PickResult::Found((target_file, target)) => {
+            // Interface nunca é alvo final (paridade com o oráculo:
+            // `globalClass.type === 'Interface' ? undefined : ...`,
+            // Interfaces não são instanciáveis).
+            if ctx.labels[target as usize] == NodeLabel::Interface {
+                return None;
+            }
+            let final_target = if ctx.labels[target as usize] == NodeLabel::Class {
+                find_constructor_member(ctx, target, ctx.arity).unwrap_or(target)
+            } else {
+                target
+            };
+            Some(Verdict::Resolved {
+                target: final_target,
+                target_file,
+            })
+        }
+        PickResult::Ambiguous => Some(Verdict::Ambiguous),
+        PickResult::NotFound => None,
     }
 }
 
+/// Ordem exata (achado de revisão Minor #1 — corrigida pra bater com
+/// `free-call-fallback.ts:165-233`): implicit-this ANTES de scope-chain.
+/// Sem efeito observável hoje em nenhum vetor de teste construtível com o
+/// modelo de dados atual (`ScopeTree` não captura shadowing por variável
+/// local — só Module/Class/Function — então não há como um site chegar a
+/// AMBOS os mecanismos com sucesso e alvos DIFERENTES; ou ambos falham, ou
+/// só um dos dois tem êxito), mas importa estruturalmente pra bater com o
+/// oráculo e ficar pronta se uma task futura capturar shadowing de
+/// variável.
 fn resolve_site(ctx: &FreeCallCtx) -> Verdict {
-    if let Some(edge) = try_scope_chain(ctx) {
-        return Verdict::Resolved(edge);
-    }
     if let Some(v) = try_implicit_this(ctx) {
         return v;
+    }
+    if let Some((target, target_file)) = try_scope_chain(ctx) {
+        return Verdict::Resolved {
+            target,
+            target_file,
+        };
     }
     if let Some(v) = try_global_fallback(ctx) {
         return v;
@@ -374,18 +542,38 @@ pub fn resolve_free_calls(
         .enumerate()
         .map(|(i, f)| (f.rel_path.as_str(), i))
         .collect();
+    let labels: Vec<NodeLabel> = facts
+        .iter()
+        .flat_map(|f| f.defs.iter().map(|d| d.label))
+        .collect();
+    let ctor_name_id = interner.intern("constructor");
 
-    // Índice nome-interned -> defs GLOBAIS com esse nome, em TODOS os
-    // arquivos (usado só pelo fallback global, sub-mecanismo 3) — sem
-    // filtro de label (ver docstring do módulo).
-    let mut by_name: HashMap<StrId, Vec<u32>> = HashMap::new();
+    // Dois índices SEPARADOS e filtrados por tipo (achado de revisão
+    // Important #4 — espelha `buildGlobalCallableIndex`/
+    // `buildGlobalClassIndex` do oráculo, em vez de um único índice sem
+    // filtro): `global_callables` (Function/Method/Constructor, pra
+    // chamadas comuns) e `global_classes` (Class/Struct/Interface, pra
+    // forma construtora). Usados só pelo fallback global, sub-mecanismo 3.
+    let mut global_callables: HashMap<StrId, Vec<(usize, u32)>> = HashMap::new();
+    let mut global_classes: HashMap<StrId, Vec<(usize, u32)>> = HashMap::new();
     for (file_idx, f) in facts.iter().enumerate() {
         for (local_idx, d) in f.defs.iter().enumerate() {
-            let id = interner.intern(&d.name);
-            by_name
-                .entry(id)
-                .or_default()
-                .push(offsets[file_idx] + local_idx as u32);
+            let bucket = match d.label {
+                NodeLabel::Function | NodeLabel::Method | NodeLabel::Constructor => {
+                    Some(&mut global_callables)
+                }
+                NodeLabel::Class | NodeLabel::Struct | NodeLabel::Interface => {
+                    Some(&mut global_classes)
+                }
+                _ => None,
+            };
+            if let Some(bucket) = bucket {
+                let id = interner.intern(&d.name);
+                bucket
+                    .entry(id)
+                    .or_default()
+                    .push((file_idx, offsets[file_idx] + local_idx as u32));
+            }
         }
     }
 
@@ -432,16 +620,18 @@ pub fn resolve_free_calls(
                 facts,
                 offsets: &offsets,
                 rel_path_index: &rel_path_index,
+                labels: &labels,
                 f,
                 file_idx,
                 site,
-                caller,
                 from_scope,
                 tree,
                 name_id,
+                ctor_name_id,
                 arity: site.arg_count,
                 dispatch_index,
-                by_name: &by_name,
+                global_callables: &global_callables,
+                global_classes: &global_classes,
             };
 
             let verdict = resolve_site(&ctx);
@@ -451,7 +641,13 @@ pub fn resolve_free_calls(
             match verdict {
                 Verdict::NotHandled => {}
                 Verdict::Ambiguous => ambiguous_count += 1,
-                Verdict::Resolved(edge) => edges.push(edge),
+                Verdict::Resolved {
+                    target,
+                    target_file,
+                } => {
+                    let reason = file_reason(file_idx, target_file);
+                    edges.push(make_edge(caller, target, reason));
+                }
             }
         }
     }
@@ -469,6 +665,7 @@ mod tests {
     use crate::languages::Lang;
     use crate::parse::extract_facts;
     use crate::resolve::heritage::resolve_heritage;
+    use crate::scopes::BindingOrigin;
 
     fn facts(lang: Lang, src: &str) -> FileFacts {
         let mut parser = tree_sitter::Parser::new();
@@ -598,7 +795,8 @@ mod tests {
         assert_eq!(e.confidence, 85);
     }
 
-    // --- new X() TS/JS: constructorCallTargetsClass ---
+    // --- new X() TS/JS: constructorCallTargetsClass (só quando NÃO há
+    // Constructor explícito — ver pickConstructorOrClass no oráculo) ---
 
     #[test]
     fn new_expression_constructor_call_resolves_to_class_same_file() {
@@ -617,26 +815,84 @@ mod tests {
         assert_eq!(e.source, CallerId::Def(make_idx));
     }
 
-    // --- implicit-this: chamada livre resolve membro HERDADO via MRO ---
+    // --- Achado de revisão (Important #3): `new Foo()` deve preferir o
+    // Constructor EXPLÍCITO de Foo quando ele existe (pickConstructorOrClass
+    // do oráculo), não apontar sempre pra Class ---
 
     #[test]
-    fn implicit_this_free_call_resolves_to_inherited_member_via_mro() {
+    fn new_expression_constructor_call_prefers_explicit_constructor_over_class() {
         let f = facts(
-            Lang::Python,
-            "class Animal:\n    def speak(self):\n        pass\n\nclass Dog(Animal):\n    def bark(self):\n        speak()\n",
+            Lang::TypeScript,
+            "class Foo {\n  constructor() {}\n}\n\nfunction make() {\n  new Foo();\n}\n",
         );
-        let speak_idx = idx_of(&f, "speak") as u32;
-        let bark_idx = idx_of(&f, "bark") as u32;
+        let foo_idx = idx_of(&f, "Foo") as u32;
+        let ctor_idx = idx_of(&f, "constructor") as u32;
+        assert_ne!(foo_idx, ctor_idx);
         let out = resolve_single_file(f);
 
         assert_eq!(out.edges.len(), 1);
         let e = &out.edges[0];
-        assert_eq!(e.target, speak_idx);
+        assert_eq!(e.target, ctor_idx);
+        assert_ne!(e.target, foo_idx);
         assert_eq!(e.reason, "local-call");
-        assert_eq!(e.source, CallerId::Def(bark_idx));
     }
 
-    // --- fallback global: único candidato resolve em JS ---
+    // --- Achado de revisão (Important #1): `pickImplicitThisOverload` do
+    // oráculo usa `lookupAllByOwner` — chave EXATA `(ownerNodeId,
+    // methodName)`, SEM caminhar herança (`method-registry.ts:175-180`).
+    // Uma chamada livre a um método HERDADO (não próprio da classe
+    // envolvente) NÃO deve resolver aqui — fica pro resolvedor genérico da
+    // Task 11, que degrada confidence por profundidade de MRO
+    // (`type_binding_by_mro_depth`). Resolver isso aqui com confidence FIXA
+    // 0.85 + handled incondicional roubaria o site da Task 11. ---
+
+    #[test]
+    fn implicit_this_never_walks_mro_inherited_member_left_unresolved_for_task11() {
+        let f = facts(
+            Lang::Python,
+            "class Animal:\n    def speak(self):\n        pass\n\nclass Dog(Animal):\n    def bark(self):\n        speak()\n",
+        );
+        let out = resolve_single_file(f);
+
+        // Nem scope-chain (heritage não injeta bindings léxicas) nem
+        // implicit-this (sem MRO, "speak" não é próprio de Dog) resolvem;
+        // fallback global gated off (Python) — 0 arestas.
+        assert!(out.edges.is_empty());
+        assert_eq!(out.ambiguous_count, 0);
+        // Mas o site fica handled (I2 — marcação incondicional
+        // pós-tentativa), para a Task 11 não seguir esta mesma trilha.
+        assert_eq!(out.handled.len(), 1);
+    }
+
+    // --- implicit-this: método PRÓPRIO (sem MRO) achado via
+    // `find_own_member` mesmo quando scope-chain NÃO alcança (Rust: dois
+    // blocos `impl` SEPARADOS pro mesmo struct são escopos IRMÃOS na
+    // ScopeTree — "bark" não é léxicamente visível de dentro de "run", só
+    // via `dispatch_index`/`owner_of_range`) ---
+
+    #[test]
+    fn implicit_this_resolves_own_member_across_separate_rust_impl_blocks() {
+        let f = facts(
+            Lang::Rust,
+            "struct Dog;\n\nimpl Dog {\n    fn bark(&self) {}\n}\n\nimpl Dog {\n    fn run(&self) {\n        bark();\n    }\n}\n",
+        );
+        let bark_idx = idx_of(&f, "bark") as u32;
+        let run_idx = idx_of(&f, "run") as u32;
+        let out = resolve_single_file(f);
+
+        assert_eq!(out.edges.len(), 1);
+        let e = &out.edges[0];
+        assert_eq!(e.target, bark_idx);
+        assert_eq!(e.reason, "local-call");
+        assert_eq!(e.source, CallerId::Def(run_idx));
+    }
+
+    // --- fallback global: único candidato resolve em JS (cross-file ⇒
+    // reason "import-resolved", NÃO "global" — Achado de revisão Important
+    // #2: "global" nunca aparece em free-call-fallback.ts do oráculo, é
+    // uma string de receiver-bound-calls.ts (Task 9), semântica diferente;
+    // a regra real é UNIFORME: `fnDef.filePath !== parsed.filePath` em
+    // TODOS os sub-mecanismos) ---
 
     #[test]
     fn global_fallback_unique_candidate_resolves_in_javascript() {
@@ -664,11 +920,12 @@ mod tests {
         assert_eq!(out.edges.len(), 1);
         let e = &out.edges[0];
         assert_eq!(e.target, dowork_idx);
-        assert_eq!(e.reason, "global");
+        assert_eq!(e.reason, "import-resolved");
         assert_eq!(out.ambiguous_count, 0);
     }
 
-    // --- fallback global: único candidato resolve em Rust ---
+    // --- fallback global: único candidato resolve em Rust (idem, reason
+    // "import-resolved") ---
 
     #[test]
     fn global_fallback_unique_candidate_resolves_in_rust() {
@@ -691,7 +948,49 @@ mod tests {
 
         assert_eq!(out.edges.len(), 1);
         assert_eq!(out.edges[0].target, dowork_idx);
-        assert_eq!(out.edges[0].reason, "global");
+        assert_eq!(out.edges[0].reason, "import-resolved");
+    }
+
+    // --- Achado de revisão (Important #4): índice do fallback global tem
+    // que ser FILTRADO por tipo (Function/Method/Constructor) — uma
+    // Property com o MESMO nome simples em outro arquivo não pode contar
+    // como candidato nem gerar ambiguidade espúria (o oráculo usa DOIS
+    // índices separados, `buildGlobalCallableIndex`/`buildGlobalClassIndex`) ---
+
+    #[test]
+    fn global_fallback_ignores_non_callable_defs_with_colliding_name() {
+        let caller = facts_named(
+            Lang::JavaScript,
+            "caller.js",
+            "function run() {\n  doWork();\n}\n",
+        );
+        let b = facts_named(Lang::JavaScript, "b.js", "function doWork() {}\n");
+        // Property de mesmo nome simples "doWork" em outro arquivo — não é
+        // Function/Method/Constructor, não deveria entrar no índice do
+        // fallback de chamadas comuns.
+        let noise = facts_named(
+            Lang::JavaScript,
+            "noise.js",
+            "class Widget {\n  doWork = 1;\n}\n",
+        );
+        let dowork_idx = caller.defs.len() as u32 + idx_of(&b, "doWork") as u32;
+
+        let mut interner = Interner::new();
+        let files = [caller, b, noise];
+        let import_bindings = vec![Vec::new(), Vec::new(), Vec::new()];
+        let heritage = resolve_heritage(&files, &import_bindings, &mut interner);
+        let dispatch_index = DispatchIndex::build(&files, &heritage, &mut interner);
+        let out = resolve_free_calls(
+            &files,
+            &import_bindings,
+            &dispatch_index,
+            &HashSet::new(),
+            &mut interner,
+        );
+
+        assert_eq!(out.edges.len(), 1);
+        assert_eq!(out.edges[0].target, dowork_idx);
+        assert_eq!(out.ambiguous_count, 0);
     }
 
     // --- fallback global: gate por linguagem, NÃO resolve em Python ---
