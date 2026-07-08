@@ -266,6 +266,20 @@ impl DispatchIndex {
         }
     }
 
+    /// Aridade (`DefFact.arg_count`) do def GLOBAL `def_global` — accessor
+    /// mínimo criado para o resolvedor genérico de fallback (SP3 Task 11,
+    /// `resolve::lookup`), que precisa computar o veredito de aridade
+    /// (`arity_compat`) de forma INDEPENDENTE de `find_member`/
+    /// `find_own_member` (que já filtram aridade internamente pra decidir
+    /// sobrevivência, mas nunca expõem o veredito em si) para alimentar o
+    /// sinal de evidência `arity_compatible`/`arity_incompatible` do motor
+    /// evidence-weighted. `None` (índice fora do intervalo conhecido) é
+    /// defensivo — não deveria acontecer com um `def_global` vindo de
+    /// `find_own_member`/`find_member`.
+    pub(crate) fn arity_of(&self, def_global: u32) -> Option<u8> {
+        self.arities.get(def_global as usize).copied().flatten()
+    }
+
     fn pick(&self, candidates: &[u32], arity: Option<u8>) -> MemberLookup {
         let any_compatible = candidates
             .iter()
@@ -295,7 +309,19 @@ impl DispatchIndex {
 /// ciclo de heritage). Ordem de descoberta == ordem de saída: cada def só
 /// entra na fila uma vez (marcado visitado já no enqueue), então
 /// dequeue preserva a ordem de primeira descoberta.
-fn compute_mro(class_def: u32, parents: &[Vec<u32>]) -> Vec<u32> {
+///
+/// `pub(crate)` (não só `fn` privada): SP3 Task 11-B (`resolve::mro_meta`)
+/// reaproveita esta MESMA função como `gatherAncestors` do oráculo — a
+/// linearização BFS "first-wins" usada (a) como MRO principal para
+/// TS/JS/Tsx (estratégia `default` do oráculo) e (b) como fallback quando
+/// `mro_meta::c3_linearize` falha (hierarquia inconsistente/cíclica). Isto
+/// NÃO é "reaproveitar `DispatchIndex::mro_for` para C3" (proibido pelo
+/// controlador) — é reaproveitar o helper BFS PURO subjacente, exatamente
+/// como o próprio oráculo faz (`gatherAncestors` é importado por
+/// `mro-processor.ts` E por `model/resolve.ts`, compartilhado entre as
+/// duas fases). C3 em si é um algoritmo NOVO e separado, implementado do
+/// zero em `mro_meta.rs`.
+pub(crate) fn compute_mro(class_def: u32, parents: &[Vec<u32>]) -> Vec<u32> {
     let mut visited: HashSet<u32> = HashSet::new();
     visited.insert(class_def);
     let mut order = Vec::new();
@@ -391,7 +417,12 @@ pub(crate) fn owner_of_range(
 }
 
 /// Modelo de aridade EXATA (Opção A — ver docstring do módulo).
-fn arity_compat(def_arity: Option<u8>, call_arity: Option<u8>) -> ArityCompat {
+///
+/// `pub(crate)` (não só `fn` privada): SP3 Task 11-A (`resolve::lookup`)
+/// reaproveita esta MESMA função para computar o veredito de aridade de
+/// forma independente de `find_member`/`find_own_member` (ver `arity_of`)
+/// — evita duplicar o modelo de compatibilidade já testado nesta task.
+pub(crate) fn arity_compat(def_arity: Option<u8>, call_arity: Option<u8>) -> ArityCompat {
     match (def_arity, call_arity) {
         (Some(d), Some(c)) if d == c => ArityCompat::Compatible,
         (Some(_), Some(_)) => ArityCompat::Incompatible,

@@ -9,4 +9,6 @@
 pub mod dispatch;
 pub mod free_calls;
 pub mod heritage;
+pub mod lookup;
+pub mod mro_meta;
 pub mod receiver_calls;

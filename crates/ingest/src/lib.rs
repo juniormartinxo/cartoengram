@@ -26,6 +26,15 @@ pub use resolve::free_calls::{
 pub use resolve::heritage::{
     HERITAGE_CONFIDENCE, HeritageOutput, REASON_INHERITS, ResolvedEdge, SiteId, resolve_heritage,
 };
+pub use resolve::lookup::{
+    Candidate, EvidenceWeights, LookupEdge, LookupOrigin, LookupOutput, REASON_FIELD,
+    REASON_METHOD, RawSignals, TieBreakKey, compare_candidates, compose_confidence,
+    origin_priority, rank_candidates, resolve_lookup_fallback, type_binding_weight_at_depth,
+};
+pub use resolve::mro_meta::{
+    MroMetaEdge, MroMetaOutput, REASON_METHOD_IMPLEMENTS, REASON_MRO_OVERRIDE,
+    REASON_MRO_OVERRIDE_FALLBACK, c3_linearize, compute_mro_meta,
+};
 pub use resolve::receiver_calls::{
     ACCESSES_CONFIDENCE, CALLS_CONFIDENCE, CallerId, REASON_GLOBAL, REASON_IMPORT_RESOLVED,
     REASON_INTERFACE_DISPATCH, REASON_READ, REASON_WRITE, ReceiverCallsOutput, ReceiverEdge,
