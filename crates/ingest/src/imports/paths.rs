@@ -1,12 +1,27 @@
-//! Path-resolution de imports: dado o texto cru de um import (`ImportFact::source`,
-//! ver `parse.rs`) e o importer que o contém, decide para qual arquivo do
-//! repositório ele aponta — por linguagem, com uma cadeia de estratégias
-//! (primeira que resolve vence). Não monta bindings nem grafo de imports
-//! (Task 6, futura) — só a decisão "esse `source` cru aponta pra qual índice
-//! em `files`" (ou não resolve). Puramente algorítmico: `FileSetIndex` é um
+//! Path-resolution de imports: dado o texto cru de um import (`source`) e o
+//! importer que o contém, decide para qual arquivo do repositório ele
+//! aponta — por linguagem, com uma cadeia de estratégias (primeira que
+//! resolve vence). Não monta bindings nem grafo de imports (Task 6,
+//! futura) — só a decisão "esse `source` cru aponta pra qual índice em
+//! `files`" (ou não resolve). Puramente algorítmico: `FileSetIndex` é um
 //! índice sintético de nomes de arquivo (`rel_path`, mesma convenção de
 //! `ScannedFile::rel_path` — separador `/`, relativo à raiz do repo), sem
 //! tocar disco.
+//!
+//! **Contrato de entrada do parâmetro `source` — NÃO é `ImportFact::source`
+//! (`parse.rs`) direto para todas as linguagens.** Python e TS/JS: passe
+//! `ImportFact::source` sem alteração (já é o caminho completo do módulo).
+//! **Rust: `ImportFact::source` exclui o último segmento do path** — `use
+//! a::b::C;` produz `ImportFact { source: "a::b", names: [{name: "C"}] }`
+//! (sempre no máximo 1 `ImportedName` por fato Rust — ver
+//! `rust_import_vectors` em `parse.rs`). Quem chama `resolve_import_path`
+//! para Rust precisa **reconstruir o path completo antes de chamar**:
+//! `format!("{}::{}", fact.source, fact.names[0].name)` quando `names` não
+//! é vazio; quando `names` é vazio (só acontece em `ImportKind::Wildcard`,
+//! `use a::*;`), `fact.source` já é o caminho completo, sem reconstrução.
+//! Chamar com `fact.source` puro para Rust (pulando essa reconstrução)
+//! resolve sistematicamente um segmento curto demais — pegadinha para a
+//! Task 6, que materializa bindings a partir daqui.
 //!
 //! Oráculo: `import-resolvers/{resolver-factory.ts,configs/python.ts,
 //! configs/typescript-javascript.ts,configs/rust.ts,standard.ts}`.
@@ -123,7 +138,11 @@ fn join(dir: &str, name: &str) -> String {
 /// só entende o formato de `source` da própria família de linguagens (ver
 /// módulo doc). `source` vazio nunca corresponde a padrão nenhum, em
 /// nenhuma linguagem — `Unhandled` incondicional (guarda comum, evita que
-/// cada estratégia precise repetir a checagem).
+/// cada estratégia precisa repetir a checagem).
+///
+/// **`source` NÃO é `ImportFact::source` direto para Rust** — para essa
+/// linguagem, quem chama precisa reconstruir o path completo primeiro
+/// (contrato detalhado no doc do módulo, no topo deste arquivo).
 pub fn resolve_import_path(
     lang: Lang,
     importer_rel: &str,
