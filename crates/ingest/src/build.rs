@@ -57,7 +57,7 @@ pub fn build_graph(graph: &mut KnowledgeGraph, facts: &[FileFacts]) -> BuildCoun
             by_name.entry(d.name.as_str()).or_insert(id);
         }
         // 2. CALLS tier-1: caller = menor span contendo a linha; callee por nome.
-        for c in &f.calls {
+        for c in &f.refs {
             let mut caller: Option<(u32, NodeId)> = None; // (span, id)
             for (d, &id) in f.defs.iter().zip(&def_ids) {
                 if d.start_line <= c.line && c.line <= d.end_line {
@@ -71,7 +71,7 @@ pub fn build_graph(graph: &mut KnowledgeGraph, facts: &[FileFacts]) -> BuildCoun
                 counters.calls_without_enclosing += 1;
                 continue;
             };
-            let Some(&callee_id) = by_name.get(c.callee.as_str()) else {
+            let Some(&callee_id) = by_name.get(c.name.as_str()) else {
                 counters.unresolved_calls += 1;
                 continue;
             };
@@ -91,7 +91,7 @@ pub fn build_graph(graph: &mut KnowledgeGraph, facts: &[FileFacts]) -> BuildCoun
 mod tests {
     use super::*;
     use crate::Lang;
-    use crate::parse::{CallFact, DefFact, FileFacts};
+    use crate::parse::{DefFact, FileFacts, RefKind, RefSite};
     use crate::scan::ScannedFile;
     use crate::structure::build_structure;
     use cartoengram_graph::{EdgeType, KnowledgeGraph, NodeLabel};
@@ -112,6 +112,22 @@ mod tests {
             start_line: start,
             end_line: end,
             exported: true,
+            arg_count: None,
+            start_byte: 0,
+            end_byte: 0,
+            heritage: Vec::new(),
+        }
+    }
+
+    fn refsite(name: &str, line: u32) -> RefSite {
+        RefSite {
+            kind: RefKind::Call,
+            name: name.to_string(),
+            receiver: None,
+            arg_count: None,
+            line,
+            start_byte: 0,
+            end_byte: 0,
         }
     }
 
@@ -144,24 +160,14 @@ mod tests {
                 def(NodeLabel::Function, "helper", 4, 5),
                 def(NodeLabel::Method, "greet", 8, 9),
             ],
-            calls: vec![
-                CallFact {
-                    callee: "helper".to_string(),
-                    line: 2,
-                },
-                CallFact {
-                    callee: "top".to_string(),
-                    line: 9,
-                },
-                CallFact {
-                    callee: "unknown_fn".to_string(),
-                    line: 9,
-                },
-                CallFact {
-                    callee: "orphan".to_string(),
-                    line: 7,
-                },
+            refs: vec![
+                refsite("helper", 2),
+                refsite("top", 9),
+                refsite("unknown_fn", 9),
+                refsite("orphan", 7),
             ],
+            imports: Vec::new(),
+            scopes: Vec::new(),
             syntax_errors: false,
         }];
         let counters = build_graph(&mut g, &facts);
@@ -212,10 +218,9 @@ mod tests {
                 def(NodeLabel::Function, "inner", 2, 5),
                 def(NodeLabel::Function, "leaf", 9, 10),
             ],
-            calls: vec![CallFact {
-                callee: "leaf".to_string(),
-                line: 3,
-            }],
+            refs: vec![refsite("leaf", 3)],
+            imports: Vec::new(),
+            scopes: Vec::new(),
             syntax_errors: false,
         }];
         build_graph(&mut g, &facts);

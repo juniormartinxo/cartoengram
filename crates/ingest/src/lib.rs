@@ -9,7 +9,10 @@ mod structure;
 
 pub use build::{BuildCounters, build_graph};
 pub use languages::{Lang, LangBundle};
-pub use parse::{CallFact, DefFact, FileFacts, ParseOutput, extract_facts, parse_files};
+pub use parse::{
+    DefFact, FileFacts, ImportFact, ImportKind, ImportedName, ParseOutput, RefKind, RefSite,
+    ScopeFact, extract_facts, parse_files,
+};
 pub use pipeline::{AnalyzeOptions, AnalyzeReport, PhaseMs, analyze};
 pub use scan::{ScanOutput, ScannedFile, scan};
 pub use structure::build_structure;
