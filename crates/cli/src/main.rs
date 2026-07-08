@@ -64,9 +64,10 @@ fn print_text_report(report: &AnalyzeReport, rss: Option<u64>, persist_ms: u64, 
     }
     println!("loc total: {}", report.loc_total);
     println!(
-        "skips: too_large={} non_utf8={} failed={} syntax_errors={}",
+        "skips: too_large={} non_utf8={} minified={} failed={} syntax_errors={}",
         report.skipped_too_large,
         report.skipped_non_utf8,
+        report.skipped_minified,
         report.files_failed,
         report.files_with_syntax_errors
     );

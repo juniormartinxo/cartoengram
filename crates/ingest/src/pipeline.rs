@@ -37,6 +37,7 @@ pub struct AnalyzeReport {
     pub loc_total: u64,
     pub skipped_too_large: u32,
     pub skipped_non_utf8: u32,
+    pub skipped_minified: u32,
     pub files_failed: u32,
     pub files_with_syntax_errors: u32,
     pub unresolved_calls: u32,
@@ -92,6 +93,7 @@ pub fn analyze(
         loc_total: parsed.facts.iter().map(|f| f.loc as u64).sum(),
         skipped_too_large: scanned.skipped_too_large,
         skipped_non_utf8: parsed.skipped_non_utf8,
+        skipped_minified: parsed.skipped_minified,
         files_failed: parsed.files_failed,
         files_with_syntax_errors: parsed.files_with_syntax_errors,
         unresolved_calls: counters.unresolved_calls,
@@ -107,4 +109,38 @@ pub fn analyze(
         mem: graph.mem_stats(),
     };
     Ok((graph, report))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn minified_file_counted_and_excluded_from_symbols_but_file_node_kept() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("normal.py"), "def top():\n    return 1\n").unwrap();
+        std::fs::write(dir.path().join("bundle.js"), "x".repeat(6_000)).unwrap();
+
+        let (graph, report) = analyze(dir.path(), &AnalyzeOptions::default()).unwrap();
+
+        assert_eq!(report.skipped_minified, 1);
+        // File node do bundle.js existe (via scan/structure, independente do parse).
+        assert!(
+            graph
+                .nodes()
+                .iter()
+                .any(|n| n.label == cartoengram_graph::NodeLabel::File
+                    && graph.strings().get(n.file) == "bundle.js")
+        );
+        // Nenhum Function/Method veio do bundle.js — só símbolos de normal.py
+        let fn_count = graph
+            .nodes()
+            .iter()
+            .filter(|n| n.label == cartoengram_graph::NodeLabel::Function)
+            .count();
+        assert_eq!(
+            fn_count, 1,
+            "só 'top' de normal.py; bundle.js não deve gerar símbolos"
+        );
+    }
 }

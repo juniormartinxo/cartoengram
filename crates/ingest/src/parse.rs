@@ -35,8 +35,23 @@ pub struct FileFacts {
 pub struct ParseOutput {
     pub facts: Vec<FileFacts>,
     pub skipped_non_utf8: u32,
+    pub skipped_minified: u32,
     pub files_failed: u32,
     pub files_with_syntax_errors: u32,
+}
+
+/// Limite de comprimento de linha usado para detectar assets vendorizados
+/// minificados. Achado do SP-Bench: `zellij-client/assets/xterm.js` é um
+/// bundle JS minificado de ~290KB numa única linha; o parser extraía ~604
+/// "métodos" dessa linha, cada um herdando o arquivo inteiro como `content`
+/// no CSV de persistência (~190MB), estourando o buffer pool do lbug no
+/// persist — ver `docs/superpowers/specs/2026-07-07-sp-benchmark-aceitacao.md`.
+const MAX_LINE_LEN: usize = 5_000;
+
+/// `true` se alguma linha de `source` exceder `MAX_LINE_LEN` — sinal de
+/// asset vendorizado/minificado, não de código-fonte legível.
+pub(crate) fn is_minified(source: &str) -> bool {
+    source.lines().any(|l| l.len() > MAX_LINE_LEN)
 }
 
 fn refine_label(lang: Lang, label: NodeLabel, node: TsNode) -> NodeLabel {
@@ -150,9 +165,11 @@ pub fn extract_facts(parser: &mut Parser, lang: Lang, rel_path: &str, source: &s
     }
 }
 
+#[derive(Debug)]
 enum FileResult {
     Ok(FileFacts),
     NonUtf8,
+    Minified,
     Failed(String),
 }
 
@@ -163,6 +180,9 @@ fn process_one(parser: &mut Parser, file: &ScannedFile) -> FileResult {
     let Ok(source) = String::from_utf8(bytes) else {
         return FileResult::NonUtf8;
     };
+    if is_minified(&source) {
+        return FileResult::Minified;
+    }
     FileResult::Ok(extract_facts(parser, file.lang, &file.rel_path, &source))
 }
 
@@ -196,6 +216,7 @@ pub fn parse_files(files: &[ScannedFile], threads: Option<usize>) -> ParseOutput
                 out.facts.push(f);
             }
             FileResult::NonUtf8 => out.skipped_non_utf8 += 1,
+            FileResult::Minified => out.skipped_minified += 1,
             FileResult::Failed(rel_path) => {
                 eprintln!("cartoengram: falha ao processar {rel_path}");
                 out.files_failed += 1;
@@ -347,5 +368,41 @@ mod tests {
     fn syntax_errors_flagged_not_fatal() {
         let f = facts(Lang::Python, "def broken(:\n    pass\n");
         assert!(f.syntax_errors);
+    }
+
+    #[test]
+    fn is_minified_flags_giant_single_line() {
+        let giant = "x".repeat(MAX_LINE_LEN + 1);
+        assert!(is_minified(&giant));
+    }
+
+    #[test]
+    fn is_minified_false_for_normal_code() {
+        let normal = "fn top() {\n    helper();\n}\n";
+        assert!(!is_minified(normal));
+    }
+
+    #[test]
+    fn is_minified_false_right_at_boundary() {
+        let boundary = "x".repeat(MAX_LINE_LEN);
+        assert!(!is_minified(&boundary));
+    }
+
+    #[test]
+    fn minified_file_skips_facts_without_panic() {
+        let mut parser = tree_sitter::Parser::new();
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("bundle.js");
+        std::fs::write(&path, "x".repeat(MAX_LINE_LEN + 1)).unwrap();
+        let file = crate::scan::ScannedFile {
+            rel_path: "bundle.js".to_string(),
+            abs_path: path,
+            lang: Lang::JavaScript,
+            size: (MAX_LINE_LEN + 1) as u64,
+        };
+        match process_one(&mut parser, &file) {
+            FileResult::Minified => {}
+            other => panic!("esperava Minified, veio {other:?}"),
+        }
     }
 }
