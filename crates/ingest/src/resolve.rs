@@ -8,3 +8,4 @@
 //! (BFS first-seen) e lookup de membros por nome/aridade.
 pub mod dispatch;
 pub mod heritage;
+pub mod receiver_calls;

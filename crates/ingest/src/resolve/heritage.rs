@@ -165,7 +165,12 @@ fn enclosing_scope_for(tree: &ScopeTree, def: &DefFact) -> ScopeId {
 /// `Import` depois) segue a mesma convenção de merge de
 /// `ScopeTree::insert_binding` (LEGB em Python; last-write-wins nas
 /// demais) — mesmo padrão que qualquer outra fonte de binding já usa.
-fn build_tree_with_bindings(
+///
+/// `pub(crate)` (não só `fn` privada): a Task 9 (`resolve::receiver_calls`)
+/// precisa exatamente da MESMA árvore de escopos + bindings materializados
+/// (locais + import) para resolver receivers — reaproveitada em vez de
+/// duplicada, por recomendação da revisão da Task 7.
+pub(crate) fn build_tree_with_bindings(
     file: &FileFacts,
     import_bindings: &[(StrId, Binding)],
     interner: &mut Interner,

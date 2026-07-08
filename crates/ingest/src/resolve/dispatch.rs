@@ -60,6 +60,18 @@
 //! MRO de QUALQUER def cujo arquivo seja `Lang::Rust`, incondicionalmente,
 //! mesmo quando `parents` (Task 7) tem entradas reais para aquele def.
 //!
+//! ## Extensões reaproveitadas pela Task 9 (`resolve::receiver_calls`)
+//!
+//! `tightest_owner` foi refatorada para delegar a `owner_of_range`
+//! (`pub(crate)`, mesmo algoritmo, generalizado para um range de bytes cru
+//! em vez de exigir um `DefFact` já existente) — usada pela Task 9 para
+//! achar a classe ENVOLVENTE de um `RefSite` (`self`/`this`/`super`, que
+//! não são `DefFact`s). `find_member_in_ancestors` (caminha só `mro_for`,
+//! sem `class_def`) e `find_own_member` (só os membros PRÓPRIOS, sem
+//! caminhar `mro_for` nenhum) são variantes aditivas de `find_member` —
+//! nenhuma delas muda o comportamento de `find_member`/`mro_for` em si;
+//! todos os 11 testes desta task continuam verdes sem alteração.
+//!
 //! ## Modelo de aridade (decisão desta task)
 //!
 //! O brief pede (semântica 4) que aridade com "default params/varargs"
@@ -219,6 +231,41 @@ impl DispatchIndex {
         MemberLookup::NotFound
     }
 
+    /// Como `find_member`, mas caminha SÓ os ANCESTRAIS de `class_def` (via
+    /// `mro_for`), sem incluir o próprio `class_def` — extraído em SP3
+    /// Task 9 (`resolve::receiver_calls`) para o caso 0 (super-receiver):
+    /// `super.m()`/`super().m()` precisa pular o método do PRÓPRIO
+    /// `class_def` (senão resolveria para si mesmo — um self-loop — em vez
+    /// de subir para o ancestral que `super` de fato invoca).
+    pub fn find_member_in_ancestors(
+        &self,
+        class_def: u32,
+        name: StrId,
+        arity: Option<u8>,
+    ) -> MemberLookup {
+        for &owner in self.mro_for(class_def) {
+            let Some(candidates) = self.own_members.get(&(owner, name)) else {
+                continue;
+            };
+            return self.pick(candidates, arity);
+        }
+        MemberLookup::NotFound
+    }
+
+    /// Como `find_member`, mas olha SÓ os membros PRÓPRIOS de `class_def`
+    /// (sem caminhar `mro_for` nenhum) — extraído em SP3 Task 9
+    /// (`resolve::receiver_calls`) para o fan-out de interface: cada
+    /// implementador de uma interface é checado por um método PRÓPRIO com o
+    /// nome procurado (nunca herdado de outro ancestral do implementador),
+    /// espelhando o oráculo (`pickOverload` ali usa `lookupAllByOwner`
+    /// direto, não uma cadeia).
+    pub fn find_own_member(&self, class_def: u32, name: StrId, arity: Option<u8>) -> MemberLookup {
+        match self.own_members.get(&(class_def, name)) {
+            Some(candidates) => self.pick(candidates, arity),
+            None => MemberLookup::NotFound,
+        }
+    }
+
     fn pick(&self, candidates: &[u32], arity: Option<u8>) -> MemberLookup {
         let any_compatible = candidates
             .iter()
@@ -276,34 +323,55 @@ fn compute_mro(class_def: u32, parents: &[Vec<u32>]) -> Vec<u32> {
     order
 }
 
-/// Dono (índice LOCAL do def, no MESMO arquivo) de `f.defs[local_idx]`.
-/// Dois caminhos:
+/// Dono (índice LOCAL do def, no MESMO arquivo) de `f.defs[local_idx]`. Fina
+/// camada sobre `owner_of_range` (ver docstring lá para o algoritmo
+/// completo) — só extrai o range do candidato e exclui ele mesmo da busca
+/// (um def nunca é dono de si mesmo).
+fn tightest_owner(f: &FileFacts, local_idx: usize) -> Option<usize> {
+    let d = &f.defs[local_idx];
+    owner_of_range(f, d.start_byte, d.end_byte, Some(local_idx))
+}
+
+/// Dono (índice LOCAL do def, no MESMO arquivo) de um range de bytes
+/// arbitrário `[start_byte, end_byte)` — generalização de `tightest_owner`
+/// (que só chamava isto com o range de um `DefFact` já existente)
+/// extraída em SP3 Task 9 (`resolve::receiver_calls`) para achar a classe
+/// ENVOLVENTE de um `RefSite` (`self`/`this`/`super`), que não é um
+/// `DefFact` — é só um range de bytes cru. `exclude_local_idx`, quando
+/// `Some`, pula esse índice como candidato a dono (usado por
+/// `tightest_owner`, que nunca quer que um def seja dono de si mesmo; sites
+/// de referência passam `None`, já que nunca coincidem com o índice de um
+/// def). Dois caminhos:
 ///
 /// 1. **Contenção direta em `f.defs`** (Python/TS/JS/Tsx, e Rust p/
 ///    declarações que moram DENTRO do próprio node de classe — ex.:
 ///    assinatura de método de trait, campo de struct): o MENOR range que
-///    contém ESTRITAMENTE o candidato, entre os defs cujo label forma
+///    contém ESTRITAMENTE o range dado, entre os defs cujo label forma
 ///    Class-scope (`scope_kind_for_label`).
 /// 2. **Fallback via `f.impl_blocks`** (Rust apenas — correção pós-review
 ///    da Task 8): quando (1) não acha nada, procura um `ImplBlock` cujo
-///    range contenha o candidato (método declarado num `impl S { .. }`/
+///    range contenha o range dado (método declarado num `impl S { .. }`/
 ///    `impl Trait for S { .. }`, que é IRMÃO do `struct`/`enum`/`trait`,
 ///    não seu filho — por isso (1) sozinho nunca encontra) e resolve
 ///    `self_name` pro DefFact Class-like com esse nome no MESMO arquivo.
 ///
-/// `None` quando nenhum dos dois caminhos acha um dono (def realmente
+/// `None` quando nenhum dos dois caminhos acha um dono (range realmente
 /// top-level, sem classe/impl envolvente).
-fn tightest_owner(f: &FileFacts, local_idx: usize) -> Option<usize> {
-    let d = &f.defs[local_idx];
+pub(crate) fn owner_of_range(
+    f: &FileFacts,
+    start_byte: u32,
+    end_byte: u32,
+    exclude_local_idx: Option<usize>,
+) -> Option<usize> {
     let mut best: Option<(u32, usize)> = None; // (span, owner_local_idx)
     for (owner_idx, owner) in f.defs.iter().enumerate() {
-        if owner_idx == local_idx {
+        if Some(owner_idx) == exclude_local_idx {
             continue;
         }
         if scope_kind_for_label(owner.label) != Some(ScopeKind::Class) {
             continue;
         }
-        if owner.start_byte <= d.start_byte && d.end_byte <= owner.end_byte {
+        if owner.start_byte <= start_byte && end_byte <= owner.end_byte {
             let span = owner.end_byte - owner.start_byte;
             if best.is_none_or(|(best_span, _)| span < best_span) {
                 best = Some((span, owner_idx));
@@ -316,7 +384,7 @@ fn tightest_owner(f: &FileFacts, local_idx: usize) -> Option<usize> {
     let block = f
         .impl_blocks
         .iter()
-        .find(|b| b.start_byte <= d.start_byte && d.end_byte <= b.end_byte)?;
+        .find(|b| b.start_byte <= start_byte && end_byte <= b.end_byte)?;
     f.defs.iter().position(|owner| {
         owner.name == block.self_name && scope_kind_for_label(owner.label) == Some(ScopeKind::Class)
     })

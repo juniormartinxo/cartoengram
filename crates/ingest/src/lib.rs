@@ -23,6 +23,11 @@ pub use resolve::dispatch::{ArityCompat, DispatchIndex, MemberLookup};
 pub use resolve::heritage::{
     HERITAGE_CONFIDENCE, HeritageOutput, REASON_INHERITS, ResolvedEdge, SiteId, resolve_heritage,
 };
+pub use resolve::receiver_calls::{
+    ACCESSES_CONFIDENCE, CALLS_CONFIDENCE, CallerId, REASON_GLOBAL, REASON_IMPORT_RESOLVED,
+    REASON_INTERFACE_DISPATCH, REASON_READ, REASON_WRITE, ReceiverCallsOutput, ReceiverEdge,
+    RefSiteId, resolve_receiver_calls,
+};
 pub use scan::{ScanOutput, ScannedFile, scan};
 pub use scopes::{
     Binding, BindingOrigin, BindingTarget, CallerAnchor, LookupHit, ScopeId, ScopeKind, ScopeTree,
