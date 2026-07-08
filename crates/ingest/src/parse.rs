@@ -2189,13 +2189,43 @@ mod tests {
 
     #[test]
     fn rust_heritage_from_impl_trait_for() {
-        let f = facts(
-            Lang::Rust,
-            "trait Trait {}\n\nstruct S;\n\nimpl Trait for S {}\n\nimpl S {\n    fn m(&self) {}\n}\n",
-        );
+        // Achado de revisão real (Task 4): a versão anterior deste teste
+        // punha o método `m` num impl INERENTE separado (`impl S { fn
+        // m(&self) {} }`), deixando `impl Trait for S {}` vazio — ou seja,
+        // nunca comprovava, rodando o parser de verdade, que o MESMO node
+        // `impl_item` que carrega heritage (`impl.trait`/`impl.self`,
+        // Task 3) também casa `@scope.node` (Task 4) quando tem um método
+        // dentro. Este fixture põe `m` DENTRO do `impl Trait for S` —
+        // único jeito de provar que os dois padrões da query convivem no
+        // mesmo node sem um suprimir o outro.
+        let src = "trait Trait {}\n\nstruct S;\n\nimpl Trait for S {\n    fn m(&self) {}\n}\n";
+        let f = facts(Lang::Rust, src);
         let s = f.defs.iter().find(|d| d.name == "S").unwrap();
         assert_eq!(s.heritage, vec!["Trait".to_string()]);
         let trait_def = f.defs.iter().find(|d| d.name == "Trait").unwrap();
         assert_eq!(trait_def.heritage, Vec::<String>::new());
+
+        // `impl Trait for S { ... }` também precisa gerar um Class-scope
+        // cobrindo `m` — o caso sem trait já é provado por
+        // `rust_scopes_impl_block_hosts_method_with_or_without_trait`;
+        // faltava o caso COM trait.
+        let m = f.defs.iter().find(|d| d.name == "m").unwrap();
+        let enclosing = f
+            .scopes
+            .iter()
+            .find(|sc| {
+                sc.kind == ScopeKind::Class
+                    && sc.start_byte <= m.start_byte
+                    && m.end_byte <= sc.end_byte
+            })
+            .unwrap_or_else(|| {
+                panic!(
+                    "esperava Class-scope cobrindo o método m; scopes={:?}",
+                    f.scopes
+                )
+            });
+        let span = &src[enclosing.start_byte as usize..enclosing.end_byte as usize];
+        assert!(span.starts_with("impl Trait for S"), "span era {span:?}");
+        assert!(span.contains("fn m"), "span era {span:?}");
     }
 }

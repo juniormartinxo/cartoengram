@@ -472,6 +472,57 @@ mod tests {
     }
 
     #[test]
+    fn hard_shadow_climbs_through_multiple_empty_scopes() {
+        // Achado de revisão real (Task 4): o teste acima
+        // (`hard_shadow_climbs_to_first_scope_with_any_binding`) só cobre 1
+        // hop de subida (Function sem binding → Class com binding).
+        // Este teste usa 4 níveis (Module → Class → Function → Function
+        // aninhada, ex.: closure dentro de método) com o binding SÓ no
+        // Module — prova que `lookup` atravessa 3 escopos vazios em
+        // sequência (Class, Function externa, Function aninhada) até
+        // achar o primeiro com QUALQUER binding, não só 1 nível.
+        let scopes = vec![
+            sf(ScopeKind::Module, 0, 300),
+            sf(ScopeKind::Class, 10, 290),
+            sf(ScopeKind::Function, 20, 200),
+            sf(ScopeKind::Function, 30, 100),
+        ];
+        let mut tree = ScopeTree::build(&scopes, Lang::TypeScript);
+        let mut interner = Interner::new();
+        let name = interner.intern("deep");
+        let module_id = tree.scope_at(5);
+        let nested_fn_id = tree.scope_at(50);
+        // Confirma que `nested_fn_id` é de fato a Function mais interna
+        // (aninhada dentro da Function externa), não a externa por engano.
+        assert_eq!(tree.kind(nested_fn_id), ScopeKind::Function);
+        assert_ne!(nested_fn_id, tree.scope_at(150)); // Function externa
+        // Só o Module tem binding — Class, Function externa e Function
+        // aninhada não têm NADA para "deep".
+        tree.insert_binding(
+            module_id,
+            name,
+            Binding {
+                target: BindingTarget::Def(42),
+                origin: BindingOrigin::Local,
+            },
+        );
+        match tree.lookup(nested_fn_id, name) {
+            LookupHit::Found {
+                binding,
+                scope,
+                depth,
+            } => {
+                assert_eq!(binding.target, BindingTarget::Def(42));
+                assert_eq!(scope, module_id);
+                // 3 hops: Function aninhada (0) → Function externa (1) →
+                // Class (2) → Module (3, onde acha).
+                assert_eq!(depth, 3);
+            }
+            LookupHit::NotFound => panic!("esperava achar binding no Module"),
+        }
+    }
+
+    #[test]
     fn lookup_not_found_when_no_scope_has_the_name() {
         let scopes = vec![sf(ScopeKind::Module, 0, 100)];
         let tree = ScopeTree::build(&scopes, Lang::TypeScript);
