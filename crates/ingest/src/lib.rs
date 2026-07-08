@@ -1,6 +1,7 @@
 //! Pipeline de ingestão do cartoengram: scan → structure → parse → build.
 
 mod build;
+mod imports;
 mod languages;
 mod parse;
 mod pipeline;
@@ -9,6 +10,7 @@ mod scopes;
 mod structure;
 
 pub use build::{BuildCounters, build_graph};
+pub use imports::paths::{FileSetIndex, PathResolution, resolve_import_path};
 pub use languages::{Lang, LangBundle};
 pub use parse::{
     DefFact, FileFacts, ImportFact, ImportKind, ImportedName, ParseOutput, RefKind, RefSite,

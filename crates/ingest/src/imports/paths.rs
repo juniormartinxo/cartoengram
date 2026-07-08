@@ -1,0 +1,551 @@
+//! Path-resolution de imports: dado o texto cru de um import (`ImportFact::source`,
+//! ver `parse.rs`) e o importer que o contém, decide para qual arquivo do
+//! repositório ele aponta — por linguagem, com uma cadeia de estratégias
+//! (primeira que resolve vence). Não monta bindings nem grafo de imports
+//! (Task 6, futura) — só a decisão "esse `source` cru aponta pra qual índice
+//! em `files`" (ou não resolve). Puramente algorítmico: `FileSetIndex` é um
+//! índice sintético de nomes de arquivo (`rel_path`, mesma convenção de
+//! `ScannedFile::rel_path` — separador `/`, relativo à raiz do repo), sem
+//! tocar disco.
+//!
+//! Oráculo: `import-resolvers/{resolver-factory.ts,configs/python.ts,
+//! configs/typescript-javascript.ts,configs/rust.ts,standard.ts}`.
+//!
+//! Desvio deliberado e documentado (Global Constraints do plano SP3):
+//! tsconfig paths (aliases de import TS tipo `@app/foo`) ficam FORA de
+//! escopo — qualquer import que dependeria disso vira `HandledUnresolved`
+//! (não `Unhandled`), porque é um caso "reconhecido mas não suportado"
+//! (mesmo bucket de node_modules/stdlib/3rd-party), diferente de "não
+//! reconheci esse padrão" (`Unhandled`, reservado a entradas degeneradas —
+//! ver `resolve_import_path`).
+
+use crate::languages::Lang;
+use hashbrown::HashMap;
+
+/// Resultado de uma tentativa de path-resolution.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PathResolution {
+    /// Resolvido — índice em `files` (mesma ordem passada a `FileSetIndex::new`).
+    Resolved(usize),
+    /// Padrão reconhecido (relativo/`crate::`/`super::`/`self::`/absoluto
+    /// por proximidade), mas sem arquivo correspondente no índice — stdlib,
+    /// 3rd-party (node_modules/crate externo) ou tsconfig alias (desvio
+    /// documentado acima).
+    HandledUnresolved,
+    /// Entrada degenerada que não corresponde a nenhum padrão reconhecido
+    /// (ex.: `source` vazio) — distinto de `HandledUnresolved`.
+    Unhandled,
+}
+
+/// Índice sintético de nomes de arquivo do repositório, usado pela cadeia de
+/// estratégias de `resolve_import_path`. Não toca disco — só mantém as
+/// `rel_path` (convenção de `ScannedFile::rel_path`: separador `/`, relativo
+/// à raiz) e dois lookups derivados:
+/// - exato: specifier já com nome/extensão completos (Python `__init__.py`,
+///   Rust `mod.rs`, TS/JS quando o specifier já traz extensão explícita);
+/// - por "stem" (caminho sem a extensão do arquivo): usado pela cadeia TS/JS
+///   para escolher entre extensões candidatas na ordem certa (`.ts` antes de
+///   `.tsx` antes de `.js`) sem tentar cada uma às cegas via lookup exato.
+pub struct FileSetIndex {
+    rel_paths: Vec<String>,
+    by_rel_path: HashMap<String, usize>,
+    by_stem: HashMap<String, Vec<usize>>,
+}
+
+impl FileSetIndex {
+    pub fn new<S: Into<String>>(rel_paths: impl IntoIterator<Item = S>) -> Self {
+        let rel_paths: Vec<String> = rel_paths.into_iter().map(Into::into).collect();
+        let mut by_rel_path = HashMap::with_capacity(rel_paths.len());
+        let mut by_stem: HashMap<String, Vec<usize>> = HashMap::new();
+        for (i, p) in rel_paths.iter().enumerate() {
+            by_rel_path.insert(p.clone(), i);
+            by_stem.entry(stem_of(p)).or_default().push(i);
+        }
+        Self {
+            rel_paths,
+            by_rel_path,
+            by_stem,
+        }
+    }
+
+    fn exact(&self, rel_path: &str) -> Option<usize> {
+        self.by_rel_path.get(rel_path).copied()
+    }
+
+    fn by_stem(&self, stem: &str) -> &[usize] {
+        self.by_stem.get(stem).map(Vec::as_slice).unwrap_or(&[])
+    }
+
+    /// Extensão (sem o `.`) do arquivo em `idx`, ou `""` se não houver.
+    fn extension_of(&self, idx: usize) -> &str {
+        let p = &self.rel_paths[idx];
+        let filename_start = p.rfind('/').map(|i| i + 1).unwrap_or(0);
+        let filename = &p[filename_start..];
+        filename
+            .rfind('.')
+            .map(|i| &filename[i + 1..])
+            .unwrap_or("")
+    }
+}
+
+/// Caminho sem a extensão do arquivo (só a extensão do NOME do arquivo — um
+/// `.` dentro de um componente de diretório não conta, embora essa entrada
+/// não ocorra nas 5 linguagens suportadas).
+fn stem_of(rel_path: &str) -> String {
+    let filename_start = rel_path.rfind('/').map(|i| i + 1).unwrap_or(0);
+    let filename = &rel_path[filename_start..];
+    match filename.rfind('.') {
+        Some(dot) => rel_path[..filename_start + dot].to_string(),
+        None => rel_path.to_string(),
+    }
+}
+
+/// Diretório-pai de `rel_path` (`""` se `rel_path` já está na raiz).
+fn dirname(rel_path: &str) -> &str {
+    match rel_path.rfind('/') {
+        Some(i) => &rel_path[..i],
+        None => "",
+    }
+}
+
+/// Junta `dir` (pode ser `""` == raiz) com `name`, com `/` só quando `dir`
+/// não é vazio (evita `"/name"` espúrio na raiz).
+fn join(dir: &str, name: &str) -> String {
+    if dir.is_empty() {
+        name.to_string()
+    } else {
+        format!("{dir}/{name}")
+    }
+}
+
+/// Decide para qual arquivo (índice em `files`) o `source` cru de um import
+/// aponta, por linguagem. Ponto único de despacho — cada estratégia abaixo
+/// só entende o formato de `source` da própria família de linguagens (ver
+/// módulo doc). `source` vazio nunca corresponde a padrão nenhum, em
+/// nenhuma linguagem — `Unhandled` incondicional (guarda comum, evita que
+/// cada estratégia precise repetir a checagem).
+pub fn resolve_import_path(
+    lang: Lang,
+    importer_rel: &str,
+    source: &str,
+    files: &FileSetIndex,
+) -> PathResolution {
+    if source.is_empty() {
+        return PathResolution::Unhandled;
+    }
+    match lang {
+        Lang::Python => resolve_python(importer_rel, source, files),
+        Lang::TypeScript | Lang::Tsx | Lang::JavaScript => {
+            resolve_ts_js(importer_rel, source, files)
+        }
+        Lang::Rust => resolve_rust(importer_rel, source, files),
+    }
+}
+
+// ---------------------------------------------------------------------
+// Python — PEP 328.
+// ---------------------------------------------------------------------
+
+/// `.mod` / `..pkg.mod` (relativo) ou `pkg.mod` (absoluto, busca por
+/// proximidade do importer até a raiz). Ver módulo doc para a semântica
+/// completa (documentada também no brief da Task 5).
+fn resolve_python(importer_rel: &str, source: &str, files: &FileSetIndex) -> PathResolution {
+    if let Some(after_first_dot) = source.strip_prefix('.') {
+        return resolve_python_relative(importer_rel, after_first_dot, files);
+    }
+    resolve_python_absolute(importer_rel, source, files)
+}
+
+fn resolve_python_relative(
+    importer_rel: &str,
+    after_first_dot: &str,
+    files: &FileSetIndex,
+) -> PathResolution {
+    // `dots` conta o primeiro ponto (já consumido por `strip_prefix`) mais
+    // quantos pontos extras abrem `after_first_dot`; 1 ponto = pacote do
+    // próprio importer (0 subidas extras); cada ponto adicional sobe mais um
+    // nível de pacote (PEP 328).
+    let extra_dots = after_first_dot.chars().take_while(|&c| c == '.').count();
+    let dots = extra_dots + 1;
+    let rest = &after_first_dot[extra_dots..];
+    let mut dir = dirname(importer_rel).to_string();
+    for _ in 0..dots.saturating_sub(1) {
+        dir = dirname(&dir).to_string();
+    }
+    if rest.is_empty() {
+        // `from . import x` / `from .. import x` — alvo é o próprio pacote.
+        return match files.exact(&join(&dir, "__init__.py")) {
+            Some(i) => PathResolution::Resolved(i),
+            None => PathResolution::HandledUnresolved,
+        };
+    }
+    let rest_path = rest.replace('.', "/");
+    if let Some(i) = files.exact(&join(&dir, &format!("{rest_path}.py"))) {
+        return PathResolution::Resolved(i);
+    }
+    if let Some(i) = files.exact(&join(&dir, &format!("{rest_path}/__init__.py"))) {
+        return PathResolution::Resolved(i);
+    }
+    PathResolution::HandledUnresolved
+}
+
+fn resolve_python_absolute(
+    importer_rel: &str,
+    source: &str,
+    files: &FileSetIndex,
+) -> PathResolution {
+    let rest_path = source.replace('.', "/");
+    let mut level = dirname(importer_rel).to_string();
+    loop {
+        if let Some(i) = files.exact(&join(&level, &format!("{rest_path}.py"))) {
+            return PathResolution::Resolved(i);
+        }
+        if let Some(i) = files.exact(&join(&level, &format!("{rest_path}/__init__.py"))) {
+            return PathResolution::Resolved(i);
+        }
+        if level.is_empty() {
+            break;
+        }
+        level = dirname(&level).to_string();
+    }
+    // Não achou do importer até a raiz — stdlib/3rd-party (fora do índice).
+    PathResolution::HandledUnresolved
+}
+
+// ---------------------------------------------------------------------
+// TypeScript/Tsx/JavaScript — resolução "standard" (extensões + index.*).
+// ---------------------------------------------------------------------
+
+const TS_JS_EXTS: [&str; 3] = ["ts", "tsx", "js"];
+
+/// Relativo (`./m`, `../a/m`) → tenta, nesta ordem: literal exato (specifier
+/// já com extensão, ex. `./legacy.js`), `m.ts`, `m.tsx`, `m.js`, `m/index.ts`,
+/// `m/index.tsx`, `m/index.js`. Specifier sem `./`/`../` (bare) — pacote de
+/// node_modules OU alias de tsconfig paths (desvio documentado, ver módulo
+/// doc) — sempre `HandledUnresolved`, sem tentar resolver.
+fn resolve_ts_js(importer_rel: &str, source: &str, files: &FileSetIndex) -> PathResolution {
+    if !(source.starts_with("./") || source.starts_with("../")) {
+        return PathResolution::HandledUnresolved;
+    }
+    let Some(base) = join_relative(dirname(importer_rel), source) else {
+        return PathResolution::HandledUnresolved;
+    };
+    // Specifier já com extensão explícita (ex. `./legacy.js`) — tentativa
+    // literal antes da cadeia de candidatos por stem.
+    if let Some(i) = files.exact(&base) {
+        return PathResolution::Resolved(i);
+    }
+    if let Some(i) = first_by_ext(files.by_stem(&base), files, &TS_JS_EXTS) {
+        return PathResolution::Resolved(i);
+    }
+    let index_stem = format!("{base}/index");
+    if let Some(i) = first_by_ext(files.by_stem(&index_stem), files, &TS_JS_EXTS) {
+        return PathResolution::Resolved(i);
+    }
+    PathResolution::HandledUnresolved
+}
+
+/// Primeiro índice em `idxs` cuja extensão bate com a primeira entrada de
+/// `exts` que tiver algum candidato (ordem de prioridade load-bearing).
+fn first_by_ext(idxs: &[usize], files: &FileSetIndex, exts: &[&str]) -> Option<usize> {
+    exts.iter().find_map(|ext| {
+        idxs.iter()
+            .copied()
+            .find(|&i| files.extension_of(i) == *ext)
+    })
+}
+
+/// Junta `base_dir` (pode ser `""`) com um specifier relativo (`./`/`../`
+/// repetido), normalizando `.`/`..` por segmento. `None` se `..` tentar
+/// subir além da raiz (specifier malformado — vira `HandledUnresolved` no
+/// chamador, não `Unhandled`: a forma É reconhecida, só não produz destino).
+fn join_relative(base_dir: &str, spec: &str) -> Option<String> {
+    let mut segments: Vec<&str> = if base_dir.is_empty() {
+        Vec::new()
+    } else {
+        base_dir.split('/').collect()
+    };
+    for part in spec.split('/') {
+        match part {
+            "" | "." => {}
+            ".." => {
+                segments.pop()?;
+            }
+            other => segments.push(other),
+        }
+    }
+    Some(segments.join("/"))
+}
+
+// ---------------------------------------------------------------------
+// Rust — `use` agrupado/scoped + padrão de crate.
+// ---------------------------------------------------------------------
+
+/// Raiz convencional do crate (layout padrão do Cargo) — usada só por
+/// `crate::...`; caminhos externos (outro crate) nunca a usam.
+const CRATE_ROOT: &str = "src";
+
+/// `crate::a::b` → `src/a/b.rs` | `src/a/b/mod.rs`; `super::x` relativo ao
+/// módulo do importer; `self::x` idem; caminho externo (crate de terceiros)
+/// ⇒ `HandledUnresolved`.
+fn resolve_rust(importer_rel: &str, source: &str, files: &FileSetIndex) -> PathResolution {
+    if let Some(rest) = source.strip_prefix("crate::") {
+        return resolve_rust_module_path(CRATE_ROOT, rest, files);
+    }
+    if source == "crate" {
+        return resolve_rust_module_path(CRATE_ROOT, "", files);
+    }
+    let module_dir = rust_module_dir(importer_rel);
+    if let Some(rest) = source.strip_prefix("self::") {
+        return resolve_rust_module_path(&module_dir, rest, files);
+    }
+    if source == "self" {
+        return resolve_rust_module_path(&module_dir, "", files);
+    }
+    if let Some(rest) = source.strip_prefix("super::") {
+        return resolve_rust_module_path(dirname(&module_dir), rest, files);
+    }
+    if source == "super" {
+        return resolve_rust_module_path(dirname(&module_dir), "", files);
+    }
+    // Sem prefixo `crate`/`self`/`super` — caminho de outro crate (workspace
+    // ou terceiros), fora do índice por definição.
+    PathResolution::HandledUnresolved
+}
+
+/// Diretório-módulo "próprio" do importer, usado como base de `self::`/
+/// `super::`. Arquivos-pacote (`mod.rs`/`lib.rs`/`main.rs`) já hospedam seus
+/// filhos no próprio diretório; um módulo-folha (`b.rs`) hospeda os seus
+/// (quando existem, via `mod x;` interno) num diretório homônimo
+/// (`a/b/...`) ao lado do próprio arquivo — layout padrão desde a edição
+/// 2018, sem exigir `mod.rs`.
+fn rust_module_dir(importer_rel: &str) -> String {
+    let dir = dirname(importer_rel);
+    let filename = &importer_rel[dir.len() + usize::from(!dir.is_empty())..];
+    match filename {
+        "mod.rs" | "lib.rs" | "main.rs" => dir.to_string(),
+        other => {
+            let stem = other.strip_suffix(".rs").unwrap_or(other);
+            join(dir, stem)
+        }
+    }
+}
+
+fn resolve_rust_module_path(root: &str, rest: &str, files: &FileSetIndex) -> PathResolution {
+    if rest.is_empty() {
+        // `use crate;` / `use self;` / `use super;` — aponta pro próprio
+        // arquivo-módulo raiz de `root`. Caso degenerado, não coberto pela
+        // matriz do brief, mas inofensivo de suportar.
+        for candidate in ["mod.rs", "lib.rs", "main.rs"] {
+            if let Some(i) = files.exact(&join(root, candidate)) {
+                return PathResolution::Resolved(i);
+            }
+        }
+        return PathResolution::HandledUnresolved;
+    }
+    let rel = rest.replace("::", "/");
+    if let Some(i) = files.exact(&format!("{}.rs", join(root, &rel))) {
+        return PathResolution::Resolved(i);
+    }
+    if let Some(i) = files.exact(&join(root, &format!("{rel}/mod.rs"))) {
+        return PathResolution::Resolved(i);
+    }
+    PathResolution::HandledUnresolved
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn index(paths: &[&str]) -> FileSetIndex {
+        FileSetIndex::new(paths.iter().map(|s| s.to_string()))
+    }
+
+    fn pos(paths: &[&str], needle: &str) -> usize {
+        paths
+            .iter()
+            .position(|p| *p == needle)
+            .expect("needle presente na fixture")
+    }
+
+    // -------------------- Python --------------------
+
+    #[test]
+    fn python_relative_single_dot_resolves_sibling_module() {
+        let files = ["pkg/sub/mod_a.py", "pkg/sub/mod_b.py"];
+        let idx = index(&files);
+        let got = resolve_import_path(Lang::Python, "pkg/sub/mod_a.py", ".mod_b", &idx);
+        assert_eq!(
+            got,
+            PathResolution::Resolved(pos(&files, "pkg/sub/mod_b.py"))
+        );
+    }
+
+    #[test]
+    fn python_relative_bare_two_dots_resolves_parent_package_init() {
+        let files = ["pkg/sub/mod_a.py", "pkg/__init__.py"];
+        let idx = index(&files);
+        let got = resolve_import_path(Lang::Python, "pkg/sub/mod_a.py", "..", &idx);
+        assert_eq!(
+            got,
+            PathResolution::Resolved(pos(&files, "pkg/__init__.py"))
+        );
+    }
+
+    #[test]
+    fn python_relative_two_dots_with_name_resolves_parent_sibling_package() {
+        let files = ["pkg/sub/mod_a.py", "pkg/other_pkg/mod_c/__init__.py"];
+        let idx = index(&files);
+        let got = resolve_import_path(Lang::Python, "pkg/sub/mod_a.py", "..other_pkg.mod_c", &idx);
+        assert_eq!(
+            got,
+            PathResolution::Resolved(pos(&files, "pkg/other_pkg/mod_c/__init__.py"))
+        );
+    }
+
+    #[test]
+    fn python_absolute_resolves_by_proximity_up_to_root() {
+        let files = ["pkg/sub/deep/mod_a.py", "pkg/util.py"];
+        let idx = index(&files);
+        let got = resolve_import_path(Lang::Python, "pkg/sub/deep/mod_a.py", "pkg.util", &idx);
+        assert_eq!(got, PathResolution::Resolved(pos(&files, "pkg/util.py")));
+    }
+
+    #[test]
+    fn python_absolute_not_found_is_handled_unresolved() {
+        let files = ["pkg/mod_a.py"];
+        let idx = index(&files);
+        let got = resolve_import_path(Lang::Python, "pkg/mod_a.py", "os.path", &idx);
+        assert_eq!(got, PathResolution::HandledUnresolved);
+    }
+
+    // -------------------- TS/JS --------------------
+
+    #[test]
+    fn ts_relative_prefers_ts_over_tsx_when_both_exist() {
+        let files = ["src/app.ts", "src/util.ts", "src/util.tsx"];
+        let idx = index(&files);
+        let got = resolve_import_path(Lang::TypeScript, "src/app.ts", "./util", &idx);
+        assert_eq!(got, PathResolution::Resolved(pos(&files, "src/util.ts")));
+    }
+
+    #[test]
+    fn ts_relative_falls_back_to_tsx_when_ts_absent() {
+        let files = ["src/app.ts", "src/comp.tsx"];
+        let idx = index(&files);
+        let got = resolve_import_path(Lang::TypeScript, "src/app.ts", "./comp", &idx);
+        assert_eq!(got, PathResolution::Resolved(pos(&files, "src/comp.tsx")));
+    }
+
+    #[test]
+    fn ts_relative_resolves_index_style_when_no_direct_file() {
+        let files = ["src/app.ts", "src/widgets/index.ts"];
+        let idx = index(&files);
+        let got = resolve_import_path(Lang::TypeScript, "src/app.ts", "./widgets", &idx);
+        assert_eq!(
+            got,
+            PathResolution::Resolved(pos(&files, "src/widgets/index.ts"))
+        );
+    }
+
+    #[test]
+    fn ts_bare_specifier_is_handled_unresolved() {
+        let files = ["src/app.ts"];
+        let idx = index(&files);
+        let got = resolve_import_path(Lang::JavaScript, "src/app.ts", "lodash", &idx);
+        assert_eq!(got, PathResolution::HandledUnresolved);
+    }
+
+    #[test]
+    fn ts_tsconfig_alias_like_bare_specifier_is_handled_unresolved() {
+        // Desvio deliberado (fora de escopo do SP3): mesmo bucket de
+        // node_modules — não dá pra distinguir sem ler tsconfig.json, e o
+        // design decidiu não tentar.
+        let files = ["src/app.ts", "src/utils/thing.ts"];
+        let idx = index(&files);
+        let got = resolve_import_path(Lang::TypeScript, "src/app.ts", "@app/utils/thing", &idx);
+        assert_eq!(got, PathResolution::HandledUnresolved);
+    }
+
+    #[test]
+    fn ts_relative_explicit_extension_resolves_literal_file() {
+        let files = ["src/app.ts", "src/legacy.js"];
+        let idx = index(&files);
+        let got = resolve_import_path(Lang::TypeScript, "src/app.ts", "./legacy.js", &idx);
+        assert_eq!(got, PathResolution::Resolved(pos(&files, "src/legacy.js")));
+    }
+
+    // -------------------- Rust --------------------
+
+    #[test]
+    fn rust_crate_path_resolves_rs_file() {
+        let files = ["src/lib.rs", "src/a/b.rs"];
+        let idx = index(&files);
+        let got = resolve_import_path(Lang::Rust, "src/lib.rs", "crate::a::b", &idx);
+        assert_eq!(got, PathResolution::Resolved(pos(&files, "src/a/b.rs")));
+    }
+
+    #[test]
+    fn rust_crate_path_resolves_mod_rs_when_rs_file_absent() {
+        let files = ["src/lib.rs", "src/a/b/mod.rs"];
+        let idx = index(&files);
+        let got = resolve_import_path(Lang::Rust, "src/lib.rs", "crate::a::b", &idx);
+        assert_eq!(got, PathResolution::Resolved(pos(&files, "src/a/b/mod.rs")));
+    }
+
+    #[test]
+    fn rust_super_resolves_relative_to_importer_module() {
+        let files = ["src/a/b.rs", "src/a/sibling.rs"];
+        let idx = index(&files);
+        let got = resolve_import_path(Lang::Rust, "src/a/b.rs", "super::sibling", &idx);
+        assert_eq!(
+            got,
+            PathResolution::Resolved(pos(&files, "src/a/sibling.rs"))
+        );
+    }
+
+    #[test]
+    fn rust_self_resolves_relative_to_importer_own_submodule_dir() {
+        let files = ["src/a/b.rs", "src/a/b/inner.rs"];
+        let idx = index(&files);
+        let got = resolve_import_path(Lang::Rust, "src/a/b.rs", "self::inner", &idx);
+        assert_eq!(
+            got,
+            PathResolution::Resolved(pos(&files, "src/a/b/inner.rs"))
+        );
+    }
+
+    #[test]
+    fn rust_self_from_mod_rs_resolves_within_same_directory() {
+        // `mod.rs` já hospeda seus filhos no próprio diretório (diferente
+        // de um módulo-folha `b.rs`, que usa `b/` homônimo) — ver
+        // `rust_module_dir`.
+        let files = ["src/a/mod.rs", "src/a/x.rs"];
+        let idx = index(&files);
+        let got = resolve_import_path(Lang::Rust, "src/a/mod.rs", "self::x", &idx);
+        assert_eq!(got, PathResolution::Resolved(pos(&files, "src/a/x.rs")));
+    }
+
+    #[test]
+    fn rust_external_crate_is_handled_unresolved() {
+        let files = ["src/lib.rs"];
+        let idx = index(&files);
+        let got = resolve_import_path(Lang::Rust, "src/lib.rs", "serde::Deserialize", &idx);
+        assert_eq!(got, PathResolution::HandledUnresolved);
+    }
+
+    // -------------------- cross-cutting --------------------
+
+    #[test]
+    fn empty_source_is_unhandled_regardless_of_language() {
+        let files = ["src/app.ts"];
+        let idx = index(&files);
+        for lang in [Lang::Python, Lang::TypeScript, Lang::JavaScript, Lang::Rust] {
+            assert_eq!(
+                resolve_import_path(lang, "src/app.ts", "", &idx),
+                PathResolution::Unhandled,
+                "{lang:?} deveria tratar source vazio como Unhandled"
+            );
+        }
+    }
+}
