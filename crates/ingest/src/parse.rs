@@ -290,6 +290,12 @@ fn member_field_names(kind: &str) -> Option<(&'static str, &'static str)> {
 /// call; sem esta checagem, o mesmo node casaria de novo via `@access.node`
 /// (que casa qualquer node do kind, dentro ou fora de call) e duplicaria
 /// como um Read espúrio de `m` — a regressão que o brief pede pra evitar.
+/// Só olha o pai DIRETO (0 hops) — é o caso "este node em si é o alvo".
+/// Para segmentos intermediários de uma cadeia composta (`svc.api.get()`:
+/// o `svc.api` interno, que não é filho direto de nenhum call), ver
+/// `is_swallowed_intermediate` logo abaixo — as duas funções se combinam
+/// no braço de ACCESSES de `extract_facts` (achado de revisão real,
+/// pin de teste em `typescript_compound_receiver_no_intermediate_leak`).
 fn is_call_function(node: TsNode) -> bool {
     node.parent()
         .map(|p| {
@@ -317,6 +323,60 @@ fn is_write_target(node: TsNode) -> bool {
             ) && p.child_by_field_name("left") == Some(node)
         })
         .unwrap_or(false)
+}
+
+/// `true` se `node` é um elo INTERMEDIÁRIO (não o mais externo) de uma
+/// cadeia de member/attribute/field cujo elo mais externo acaba sendo o
+/// alvo de uma call (`function`) ou o lado esquerdo de uma atribuição
+/// (`left`) — ex.: em `svc.api.get()`, o `member_expression` interno
+/// `svc.api` é filho do `member_expression` externo `svc.api.get`
+/// (via campo `object`), que por sua vez é o `function` da call externa;
+/// em `this.a.b = 1`, o `member_expression` interno `this.a` alimenta o
+/// externo `this.a.b`, que é o `left` da atribuição.
+///
+/// Achado de revisão real (não hipotético): `is_call_function`/
+/// `is_write_target` só checam o PAI DIRETO — por isso o `svc.api`
+/// interno não era reconhecido como "já coberto pelo Call" e vazava um
+/// `RefSite::Read{name:"api", receiver:"svc"}` fantasma (a mesma
+/// informação já está, em texto cru, no `receiver: Some("svc.api")` do
+/// Call — duplicar seria contar o mesmo fato 2x). O mesmo padrão vazaria
+/// em writes encadeados (`this.a.b = 1` → leak de Read de `a`). Esta
+/// função sobe a cadeia (`node` → pai → pai do pai → ...) enquanto `node`
+/// for exatamente o campo receiver do pai (mesmo kind de
+/// member/attribute/field via `member_field_names`), e só considera
+/// "engolido" (`true`) se a subida encontrar uma terminação em call ou
+/// write **depois de pelo menos 1 hop** — o elo MAIS EXTERNO em si (0
+/// hops) nunca é engolido aqui: ele é tratado normalmente por
+/// `is_call_function` (suprimido por completo, vira só o Call) ou por
+/// `is_write_target` (mantido, vira o próprio `RefSite::Write`).
+///
+/// Limite consciente (YAGNI): só sobe através dos 3 kinds que
+/// `member_field_names` conhece. Uma cadeia que atravessa outro tipo de
+/// node no meio (acesso computado `a[b].c`, optional chaining `a?.b`) para
+/// a subida ali e não é reconhecida como engolida — não exercitado pelos
+/// vetores desta task; se aparecer em Tasks futuras de ACCESSES, vale
+/// generalizar `member_field_names`/esta função juntas.
+fn is_swallowed_intermediate(node: TsNode) -> bool {
+    let mut current = node;
+    let mut hops = 0u32;
+    loop {
+        let Some(parent) = current.parent() else {
+            return false;
+        };
+        let is_call_term = matches!(parent.kind(), "call" | "call_expression")
+            && parent.child_by_field_name("function") == Some(current);
+        if is_call_term || is_write_target(current) {
+            return hops > 0;
+        }
+        let Some((recv_field, _)) = member_field_names(parent.kind()) else {
+            return false;
+        };
+        if parent.child_by_field_name(recv_field) != Some(current) {
+            return false;
+        }
+        current = parent;
+        hops += 1;
+    }
 }
 
 /// Deriva receiver textual e node de argumentos de um call site a partir
@@ -876,8 +936,13 @@ pub fn extract_facts(parser: &mut Parser, lang: Lang, rel_path: &str, source: &s
         } else if let Some(anode) = access_node {
             // Dedup: um member/attribute/field usado como alvo de call já
             // virou RefSite::Call no braço acima (mesmo node, match
-            // separado) — não duplica como Read/Write aqui.
-            if !is_call_function(anode) {
+            // separado) — não duplica como Read/Write aqui. Duas checagens
+            // porque cobrem casos diferentes: `is_call_function` é o node
+            // em si sendo o alvo direto (0 hops); `is_swallowed_intermediate`
+            // é um elo intermediário de uma cadeia composta (`svc.api` em
+            // `svc.api.get()`, `this.a` em `this.a.b = 1`) cujo elo mais
+            // externo termina em call ou write — ver docs das duas funções.
+            if !is_call_function(anode) && !is_swallowed_intermediate(anode) {
                 if let Some((recv_field, name_field)) = member_field_names(anode.kind()) {
                     if let (Some(recv), Some(nnode)) = (
                         anode.child_by_field_name(recv_field),
@@ -1783,6 +1848,44 @@ mod tests {
     }
 
     #[test]
+    fn typescript_compound_receiver_no_intermediate_leak() {
+        // Achado de revisão real (não hipotético): um dedup ingênuo que só
+        // olha o pai DIRETO do node não reconhece o `member_expression`
+        // interno `svc.api` (em `svc.api.get()`) como parte da cadeia que
+        // desemboca no Call `get()` — ele vaza como
+        // RefSite::Read{name:"api", receiver:"svc"} fantasma, já que a
+        // mesma informação já está, em texto cru, no `receiver:
+        // Some("svc.api")` do próprio Call (duplicar seria contar o mesmo
+        // fato 2x). `is_swallowed_intermediate` (ver `parse.rs`) sobe a
+        // cadeia pra reconhecer esse caso. Este teste afirma a LISTA
+        // COMPLETA de `refs` (sem `.filter(kind == Call)`, ao contrário de
+        // `typescript_call_receivers_and_arity` acima) exatamente pra
+        // deixar um eventual vazamento visível na suíte, não escondido.
+        let f = facts(Lang::TypeScript, "function g() {\n  svc.api.get();\n}\n");
+        let refs: Vec<(RefKind, &str, Option<&str>)> = f
+            .refs
+            .iter()
+            .map(|r| (r.kind, r.name.as_str(), r.receiver.as_deref()))
+            .collect();
+        assert_eq!(refs, vec![(RefKind::Call, "get", Some("svc.api"))]);
+    }
+
+    #[test]
+    fn typescript_chained_write_no_intermediate_leak() {
+        // Mesma classe de achado do teste acima, mas para write encadeado:
+        // sem `is_swallowed_intermediate`, o `member_expression` interno
+        // `this.a` (em `this.a.b = 1`) vazaria como
+        // RefSite::Read{name:"a", receiver:"this"} fantasma.
+        let f = facts(Lang::TypeScript, "function g() {\n  this.a.b = 1;\n}\n");
+        let refs: Vec<(RefKind, &str, Option<&str>)> = f
+            .refs
+            .iter()
+            .map(|r| (r.kind, r.name.as_str(), r.receiver.as_deref()))
+            .collect();
+        assert_eq!(refs, vec![(RefKind::Write, "b", Some("this.a"))]);
+    }
+
+    #[test]
     fn typescript_access_sites_read_write() {
         let f = facts(
             Lang::TypeScript,
@@ -1819,6 +1922,37 @@ mod tests {
                 ("Widget", NodeLabel::Class, None),
                 ("count", NodeLabel::Property, None),
                 ("constructor", NodeLabel::Constructor, Some(0)),
+            ]
+        );
+        let writes: Vec<(RefKind, &str, Option<&str>)> = f
+            .refs
+            .iter()
+            .map(|r| (r.kind, r.name.as_str(), r.receiver.as_deref()))
+            .collect();
+        assert_eq!(writes, vec![(RefKind::Write, "count", Some("this"))]);
+    }
+
+    #[test]
+    fn javascript_class_field_is_property() {
+        // Achado de revisão: a query nova de Property em JS (`field_definition
+        // property: (property_identifier)`) não tinha nenhum teste de
+        // extração real — só a checagem genérica de que a query compila
+        // (`all_bundles_compile_and_resolve_captures`). JS usa um node kind
+        // DIFERENTE do TS pra campo de classe (`field_definition`/campo
+        // `property`, vs. `public_field_definition`/campo `name` do TS —
+        // confirmado via `to_sexp()` real antes de escrever a query, ver
+        // relatório) — por isso precisa do próprio teste, não basta o de TS.
+        let f = facts(
+            Lang::JavaScript,
+            "class Widget {\n  count = 0;\n\n  constructor() {\n    this.count = 1;\n  }\n}\n",
+        );
+        let d: Vec<(&str, NodeLabel)> = f.defs.iter().map(|d| (d.name.as_str(), d.label)).collect();
+        assert_eq!(
+            d,
+            vec![
+                ("Widget", NodeLabel::Class),
+                ("count", NodeLabel::Property),
+                ("constructor", NodeLabel::Constructor),
             ]
         );
         let writes: Vec<(RefKind, &str, Option<&str>)> = f
