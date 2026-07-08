@@ -15,6 +15,7 @@
 {"src":"File:app.js","dst":"Function:app.js:format@7","type":"DEFINES","confidence":100,"reason":"parse"}
 {"src":"File:app.js","dst":"Function:app.js:boot@11","type":"DEFINES","confidence":100,"reason":"parse"}
 {"src":"Method:app.js:run@2","dst":"Function:app.js:format@7","type":"CALLS","confidence":95,"reason":"tier-1"}
+{"src":"Function:app.js:boot@11","dst":"Class:app.js:App@1","type":"CALLS","confidence":95,"reason":"tier-1"}
 {"src":"Function:app.js:boot@11","dst":"Method:app.js:run@2","type":"CALLS","confidence":95,"reason":"tier-1"}
 {"src":"File:comp.tsx","dst":"Function:comp.tsx:Button@1","type":"DEFINES","confidence":100,"reason":"parse"}
 {"src":"File:lib.ts","dst":"Function:lib.ts:greet@1","type":"DEFINES","confidence":100,"reason":"parse"}

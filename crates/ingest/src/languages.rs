@@ -62,6 +62,21 @@ const PY_QUERY: &str = r#"
 (attribute) @access.node
 "#;
 
+// `(new_expression constructor: (identifier) @call.name)` (SP3 Task 10,
+// TS/JS): extensão aditiva confirmada empiricamente via `to_sexp()` real
+// (`new Foo(1, 2)` ⇒ `new_expression constructor: (identifier) arguments:
+// (arguments ...)`, campos confirmados iguais em TS e JS) — sem ela,
+// `new X()` não gerava NENHUM `RefSite` (só `call_expression` era
+// capturado), então a "forma construtora" do free-call pass (`resolve::
+// free_calls`) não tinha nem o dado bruto pra resolver. Reaproveita o MESMO
+// `@call.name`/`cap_call` das chamadas normais (nenhuma capture nova) — o
+// braço `call_site_context` de `parse.rs` foi estendido em paralelo pra
+// tratar o pai `new_expression` como mais um free call (sem receiver, com
+// aridade real via seu próprio campo `arguments`). SÓ casa quando
+// `constructor:` é um `identifier` simples — `new ns.Bar()` (constructor
+// composto, `member_expression`) não casa este padrão e continua sem
+// `RefSite` (mesmo espírito YAGNI do caso 1/5 de `receiver_calls.rs`: não
+// generalizado além do vetor mínimo pedido).
 const TS_QUERY: &str = r#"
 (function_declaration name: (identifier) @name) @definition.function
 (class_declaration name: (type_identifier) @name) @definition.class
@@ -72,6 +87,7 @@ const TS_QUERY: &str = r#"
 (public_field_definition name: (property_identifier) @name) @definition.property
 (call_expression function: (identifier) @call.name)
 (call_expression function: (member_expression property: (property_identifier) @call.name))
+(new_expression constructor: (identifier) @call.name)
 (import_statement) @import.stmt
 (export_statement) @import.stmt
 (call_expression function: (import)) @import.stmt
@@ -86,6 +102,7 @@ const JS_QUERY: &str = r#"
 (field_definition property: (property_identifier) @name) @definition.property
 (call_expression function: (identifier) @call.name)
 (call_expression function: (member_expression property: (property_identifier) @call.name))
+(new_expression constructor: (identifier) @call.name)
 (import_statement) @import.stmt
 (export_statement) @import.stmt
 (call_expression function: (import)) @import.stmt

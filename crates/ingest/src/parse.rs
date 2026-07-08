@@ -457,15 +457,21 @@ fn is_swallowed_intermediate(node: TsNode) -> bool {
 /// nova. Cobre free calls (`f()` — sem receiver), member/attribute/field
 /// calls (`obj.m()`, `cfg.load()` — receiver = texto cru do subtree
 /// completo do campo receiver, incluindo cadeias compostas tipo
-/// `svc.api.get()` → `"svc.api"`, sem decompor) e Rust scoped calls
-/// (`Api::new()` — receiver = texto do campo `path`).
+/// `svc.api.get()` → `"svc.api"`, sem decompor), Rust scoped calls
+/// (`Api::new()` — receiver = texto do campo `path`) e TS/JS `new X(...)`
+/// (SP3 Task 10 — `cnode` é o campo `constructor` do próprio
+/// `new_expression`; tratado como mais um free call: sem receiver — a
+/// "forma construtora" é resolução em `resolve::free_calls`, não um
+/// receiver de verdade —, mas COM aridade real via o campo `arguments` do
+/// próprio `new_expression`).
 fn call_site_context<'a>(cnode: TsNode<'a>) -> (Option<TsNode<'a>>, Option<TsNode<'a>>) {
-    let is_call = |k: &str| matches!(k, "call" | "call_expression");
+    let is_call = |k: &str| matches!(k, "call" | "call_expression" | "new_expression");
     let Some(parent) = cnode.parent() else {
         return (None, None);
     };
     if is_call(parent.kind()) {
-        // Free call: cnode já é o campo `function` direto do call.
+        // Free call: cnode já é o campo `function`/`constructor` direto do
+        // call/new_expression.
         return (None, parent.child_by_field_name("arguments"));
     }
     let receiver_field = match parent.kind() {
@@ -1277,7 +1283,11 @@ mod tests {
             ]
         );
         let c: Vec<(&str, u32)> = f.refs.iter().map(|c| (c.name.as_str(), c.line)).collect();
-        assert_eq!(c, vec![("format", 3), ("run", 11)]);
+        // SP3 Task 10: `new App()` agora também é um `RefSite::Call` (nome
+        // "App", sem receiver) — não existia antes da extensão de
+        // `new_expression` em `languages.rs`/`parse.rs`. Ordenado antes de
+        // "run" na mesma linha (sort por (line, name), "App" < "run").
+        assert_eq!(c, vec![("format", 3), ("App", 11), ("run", 11)]);
     }
 
     #[test]
@@ -2092,6 +2102,66 @@ mod tests {
                 (RefKind::Call, "f", None, Some(0), 14),
             ]
         );
+    }
+
+    // --- SP3 Task 10: `new X()` TS/JS — extensão de captura de
+    // `new_expression`, confirmada empiricamente via `to_sexp()` real antes
+    // de implementar (ver `languages.rs`): `constructor:` simples (um
+    // `identifier`) vira um `RefSite::Call` comum, SEM receiver (a "forma
+    // construtora" é resolução em `resolve::free_calls`, Task 10, não um
+    // receiver de verdade) mas COM aridade real (via o campo `arguments` do
+    // próprio `new_expression`, mesma extração de free call).
+
+    #[test]
+    fn typescript_new_expression_is_receiverless_call_with_arity() {
+        let f = facts(
+            Lang::TypeScript,
+            "class Foo {}\n\nfunction make() {\n  new Foo(1, 2);\n  new Foo();\n}\n",
+        );
+        let calls: Vec<RefTuple<'_>> = f
+            .refs
+            .iter()
+            .filter(|r| r.kind == RefKind::Call)
+            .map(ref_tuple)
+            .collect();
+        assert_eq!(
+            calls,
+            vec![
+                (RefKind::Call, "Foo", None, Some(2), 4),
+                (RefKind::Call, "Foo", None, Some(0), 5),
+            ]
+        );
+    }
+
+    #[test]
+    fn javascript_new_expression_is_receiverless_call_with_arity() {
+        let f = facts(
+            Lang::JavaScript,
+            "class Foo {}\n\nfunction make() {\n  new Foo(1, 2);\n}\n",
+        );
+        let calls: Vec<RefTuple<'_>> = f
+            .refs
+            .iter()
+            .filter(|r| r.kind == RefKind::Call)
+            .map(ref_tuple)
+            .collect();
+        assert_eq!(calls, vec![(RefKind::Call, "Foo", None, Some(2), 4)]);
+    }
+
+    #[test]
+    fn typescript_new_expression_with_compound_constructor_not_captured() {
+        // `new ns.Bar()` — `constructor:` é um `member_expression`, não um
+        // `identifier` simples; a query aditiva desta task SÓ casa o caso
+        // simples (mesmo YAGNI dos casos 1/5 de `receiver_calls.rs`) — sem
+        // `RefSite::Call` para "Bar". Nota (achado de investigação, não
+        // regressão desta task): o `member_expression) @access.node`
+        // pré-existente ainda casa `ns.Bar` incondicionalmente (não
+        // reconhece `new_expression` como terminação de cadeia), então um
+        // `RefSite::Read{name:"Bar", receiver:"ns"}` fantasma já era (e
+        // continua sendo) emitido — comportamento herdado, fora do escopo
+        // desta task consertar (ver docstring de `is_swallowed_intermediate`).
+        let f = facts(Lang::TypeScript, "new ns.Bar();\n");
+        assert!(!f.refs.iter().any(|r| r.kind == RefKind::Call));
     }
 
     #[test]

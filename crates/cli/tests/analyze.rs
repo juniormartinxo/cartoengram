@@ -53,7 +53,12 @@ fn analyze_json_reports_counts() {
         .iter()
         .map(|p| (p[0].as_str().unwrap().to_string(), p[1].as_u64().unwrap()))
         .collect();
-    assert!(edges.contains(&("CALLS".to_string(), 8)));
+    // SP3 Task 10: `new App()` (em app.js) agora também é um `RefSite::Call`
+    // (extensão de `new_expression` em languages.rs/parse.rs) — o pass SP1
+    // (build.rs, tier-1 same-file, ainda ativo até a Task 12) passa a
+    // enxergar mais 1 aresta CALLS (boot -> App), subindo de 8 para 9. Mesmo
+    // efeito já refletido em `crates/ingest/tests/golden/edges.jsonl`.
+    assert!(edges.contains(&("CALLS".to_string(), 9)));
 }
 
 #[test]

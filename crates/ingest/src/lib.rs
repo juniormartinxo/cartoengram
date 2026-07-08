@@ -20,6 +20,9 @@ pub use parse::{
 };
 pub use pipeline::{AnalyzeOptions, AnalyzeReport, PhaseMs, analyze};
 pub use resolve::dispatch::{ArityCompat, DispatchIndex, MemberLookup};
+pub use resolve::free_calls::{
+    FreeCallEdge, FreeCallsOutput, REASON_LOCAL_CALL, resolve_free_calls,
+};
 pub use resolve::heritage::{
     HERITAGE_CONFIDENCE, HeritageOutput, REASON_INHERITS, ResolvedEdge, SiteId, resolve_heritage,
 };
