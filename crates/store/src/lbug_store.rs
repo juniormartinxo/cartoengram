@@ -62,7 +62,23 @@ pub struct PersistStats {
 /// constante (e possivelmente de `MAX_NUM_THREADS`) quando SP3+ indexar
 /// corpora maiores. Ver `.superpowers/sdd/task-7-fix-report.md` para o
 /// processo de calibração completo.
-const BUFFER_POOL_SIZE_BYTES: u64 = 160 * 1024 * 1024;
+///
+/// HOTFIX (2026-07-08): subido de 160MiB para 224MiB (+40% de margem) após o
+/// crash de persist observado no repo `zellij` — um bundle JS minificado de
+/// ~290KB gerou 604 nós `Method` com ~292KB de `content` cada, estourando o
+/// buffer pool durante o `COPY`. A CAUSA RAIZ desse crash é conteúdo
+/// patológico (linhas de arquivo minificado/vendorizado com dezenas de
+/// milhares de caracteres), corrigida na origem por um guard no
+/// `crates/ingest` que pula extração de símbolos para arquivos com linhas
+/// patologicamente longas — esse guard sozinho já deveria bastar para evitar
+/// a recorrência. Este bump aqui é defesa em profundidade, não a correção
+/// primária: cobre casos não previstos (ex.: um arquivo que passe pelo guard
+/// de minificados mas ainda gere um volume de conteúdo maior que o
+/// calibrado para o corpus GitNexus) sem custar RSS além do orçamento de
+/// <500MB da spec SP2 — reverificado empiricamente contra zellij (com o
+/// guard do Task 1 ativo) e contra GitNexus (não-regressão) neste mesmo
+/// hotfix; ver `.superpowers/sdd/task-2-report.md` para os números medidos.
+const BUFFER_POOL_SIZE_BYTES: u64 = 224 * 1024 * 1024;
 
 /// Máximo de threads usados pelo engine lbug para executar queries/COPY.
 ///
@@ -327,11 +343,14 @@ mod buffer_pool_regression_tests {
     fn buffer_pool_constants_tripwire() {
         assert_eq!(
             BUFFER_POOL_SIZE_BYTES,
-            160 * 1024 * 1024,
+            224 * 1024 * 1024,
             "buffer_pool_size mudou — 64MiB e 128MiB já provaram falhar contra o \
              corpus GitNexus (Task 7 fix) com 'Buffer manager exception: Unable \
-             to allocate memory'; recalibre e re-meça RSS antes de ajustar este \
-             valor (ver task-7-fix-report.md)"
+             to allocate memory'; 160MiB foi o valor calibrado do Task 7, subido \
+             para 224MiB no hotfix de 2026-07-08 (margem de defesa em \
+             profundidade pós-guard de minificados — ver doc-comment da \
+             constante); recalibre e re-meça RSS contra um corpus real antes de \
+             ajustar este valor (ver task-7-fix-report.md e task-2-report.md)"
         );
         assert_eq!(
             MAX_NUM_THREADS, 2,
