@@ -16,7 +16,9 @@
 //!   para Rust resolve sistematicamente um segmento curto demais (Task 6,
 //!   que materializa os bindings a partir daqui, precisa fazer essa
 //!   reconstrução).
-//! - Materialização de bindings (Task 6, futura, `imports::finalize`) monta
-//!   os bindings de módulo e as arestas IMPORTS a partir das resoluções
-//!   desta fase — fora do escopo deste módulo.
+//! - Materialização de bindings (Task 6, `imports::finalize`): monta os
+//!   bindings de módulo, `namespace_targets` e as arestas IMPORTS a partir
+//!   das resoluções desta fase, via Tarjan SCC (iterativo) + fixpoint
+//!   bounded (cadeias de reexport, inclusive ciclos de import).
+pub mod finalize;
 pub mod paths;
