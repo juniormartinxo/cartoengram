@@ -6,6 +6,7 @@
 //! IMPLEMENTS. Segundo membro: `dispatch` (Task 8), que consome
 //! `heritage::HeritageOutput::parents` para construir o índice de MRO
 //! (BFS first-seen) e lookup de membros por nome/aridade.
+pub mod common;
 pub mod dispatch;
 pub mod free_calls;
 pub mod heritage;

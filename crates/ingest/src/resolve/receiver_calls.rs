@@ -212,11 +212,10 @@
 
 use crate::languages::Lang;
 use crate::parse::{FileFacts, RefKind, RefSite, scope_kind_for_label};
+use crate::resolve::common::resolve_binding_recursive;
 use crate::resolve::dispatch::{self, DispatchIndex, MemberLookup};
 use crate::resolve::heritage::{self, HeritageOutput};
-use crate::scopes::{
-    Binding, BindingOrigin, BindingTarget, CallerAnchor, LookupHit, ScopeKind, ScopeTree,
-};
+use crate::scopes::{Binding, BindingOrigin, CallerAnchor, LookupHit, ScopeKind, ScopeTree};
 use cartoengram_graph::{EdgeType, Interner, NodeLabel, StrId};
 use hashbrown::{HashMap, HashSet};
 
@@ -296,6 +295,13 @@ struct SiteCtx<'a> {
     dispatch_index: &'a DispatchIndex,
     tree: &'a ScopeTree,
     ns_targets: &'a [(StrId, usize)],
+    /// **HOTFIX (fast-follow SP3 #1)**: slice INTEIRA (todos os arquivos,
+    /// não só o do site atual) de `ImportGraphOutput::module_bindings` —
+    /// usada por `resolve_class_binding` (via `resolve_binding_recursive`)
+    /// como fallback quando um `BindingTarget::ImportedFrom` aponta pra um
+    /// arquivo que não define o nome literalmente, só reexporta (padrão
+    /// "barrel file").
+    import_bindings: &'a [Vec<(StrId, Binding)>],
     file_idx: usize,
     f: &'a FileFacts,
     site: &'a RefSite,
@@ -411,6 +417,7 @@ pub fn resolve_receiver_calls(
                 dispatch_index,
                 tree,
                 ns_targets,
+                import_bindings,
                 file_idx,
                 f,
                 site,
@@ -603,6 +610,8 @@ fn try_static_class(
         ctx.facts,
         ctx.offsets,
         ctx.rel_path_index,
+        ctx.import_bindings,
+        interner,
     )?;
     let call_reason = match class_hit.origin {
         BindingOrigin::Local => REASON_GLOBAL,
@@ -783,39 +792,48 @@ struct ClassBindingHit {
 /// necessidade só desta task). Mesma árvore de decisão: `NotFound`/
 /// `NamespaceOf` não resolvem (um namespace import não é, ele mesmo, uma
 /// classe); `Def`/`ImportedFrom` traduzem para `(global, label)`, origin
-/// vem do próprio `Binding`.
+/// vem do próprio `Binding` original (o de `hit`, não o de um binding
+/// intermediário achado durante o fallback — ver nota abaixo).
+///
+/// **HOTFIX (fast-follow SP3 #1)**: delega a `resolve::common::
+/// resolve_binding_recursive` (compartilhado com `free_calls::
+/// resolve_scope_hit`) a tradução `BindingTarget -> (global, label)` —
+/// inclui agora o fallback em `import_bindings[target_file]` quando `name`
+/// não é um def LITERAL do arquivo-alvo (padrão "barrel file": `export *
+/// from './outro'`, onde o arquivo intermediário não define nada, só
+/// reexporta — ver docstring de `resolve/common.rs`). `origin` continua
+/// vindo do binding ORIGINAL de `hit` (não do binding intermediário achado
+/// durante o fallback) — inofensivo para `reason` (`try_static_class`
+/// mapeia QUALQUER origin não-Local pra `REASON_IMPORT_RESOLVED`, e esta
+/// função só entra no fallback a partir de um `BindingTarget::ImportedFrom`,
+/// que nunca tem origin `Local`).
 fn resolve_class_binding(
     hit: LookupHit,
     origin_file: usize,
     facts: &[FileFacts],
     offsets: &[u32],
     rel_path_index: &HashMap<&str, usize>,
+    import_bindings: &[Vec<(StrId, Binding)>],
+    interner: &mut Interner,
 ) -> Option<ClassBindingHit> {
     let LookupHit::Found { binding, .. } = hit else {
         return None;
     };
     let origin = binding.origin;
-    let (global, label) = match binding.target {
-        BindingTarget::Def(local_idx) => {
-            let d = facts[origin_file].defs.get(local_idx)?;
-            (offsets[origin_file] + local_idx as u32, d.label)
-        }
-        BindingTarget::ImportedFrom { file, name } => {
-            let &target_file = rel_path_index.get(file.as_str())?;
-            let (local_idx, d) = facts[target_file]
-                .defs
-                .iter()
-                .enumerate()
-                .find(|(_, d)| d.name == name)?;
-            (offsets[target_file] + local_idx as u32, d.label)
-        }
-        BindingTarget::NamespaceOf(_) => return None,
-    };
-    if scope_kind_for_label(label) != Some(ScopeKind::Class) {
+    let resolved = resolve_binding_recursive(
+        binding,
+        origin_file,
+        facts,
+        offsets,
+        rel_path_index,
+        import_bindings,
+        interner,
+    )?;
+    if scope_kind_for_label(resolved.label) != Some(ScopeKind::Class) {
         return None;
     }
     Some(ClassBindingHit {
-        owner_global: global,
+        owner_global: resolved.global,
         origin,
     })
 }
@@ -826,6 +844,7 @@ mod tests {
     use crate::languages::Lang;
     use crate::parse::extract_facts;
     use crate::resolve::heritage::resolve_heritage;
+    use crate::scopes::BindingTarget;
 
     fn facts(lang: Lang, src: &str) -> FileFacts {
         let mut parser = tree_sitter::Parser::new();
@@ -1147,6 +1166,81 @@ mod tests {
         assert_eq!(out.edges.len(), 1);
         let e = &out.edges[0];
         assert_eq!(e.target, get_idx);
+        assert_eq!(e.ty, EdgeType::Calls);
+        assert_eq!(e.reason, "import-resolved");
+    }
+
+    // --- HOTFIX (fast-follow SP3 #1): receiver estático (caso 3) cujo
+    // binding aponta pra um "barrel file" que não tem NENHUM DefFact próprio
+    // — o nome da classe só existe em `module_bindings[barrel]` (Task 6).
+    // Mesma causa raiz do teste análogo em `free_calls.rs`, mas exercitando
+    // `resolve_class_binding`/`try_static_class` (a OUTRA metade do fix) em
+    // vez de `resolve_scope_hit`/`try_scope_chain` ---
+
+    #[test]
+    fn static_class_receiver_resolves_through_barrel_reexport_fallback() {
+        let shapes = facts_named(
+            Lang::TypeScript,
+            "shapes.ts",
+            "export class Circle {\n  area(): number {\n    return 1;\n  }\n}\n",
+        );
+        let barrel = facts_named(Lang::TypeScript, "barrel.ts", "");
+        let consumer = facts_named(
+            Lang::TypeScript,
+            "consumer.ts",
+            "import { Circle } from './barrel';\n\nfunction use(): number {\n  return Circle.area();\n}\n",
+        );
+        let area_idx = idx_of(&shapes, "area") as u32; // offsets[0] + 1 (Circle é 0, area é 1)
+
+        let mut interner = Interner::new();
+        let circle_key = interner.intern("Circle");
+        let files = [shapes, barrel, consumer];
+        let import_bindings = vec![
+            Vec::new(),
+            // module_bindings[barrel] — o que a Task 6 materializaria para
+            // `export * from './shapes'` (Wildcard): barrel.ts não tem
+            // NENHUM DefFact próprio, só esta entrada.
+            vec![(
+                circle_key,
+                Binding {
+                    target: BindingTarget::ImportedFrom {
+                        file: "shapes.ts".to_string(),
+                        name: "Circle".to_string(),
+                    },
+                    origin: BindingOrigin::Wildcard,
+                },
+            )],
+            // module_bindings[consumer] — Named import comum de `Circle` a
+            // partir de barrel.ts.
+            vec![(
+                circle_key,
+                Binding {
+                    target: BindingTarget::ImportedFrom {
+                        file: "barrel.ts".to_string(),
+                        name: "Circle".to_string(),
+                    },
+                    origin: BindingOrigin::Import,
+                },
+            )],
+        ];
+        let heritage = resolve_heritage(&files, &import_bindings, &mut interner);
+        let dispatch_index = DispatchIndex::build(&files, &heritage, &mut interner);
+        let out = resolve_receiver_calls(
+            &files,
+            &import_bindings,
+            &[Vec::new(), Vec::new(), Vec::new()],
+            &heritage,
+            &dispatch_index,
+            &mut interner,
+        );
+
+        assert_eq!(
+            out.edges.len(),
+            1,
+            "esperava 1 CALLS consumer.use -> shapes.Circle.area via fallback barrel"
+        );
+        let e = &out.edges[0];
+        assert_eq!(e.target, area_idx);
         assert_eq!(e.ty, EdgeType::Calls);
         assert_eq!(e.reason, "import-resolved");
     }

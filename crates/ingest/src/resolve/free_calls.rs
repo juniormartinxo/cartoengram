@@ -236,12 +236,13 @@
 
 use crate::languages::Lang;
 use crate::parse::{FileFacts, RefKind, RefSite};
+use crate::resolve::common::resolve_binding_recursive;
 use crate::resolve::dispatch::{self, DispatchIndex, MemberLookup};
 use crate::resolve::heritage;
 use crate::resolve::receiver_calls::{
     CALLS_CONFIDENCE, CallerId, REASON_IMPORT_RESOLVED, RefSiteId,
 };
-use crate::scopes::{Binding, BindingTarget, CallerAnchor, LookupHit, ScopeId, ScopeTree};
+use crate::scopes::{Binding, CallerAnchor, LookupHit, ScopeId, ScopeTree};
 use cartoengram_graph::{EdgeType, Interner, NodeLabel, StrId};
 use hashbrown::{HashMap, HashSet};
 
@@ -341,32 +342,35 @@ enum Verdict {
 /// deliberada (mesmo padrão já registrado em `receiver_calls.rs`: "não
 /// vale mudar a assinatura de uma função já testada de outra task por uma
 /// necessidade só desta task").
+///
+/// **HOTFIX (fast-follow SP3 #1)**: delega a `resolve::common::
+/// resolve_binding_recursive` (compartilhado com `receiver_calls::
+/// resolve_class_binding`) a tradução `BindingTarget -> (global,
+/// target_file)` — inclui agora o fallback em `import_bindings[target_file]`
+/// quando `name` não é um def LITERAL do arquivo-alvo (padrão "barrel
+/// file" — ver docstring de `resolve/common.rs`).
 fn resolve_scope_hit(
     hit: LookupHit,
     origin_file: usize,
     facts: &[FileFacts],
     offsets: &[u32],
     rel_path_index: &HashMap<&str, usize>,
+    import_bindings: &[Vec<(StrId, Binding)>],
+    interner: &mut Interner,
 ) -> Option<(u32, usize)> {
     let LookupHit::Found { binding, .. } = hit else {
         return None;
     };
-    match binding.target {
-        BindingTarget::Def(local_idx) => {
-            facts[origin_file].defs.get(local_idx)?;
-            Some((offsets[origin_file] + local_idx as u32, origin_file))
-        }
-        BindingTarget::ImportedFrom { file, name } => {
-            let &target_file = rel_path_index.get(file.as_str())?;
-            let (local_idx, _) = facts[target_file]
-                .defs
-                .iter()
-                .enumerate()
-                .find(|(_, d)| d.name == name)?;
-            Some((offsets[target_file] + local_idx as u32, target_file))
-        }
-        BindingTarget::NamespaceOf(_) => None,
-    }
+    let resolved = resolve_binding_recursive(
+        binding,
+        origin_file,
+        facts,
+        offsets,
+        rel_path_index,
+        import_bindings,
+        interner,
+    )?;
+    Some((resolved.global, resolved.target_file))
 }
 
 /// Contexto somente-leitura de um free-call site, montado uma vez por
@@ -392,6 +396,12 @@ struct FreeCallCtx<'a> {
     /// `simpleName -> [(arquivo, def GLOBAL)]` — só `Class`/`Struct`/
     /// `Interface` (achado #4: espelha `buildGlobalClassIndex`).
     global_classes: &'a HashMap<StrId, Vec<(usize, u32)>>,
+    /// **HOTFIX (fast-follow SP3 #1)**: slice INTEIRA de `ImportGraphOutput::
+    /// module_bindings` — usada por `resolve_scope_hit` (via
+    /// `resolve_binding_recursive`) como fallback quando um `BindingTarget::
+    /// ImportedFrom` aponta pra um arquivo que não define o nome
+    /// literalmente, só reexporta (padrão "barrel file").
+    import_bindings: &'a [Vec<(StrId, Binding)>],
 }
 
 /// Acha o Constructor EXPLÍCITO de `class_global` (membro PRÓPRIO — nunca
@@ -465,7 +475,7 @@ fn try_implicit_this(ctx: &FreeCallCtx) -> Option<Verdict> {
 // ─── sub-mecanismo 2: scope-chain (cobre constructorCallTargetsClass, ──
 // ─── com preferência por Constructor explícito — achado #3) ───────────
 
-fn try_scope_chain(ctx: &FreeCallCtx) -> Option<(u32, usize)> {
+fn try_scope_chain(ctx: &FreeCallCtx, interner: &mut Interner) -> Option<(u32, usize)> {
     let hit = ctx.tree.lookup(ctx.from_scope, ctx.name_id);
     let (global, target_file) = resolve_scope_hit(
         hit,
@@ -473,6 +483,8 @@ fn try_scope_chain(ctx: &FreeCallCtx) -> Option<(u32, usize)> {
         ctx.facts,
         ctx.offsets,
         ctx.rel_path_index,
+        ctx.import_bindings,
+        interner,
     )?;
     if ctx.labels[global as usize] == NodeLabel::Class {
         if let Some(ctor) = find_constructor_member(ctx, global, ctx.arity) {
@@ -531,11 +543,11 @@ fn try_global_fallback(ctx: &FreeCallCtx) -> Option<Verdict> {
 /// só um dos dois tem êxito), mas importa estruturalmente pra bater com o
 /// oráculo e ficar pronta se uma task futura capturar shadowing de
 /// variável.
-fn resolve_site(ctx: &FreeCallCtx) -> Verdict {
+fn resolve_site(ctx: &FreeCallCtx, interner: &mut Interner) -> Verdict {
     if let Some(v) = try_implicit_this(ctx) {
         return v;
     }
-    if let Some((target, target_file)) = try_scope_chain(ctx) {
+    if let Some((target, target_file)) = try_scope_chain(ctx, interner) {
         return Verdict::Resolved {
             target,
             target_file,
@@ -659,9 +671,10 @@ pub fn resolve_free_calls(
                 dispatch_index,
                 global_callables: &global_callables,
                 global_classes: &global_classes,
+                import_bindings,
             };
 
-            let verdict = resolve_site(&ctx);
+            let verdict = resolve_site(&ctx, interner);
             // Marca handled INCONDICIONALMENTE, pós-tentativa — ver
             // docstring do módulo (exceção Task 10, diferente da Task 9).
             handled.insert(id);
@@ -693,7 +706,7 @@ mod tests {
     use crate::languages::Lang;
     use crate::parse::extract_facts;
     use crate::resolve::heritage::resolve_heritage;
-    use crate::scopes::BindingOrigin;
+    use crate::scopes::{BindingOrigin, BindingTarget};
 
     fn facts(lang: Lang, src: &str) -> FileFacts {
         let mut parser = tree_sitter::Parser::new();
@@ -1168,6 +1181,87 @@ mod tests {
         assert_eq!(e.target, helper_idx);
         assert_eq!(e.source, CallerId::File(0));
         assert_eq!(e.reason, "local-call");
+        assert_eq!(out.not_handled_count, 0);
+    }
+
+    // --- HOTFIX (fast-follow SP3 #1): free call cujo binding aponta pra um
+    // "barrel file" (`export * from './shape'`) que não tem NENHUM DefFact
+    // próprio — o nome só existe em `module_bindings[barrel]` (Task 6). A
+    // busca antiga (`facts[target].defs.iter().find(name)`) sempre falhava
+    // aqui, mesmo o binding já existindo. Reproduz o padrão real da fixture
+    // `tests/fixtures-sp3/wildcard-reexport/` (`barrel.ts` reexportando
+    // `unitArea` de `shape.ts`, `consumer.ts` chamando `unitArea()` sem
+    // receiver). `import_bindings[barrel]` é construído à mão aqui
+    // simulando EXATAMENTE o que `imports::finalize::finalize_imports`
+    // materializaria para `export * from './shape'` (Wildcard) — não
+    // exercitamos o pipeline de imports completo neste teste, só a fronteira
+    // de contrato que `resolve_free_calls` consome (`module_bindings`) ---
+
+    #[test]
+    fn free_call_resolves_through_barrel_reexport_fallback_into_module_bindings() {
+        let shape = facts_named(
+            Lang::TypeScript,
+            "shape.ts",
+            "export function unitArea(): number {\n  return 1;\n}\n",
+        );
+        let barrel = facts_named(Lang::TypeScript, "barrel.ts", "");
+        let consumer = facts_named(
+            Lang::TypeScript,
+            "consumer.ts",
+            "import { unitArea } from './barrel';\n\nfunction use(): number {\n  return unitArea();\n}\n",
+        );
+        let unitarea_idx = idx_of(&shape, "unitArea") as u32; // offsets[0] + 0
+
+        let mut interner = Interner::new();
+        let unitarea_key = interner.intern("unitArea");
+        let files = [shape, barrel, consumer];
+        let import_bindings = vec![
+            Vec::new(),
+            // module_bindings[barrel] — o que a Task 6 materializaria para
+            // `export * from './shape'` (Wildcard): barrel.ts não tem
+            // NENHUM DefFact próprio, só esta entrada.
+            vec![(
+                unitarea_key,
+                Binding {
+                    target: BindingTarget::ImportedFrom {
+                        file: "shape.ts".to_string(),
+                        name: "unitArea".to_string(),
+                    },
+                    origin: BindingOrigin::Wildcard,
+                },
+            )],
+            // module_bindings[consumer] — Named import comum de `unitArea`
+            // a partir de barrel.ts.
+            vec![(
+                unitarea_key,
+                Binding {
+                    target: BindingTarget::ImportedFrom {
+                        file: "barrel.ts".to_string(),
+                        name: "unitArea".to_string(),
+                    },
+                    origin: BindingOrigin::Import,
+                },
+            )],
+        ];
+        let heritage = resolve_heritage(&files, &import_bindings, &mut interner);
+        let dispatch_index = DispatchIndex::build(&files, &heritage, &mut interner);
+        let out = resolve_free_calls(
+            &files,
+            &import_bindings,
+            &dispatch_index,
+            &HashSet::new(),
+            &mut interner,
+        );
+
+        assert_eq!(
+            out.edges.len(),
+            1,
+            "esperava 1 CALLS consumer.use -> shape.unitArea via fallback barrel"
+        );
+        let e = &out.edges[0];
+        assert_eq!(e.target, unitarea_idx);
+        assert_eq!(e.ty, EdgeType::Calls);
+        assert_eq!(e.reason, "import-resolved");
         assert_eq!(out.not_handled_count, 0);
     }
 
