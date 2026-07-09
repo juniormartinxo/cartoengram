@@ -263,3 +263,38 @@ fn multi_file_python_ts_pipeline_resolves_cross_file_edges_and_counters() {
     // único uso do File-fallback na fixture.
     assert_eq!(report.calls_without_enclosing, 1);
 }
+
+/// Achado de revisão (Important #1, pós-Task 12): reproduz a fixture mínima
+/// do revisor — uma chamada livre (sem receiver) para um nome que NUNCA
+/// existe em lugar nenhum do repo (stdlib/lib externa, o caso mais comum de
+/// código real). `resolve_free_calls` (Task 10, contrato I2) marca
+/// `handled` INCONDICIONALMENTE após a tentativa, mesmo quando os 3
+/// sub-mecanismos falham por completo (`Verdict::NotHandled`) — antes desta
+/// correção, `refs_unresolved` (calculado só a partir de
+/// `free_out.handled.len()` + `lookup_out.edges.len()`) absorvia esse site
+/// em silêncio, contando `refs_unresolved == 0` quando na verdade NENHUM
+/// sinal foi produzido em lugar nenhum da pipeline (0 arestas CALLS no
+/// grafo inteiro). Prova que `refs_unresolved` agora reflete isso.
+#[test]
+fn free_call_to_unknown_external_name_is_counted_as_unresolved_not_silently_handled() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        dir.path().join("caller.py"),
+        "def caller():\n    return totally_unknown_external_call()\n",
+    )
+    .unwrap();
+
+    let (graph, report) = analyze(dir.path(), &AnalyzeOptions::default()).unwrap();
+
+    assert_eq!(
+        graph.edges_of_type(EdgeType::Calls).count(),
+        0,
+        "nenhuma aresta CALLS deveria existir — o nome chamado não existe em lugar nenhum"
+    );
+    assert_eq!(
+        report.refs_unresolved, 1,
+        "a chamada livre para um nome totalmente desconhecido precisa contar como \
+         refs_unresolved — não pode ser absorvida silenciosamente pela marcação \
+         incondicional de `handled` do contrato I2 (Task 10)"
+    );
+}

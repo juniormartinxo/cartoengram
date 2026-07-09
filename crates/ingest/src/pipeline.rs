@@ -65,14 +65,38 @@ pub struct AnalyzeReport {
     /// determinístico quando há >=1 candidato — ver docstring de
     /// `resolve::lookup`), então não contribui aqui.
     pub calls_suppressed_ambiguous: u32,
-    /// Sites `RefSite` (Call/Read/Write) que NUNCA entraram em `handled` em
-    /// nenhuma das 3 passes de CALLS/ACCESSES (Receiver/FreeCalls/Lookup) E
-    /// para os quais o resolvedor genérico (Task 11) não produziu aresta —
-    /// isto é, ausência TOTAL de sinal em toda a pipeline. Calculado como
-    /// `total_refs - handled_final.len() - lookup_edges.len()` (`handled_final`
-    /// é a união de Receiver+FreeCalls, contrato de `FreeCallsOutput::handled`;
-    /// todo `RefSite` cai em EXATAMENTE um dos 3 buckets: handled,
-    /// resolvido só pelo lookup, ou nenhum dos dois).
+    /// Sites `RefSite` (Call/Read/Write) para os quais NENHUM sinal foi
+    /// produzido em NENHUMA das 3 passes de CALLS/ACCESSES (Receiver/
+    /// FreeCalls/Lookup) — nem aresta, nem ambiguidade detectada.
+    ///
+    /// **Correção pós-revisão (achado Important #1)**: a primeira versão
+    /// calculava isto como `total_refs - handled_final.len() -
+    /// lookup_edges.len()`, assumindo (ERRADO) que TODO site em
+    /// `handled_final` (a união de Receiver+FreeCalls,
+    /// `FreeCallsOutput::handled`) representava sinal genuíno (resolvido
+    /// ou ambíguo). Isso subcontava sistematicamente: `resolve_free_calls`
+    /// (Task 10, contrato I2) marca `handled` INCONDICIONALMENTE após
+    /// tentativa, mesmo quando os 3 sub-mecanismos falham por completo
+    /// (`Verdict::NotHandled` — zero candidatos, não uma ambiguidade) —
+    /// um site assim era absorvido em silêncio, contando como "resolvido"
+    /// quando na verdade nenhuma aresta existe em lugar nenhum do grafo
+    /// pra ele (confirmado empiricamente: `def caller(): return
+    /// totally_unknown_external_call()` produzia `refs_unresolved == 0`
+    /// com 0 arestas CALLS no grafo inteiro).
+    ///
+    /// Fórmula corrigida: `free_out.not_handled_count +
+    /// (total_refs - handled_final.len() - lookup_edges.len())`. O
+    /// primeiro termo cobre os sites `Call` sem receiver cujos 3
+    /// sub-mecanismos de `resolve_free_calls` falharam (ver
+    /// `FreeCallsOutput::not_handled_count`, adicionado nesta correção); o
+    /// segundo termo continua cobrindo sites COM receiver que nenhum dos 8
+    /// casos de `resolve_receiver_calls` resolveu/marcou ambíguo (por isso
+    /// nunca entraram em `handled_final`) E que o resolvedor genérico
+    /// (Task 11) também não conseguiu resolver (zero candidatos nos Passos
+    /// 1/2). `receiver_calls::resolve_receiver_calls` NUNCA marca `handled`
+    /// sem sinal genuíno (só em `Verdict::Resolved`/`Ambiguous` — ver
+    /// docstring daquele módulo), então o segundo termo não sofre do mesmo
+    /// problema.
     pub refs_unresolved: u32,
     /// Usos do fallback `CallerId::File(_)` (nenhum Function/Method/
     /// Constructor/Class/Interface/Struct/Enum ancestral) nas arestas
@@ -368,9 +392,16 @@ pub fn analyze(
     let imports_resolved = total_import_attempts.saturating_sub(imports_unresolved);
     let calls_suppressed_ambiguous = receiver_out.ambiguous_count + free_out.ambiguous_count;
     let total_ref_sites: u32 = facts.iter().map(|f| f.refs.len() as u32).sum();
-    let refs_unresolved = total_ref_sites
-        .saturating_sub(free_out.handled.len() as u32)
-        .saturating_sub(lookup_out.edges.len() as u32);
+    // Achado de revisão Important #1: `free_out.handled` sozinho NÃO
+    // implica sinal genuíno — `resolve_free_calls` marca `handled`
+    // incondicionalmente mesmo em `Verdict::NotHandled` (contrato I2).
+    // `free_out.not_handled_count` conta exatamente esses sites (ver
+    // docstring do campo `refs_unresolved` acima e de
+    // `FreeCallsOutput::not_handled_count`) — somado de volta aqui.
+    let refs_unresolved = free_out.not_handled_count
+        + total_ref_sites
+            .saturating_sub(free_out.handled.len() as u32)
+            .saturating_sub(lookup_out.edges.len() as u32);
     let calls_without_enclosing = receiver_out
         .edges
         .iter()

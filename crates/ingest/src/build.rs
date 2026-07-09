@@ -29,15 +29,37 @@ pub fn build_graph(graph: &mut KnowledgeGraph, facts: &[FileFacts]) -> Vec<NodeI
     for f in facts {
         let file_uid = graph.intern(&format!("File:{}", f.rel_path));
         let Some(file_id) = graph.node_id_by_uid(file_uid) else {
-            // Arquivo sem nó File (não deve ocorrer: structure roda antes). Pula.
-            //
-            // NOTA: se isto acontecer na prática, o índice GLOBAL de def
-            // desalinha com `file_def_offsets` (que conta `f.defs.len()`
-            // incondicionalmente) — mesma limitação pré-existente ao SP1
-            // (o `by_name`/`def_ids` locais de antes desta task já pulavam
-            // o arquivo inteiro do mesmo jeito). Defensivo, não uma
-            // regressão desta task.
-            continue;
+            // Achado de revisão Important #2 (pós-Task 12): um `continue`
+            // silencioso aqui já era o comportamento do SP1 (antes desta
+            // task, um arquivo sem nó `File` só perdia CALLS same-file
+            // DAQUELE arquivo — falha localizada). Desde a Task 12,
+            // `def_ids` é o `Vec<NodeId>` FLAT COMPARTILHADO que TODOS os 6
+            // módulos de resolução (heritage/dispatch/receiver_calls/
+            // free_calls/lookup/mro_meta) usam pra traduzir índice GLOBAL
+            // de def -> NodeId — pular um arquivo aqui desalinharia esse
+            // índice pra TODO arquivo SEGUINTE (silenciosamente: as
+            // arestas resolvidas apontariam pro `NodeId` ERRADO, não pra
+            // nenhum erro visível). `structure::build_structure` roda
+            // ANTES desta função e cria um nó `File` para TODO
+            // `ScannedFile` incondicionalmente (sem `if`/skip nenhum) — um
+            // `rel_path` de `facts` sem nó `File` correspondente não
+            // deveria ser fisicamente alcançável. Dado o custo de uma
+            // violação silenciosa (corrupção de TODOS os índices
+            // subsequentes, sem panic nem erro visível) vs. o custo de um
+            // panic explícito (nunca deveria dispar, e se dispar é
+            // exatamente o comportamento desejado — parar em vez de
+            // corromper), a proteção explícita vale mais que a
+            // continuação silenciosa.
+            panic!(
+                "invariante violado: rel_path '{}' não tem nó File correspondente \
+                 (build_structure deveria ter criado um nó File para TODO \
+                 ScannedFile, incondicionalmente) — continuar silenciosamente \
+                 aqui desalinharia o índice GLOBAL de def compartilhado por \
+                 TODAS as fases de resolução SP3 (heritage/dispatch/\
+                 receiver_calls/free_calls/lookup/mro_meta) para este e \
+                 TODOS os arquivos seguintes",
+                f.rel_path
+            );
         };
         let lang_id = graph.intern(f.lang.name());
         let rel_id = graph.intern(&f.rel_path);

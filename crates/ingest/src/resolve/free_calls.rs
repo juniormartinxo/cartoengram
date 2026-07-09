@@ -194,6 +194,18 @@
 //! alta") para a Task 11 ter a chance de aplicar sua evidência degradante
 //! por profundidade de MRO.
 //!
+//! **ADENDO (SP3 Task 12, achado de revisão Important #1)**: marcar
+//! `handled` incondicionalmente é correto pro contrato I2 (evita
+//! reprocessamento pela Task 11), mas tem um efeito colateral pro REPORT
+//! agregado da Task 12 (`pipeline::analyze`): olhando só `handled`, um
+//! site `Verdict::NotHandled` (zero candidatos em qualquer sub-mecanismo —
+//! o caso mais comum de código real, uma chamada pra algo de stdlib/lib
+//! externa nunca definido no repo) fica INDISTINGUÍVEL de um site
+//! genuinamente resolvido. `FreeCallsOutput::not_handled_count` foi
+//! adicionado (extensão aditiva, sem mudar nenhum comportamento de
+//! resolução/marcação já testado) exatamente pra essa distinção — a Task
+//! 12 soma este contador ao cálculo de `refs_unresolved` do report.
+//!
 //! ## `handled_in`/`handled` de saída — UNIÃO, não filtro isolado
 //!
 //! `resolve_free_calls` recebe `handled_in: &HashSet<RefSiteId>` (a saída
@@ -268,6 +280,20 @@ pub struct FreeCallsOutput {
     /// exposto para o report da Task 12, mesma convenção de
     /// `receiver_calls::ReceiverCallsOutput::ambiguous_count`.
     pub ambiguous_count: u32,
+    /// **SP3 Task 12, achado de revisão Important #1**: sites processados
+    /// por este pass (`site.receiver.is_none()`, `RefKind::Call`) cujos 3
+    /// sub-mecanismos (implicit-this/scope-chain/global-fallback) falharam
+    /// por completo — `Verdict::NotHandled`, ZERO candidatos em qualquer
+    /// nível, NÃO uma ambiguidade (`ambiguous_count` já cobre "achei >1
+    /// sem desempate"; isto é "não achei nada"). Estes sites AINDA são
+    /// marcados `handled` incondicionalmente (contrato I2 — ver docstring
+    /// do módulo), o que os torna INDISTINGUÍVEIS de um site resolvido
+    /// olhando só `handled`/`edges`/`ambiguous_count`. Sem este contador, o
+    /// caso mais comum de código real (chamada livre pra algo de
+    /// stdlib/lib externa, nunca definido no repo) era absorvido em
+    /// silêncio pelo report da Task 12 (`refs_unresolved` ficava 0 quando
+    /// deveria ser >=1) — ver `pipeline::analyze`.
+    pub not_handled_count: u32,
 }
 
 /// `reason` de uma aresta CALLS deste pass — regra ÚNICA e uniforme
@@ -593,6 +619,7 @@ pub fn resolve_free_calls(
     let mut edges = Vec::new();
     let mut handled = handled_in.clone();
     let mut ambiguous_count = 0u32;
+    let mut not_handled_count = 0u32;
 
     for (file_idx, f) in facts.iter().enumerate() {
         let tree = &trees[file_idx];
@@ -639,7 +666,7 @@ pub fn resolve_free_calls(
             // docstring do módulo (exceção Task 10, diferente da Task 9).
             handled.insert(id);
             match verdict {
-                Verdict::NotHandled => {}
+                Verdict::NotHandled => not_handled_count += 1,
                 Verdict::Ambiguous => ambiguous_count += 1,
                 Verdict::Resolved {
                     target,
@@ -656,6 +683,7 @@ pub fn resolve_free_calls(
         edges,
         handled,
         ambiguous_count,
+        not_handled_count,
     }
 }
 
@@ -743,6 +771,7 @@ mod tests {
         assert_eq!(e.reason, "local-call");
         assert_eq!(e.source, CallerId::Def(run_idx));
         assert_eq!(out.ambiguous_count, 0);
+        assert_eq!(out.not_handled_count, 0);
         assert_eq!(out.handled.len(), 1);
     }
 
@@ -793,6 +822,7 @@ mod tests {
         assert_eq!(e.target, helper_idx);
         assert_eq!(e.reason, "import-resolved");
         assert_eq!(e.confidence, 85);
+        assert_eq!(out.not_handled_count, 0);
     }
 
     // --- new X() TS/JS: constructorCallTargetsClass (só quando NÃO há
@@ -813,6 +843,7 @@ mod tests {
         assert_eq!(e.target, foo_idx);
         assert_eq!(e.reason, "local-call");
         assert_eq!(e.source, CallerId::Def(make_idx));
+        assert_eq!(out.not_handled_count, 0);
     }
 
     // --- Achado de revisão (Important #3): `new Foo()` deve preferir o
@@ -835,6 +866,7 @@ mod tests {
         assert_eq!(e.target, ctor_idx);
         assert_ne!(e.target, foo_idx);
         assert_eq!(e.reason, "local-call");
+        assert_eq!(out.not_handled_count, 0);
     }
 
     // --- Achado de revisão (Important #1): `pickImplicitThisOverload` do
@@ -859,8 +891,39 @@ mod tests {
         // fallback global gated off (Python) — 0 arestas.
         assert!(out.edges.is_empty());
         assert_eq!(out.ambiguous_count, 0);
+        // Achado de revisão Important #1 (pós-Task 12): este é EXATAMENTE
+        // o caso `Verdict::NotHandled` — zero candidatos em qualquer
+        // sub-mecanismo, não uma ambiguidade — que `not_handled_count`
+        // precisa capturar (sem isso, `pipeline::analyze` não conseguia
+        // distinguir este site de um site genuinamente resolvido, ambos
+        // apareciam só como `handled`).
+        assert_eq!(out.not_handled_count, 1);
         // Mas o site fica handled (I2 — marcação incondicional
         // pós-tentativa), para a Task 11 não seguir esta mesma trilha.
+        assert_eq!(out.handled.len(), 1);
+    }
+
+    // --- Achado de revisão Important #1 (pós-Task 12, `pipeline::analyze`):
+    // reprodução da fixture MÍNIMA do revisor — chamada livre pra um nome
+    // que nunca existe em lugar nenhum (stdlib/lib externa, o caso mais
+    // comum de código real). Sem `not_handled_count`, este site era
+    // absorvido em `handled` sem deixar rastro — `report.refs_unresolved`
+    // (Task 12) ficava sistematicamente 0 quando deveria ser >=1. ---
+
+    #[test]
+    fn free_call_to_totally_unknown_name_increments_not_handled_count() {
+        let f = facts(
+            Lang::Python,
+            "def caller():\n    return totally_unknown_external_call()\n",
+        );
+        let out = resolve_single_file(f);
+
+        assert!(
+            out.edges.is_empty(),
+            "nenhum candidato existe pra 'totally_unknown_external_call' em lugar nenhum"
+        );
+        assert_eq!(out.ambiguous_count, 0);
+        assert_eq!(out.not_handled_count, 1);
         assert_eq!(out.handled.len(), 1);
     }
 
@@ -885,6 +948,7 @@ mod tests {
         assert_eq!(e.target, bark_idx);
         assert_eq!(e.reason, "local-call");
         assert_eq!(e.source, CallerId::Def(run_idx));
+        assert_eq!(out.not_handled_count, 0);
     }
 
     // --- fallback global: único candidato resolve em JS (cross-file ⇒
@@ -922,6 +986,7 @@ mod tests {
         assert_eq!(e.target, dowork_idx);
         assert_eq!(e.reason, "import-resolved");
         assert_eq!(out.ambiguous_count, 0);
+        assert_eq!(out.not_handled_count, 0);
     }
 
     // --- fallback global: único candidato resolve em Rust (idem, reason
@@ -949,6 +1014,7 @@ mod tests {
         assert_eq!(out.edges.len(), 1);
         assert_eq!(out.edges[0].target, dowork_idx);
         assert_eq!(out.edges[0].reason, "import-resolved");
+        assert_eq!(out.not_handled_count, 0);
     }
 
     // --- Achado de revisão (Important #4): índice do fallback global tem
@@ -991,6 +1057,7 @@ mod tests {
         assert_eq!(out.edges.len(), 1);
         assert_eq!(out.edges[0].target, dowork_idx);
         assert_eq!(out.ambiguous_count, 0);
+        assert_eq!(out.not_handled_count, 0);
     }
 
     // --- fallback global: gate por linguagem, NÃO resolve em Python ---
@@ -1015,6 +1082,10 @@ mod tests {
 
         assert!(out.edges.is_empty());
         assert_eq!(out.ambiguous_count, 0);
+        // Achado de revisão Important #1 (pós-Task 12): fallback global
+        // gated off em Python + scope-chain sem candidato ⇒
+        // `Verdict::NotHandled` — zero sinal, distinto de ambiguidade.
+        assert_eq!(out.not_handled_count, 1);
         // I2 (exceção Task 10): mesmo sem resolver nada, o site fica
         // handled — marcação incondicional pós-tentativa.
         assert_eq!(out.handled.len(), 1);
@@ -1045,6 +1116,8 @@ mod tests {
         );
 
         assert!(out.edges.is_empty());
+        assert_eq!(out.ambiguous_count, 0);
+        assert_eq!(out.not_handled_count, 1);
         assert_eq!(out.handled.len(), 1);
     }
 
@@ -1075,6 +1148,10 @@ mod tests {
 
         assert!(out.edges.is_empty());
         assert_eq!(out.ambiguous_count, 1);
+        // Ambiguidade (>1 candidato) é distinta de "não achei nada" —
+        // `not_handled_count` fica em 0 aqui, `ambiguous_count` já cobre
+        // este caso.
+        assert_eq!(out.not_handled_count, 0);
         assert_eq!(out.handled.len(), 1);
     }
 
@@ -1091,6 +1168,7 @@ mod tests {
         assert_eq!(e.target, helper_idx);
         assert_eq!(e.source, CallerId::File(0));
         assert_eq!(e.reason, "local-call");
+        assert_eq!(out.not_handled_count, 0);
     }
 
     // --- site já handled por pass anterior (Task 9) — não retenta, e o
@@ -1112,5 +1190,8 @@ mod tests {
 
         assert!(out.edges.is_empty());
         assert_eq!(out.handled, pre_handled);
+        // O site nem chega a ser tentado (pula antes de `resolve_site`,
+        // já estava em `handled_in`) — não conta como `NotHandled`.
+        assert_eq!(out.not_handled_count, 0);
     }
 }
