@@ -44,7 +44,9 @@ d3 e claude-code sem mudança — d3 não tem padrão de barrel-reexport nem có
 
 ## 4. Testes
 
-`cargo test --workspace`: 100% verde (ingest 197 unit + 2 golden + 11 oracle + 2 resolution_pipeline; workspace completo sem falhas). Nenhuma regressão nos módulos já aprovados do SP3 (`receiver_calls.rs`/`free_calls.rs` mantiveram seus 128+146 testes originais passando).
+`cargo test --workspace`: 100% verde (ingest 197 unit + 2 golden + 11 oracle + 2 resolution_pipeline; workspace completo sem falhas). Nenhuma regressão nos módulos já aprovados do SP3 (`receiver_calls.rs`/`free_calls.rs` mantiveram seus 12+18 testes originais passando — número corrigido na revisão final de branch; a contagem "128+146" do plano se referia a outra medição, não aos testes destes 2 arquivos especificamente).
+
+**Correções da revisão final de branch**: (1) a baseline "clippy estava limpo" citada no plano estava imprecisa — há 2 warnings pré-existentes (`parse.rs:258` `let_and_return`, `cli/src/main.rs:158` `empty format string`), ambos de commits anteriores à base deste hotfix e em código não tocado por ele; confirmado que este hotfix não piora clippy (o código novo é 100% limpo). (2) Débito registrado: o fallback de wildcard-reexport só foi aplicado aos 2 tradutores de CALLS (`resolve_class_binding`/`resolve_scope_hit`) — `heritage::resolve_hit` (EXTENDS/IMPLEMENTS) e `lookup::resolve_binding_to_global` continuam com busca literal, sem o fallback. Uma classe importada via barrel resolveria como alvo de CALLS mas não como superclasse/interface — não exercitado pela fixture atual (extends=0/implements=0), não é regressão, mas fica como inconsistência de semântica entre os 4 tradutores a considerar num SP futuro.
 
 ## 5. Conclusão
 
