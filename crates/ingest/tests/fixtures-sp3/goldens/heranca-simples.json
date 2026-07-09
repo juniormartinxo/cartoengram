@@ -1,0 +1,21 @@
+{
+  "scenario": "heranca-simples",
+  "gitnexus_version": "1.6.8",
+  "captured_at": "2026-07-09",
+  "nodes_by_label": { "File": 2, "Class": 4, "Interface": 1, "Function": 2 },
+  "imports": 0,
+  "extends": 2,
+  "implements": 1,
+  "calls_oracle": 2,
+  "calls_expected": 2,
+  "calls_by_reason_oracle": { "global": 2 },
+  "label_exceptions": {
+    "Method": "Mesma lacuna documentada em wildcard-reexport.json: a interface TS `Describable { describe(): string; }` tem seu method_signature capturado pelo oraculo como 1 nó Method extra (Shape.describe ja e Method; o SIGNATURE da interface e um SEGUNDO nó Method, `Describable.describe#0`); cartoengram nunca captura corpo/assinatura de interface (gap ja documentado na Task 9). Oraculo produz 5 Method; cartoengram produz 4."
+  },
+  "notes": [
+    "EXTENDS (Dog->Animal, Circle->Shape) e IMPLEMENTS (Shape->Describable) batem exatamente, mesmo reason ('scope-resolution: inherits' do lado cartoengram; string do oraculo nao verificada por nome, so contagem).",
+    "METHOD_OVERRIDES bate em contagem (2 em ambos) mas nao e criterio estrito desta task (fora da lista explicita do brief: nos/CALLS/IMPORTS/EXTENDS/IMPLEMENTS) -- registrado aqui so como observacao informativa, nao como falha.",
+    "METHOD_IMPLEMENTS: oraculo mostra 2 (Shape.describe E Circle.describe, via propagacao transitiva de IMPLEMENTS atraves de EXTENDS -- buildTransitiveEdgeTypes do oraculo); nao verificado contra cartoengram aqui (fora da lista estrita de criterios desta task), so registrado como curiosidade.",
+    "CALLS (Dog.speak() e Circle.describe(), reason 'global', via receiver estatico-de-classe) bate exatamente em contagem E em alvo (own override de cada classe, nao o ancestral) -- cenario limpo, sem divergencia."
+  ]
+}

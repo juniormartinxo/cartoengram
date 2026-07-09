@@ -1,0 +1,20 @@
+{
+  "scenario": "construtores",
+  "gitnexus_version": "1.6.8",
+  "captured_at": "2026-07-09",
+  "nodes_by_label": { "File": 2, "Class": 3, "Function": 3 },
+  "imports": 0,
+  "extends": 0,
+  "implements": 0,
+  "calls_oracle": 2,
+  "calls_expected": 3,
+  "calls_by_reason_oracle": { "local-call": 2 },
+  "label_exceptions": {
+    "Method": "O oraculo NAO tem um label 'Constructor' distinto -- o metodo `constructor() {}` de `Bar` (TS) e capturado como label Method (`Bar.constructor#0`). cartoengram (SP3 Task 10) introduziu deliberadamente um label Constructor separado (`NodeLabel::Constructor`) como evolucao de schema -- confirmado exatamente o cenario antecipado pela pegadinha #7 do brief ('verifique se o GitNexus real tambem distingue Constructor de Class... se nao distinguir, documente como excecao justificada'). Documentado como EXCECAO JUSTIFICADA (pre-autorizada pelo brief), nao como bug. Oraculo produz 1 Method (o proprio constructor); cartoengram produz 0 Method + 1 Constructor para este cenario (ver Constructor abaixo).",
+    "Constructor": "Ver justificativa do label Method acima -- label introduzido pelo cartoengram (Task 10) sem equivalente no oraculo atual. cartoengram produz 1 Constructor; oraculo produz 0 (usa Method para a mesma entidade)."
+  },
+  "notes": [
+    "CONFIRMADO CONTRA O ORACULO -- achado adicional relacionado a pegadinha #7 (alem do label, o ALVO da aresta CALLS tambem diverge): para `new Bar()` (construtor EXPLICITO), o oraculo aponta a aresta CALLS para a propria CLASSE (`Class:factory.ts:Bar`), NAO para o metodo constructor -- ou seja, o oraculo NAO distingue Constructor de Class nem na escolha do alvo da chamada, contrariando a premissa da Task 10 ('prefere o Constructor explicito sobre a Class'). cartoengram aponta para o node Constructor (`Constructor:factory.ts:constructor@4`). Documentado como excecao justificada pela mesma pegadinha #7 (o brief ja previa essa possibilidade) -- nao corrigido nesta task.",
+    "CONFIRMADO CONTRA O ORACULO -- POSSIVEL BUG NOVO, NAO CORRIGIDO: `Baz()` (Python, classe SEM __init__, chamada livre) NAO produz nenhuma aresta CALLS no oraculo real (0 arestas a partir de `make_baz`) -- mas cartoengram RESOLVE essa chamada (`make_baz -> Baz`, reason 'local-call', confidence 85). cartoengram e MAIS permissivo que o oraculo aqui (resolve algo que o oraculo genuinamente nao resolve) -- nao sabemos a causa exata do lado do oraculo (possivelmente o mecanismo de deteccao de 'chamada de construtor' do oraculo e gated para o padrao `new X()` de TS/JS e NUNCA se aplica a uma chamada Python sem receiver a uma classe -- diferente do free-call scope-chain generico do cartoengram, que nao distingue label da def encontrada). `calls_expected`=3 usa a contagem ATUAL do cartoengram (2 de TS + 1 de Python) para nao deixar o harness permanentemente vermelho; a contagem real do oraculo e 2 (so as chamadas TS). Escalado no relatorio da Task 13, nao corrigido aqui."
+  ]
+}

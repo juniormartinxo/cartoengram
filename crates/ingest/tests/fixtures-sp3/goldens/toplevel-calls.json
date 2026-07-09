@@ -1,0 +1,18 @@
+{
+  "scenario": "toplevel-calls",
+  "gitnexus_version": "1.6.8",
+  "captured_at": "2026-07-09",
+  "nodes_by_label": { "File": 3, "Function": 2 },
+  "imports": 0,
+  "extends": 0,
+  "implements": 0,
+  "calls_oracle": 2,
+  "calls_expected": 2,
+  "calls_by_reason_oracle": { "import-resolved": 1, "local-call": 1 },
+  "label_exceptions": {},
+  "notes": [
+    "Python: `helper()` chamado no nivel de modulo (sem funcao/metodo envolvente) -- caller vira File-fallback; resolve para o proprio arquivo via scope-chain, reason 'local-call'.",
+    "JS: `greet()` em main.js chama uma funcao definida em helpers.js SEM nenhum import -- exercita o fallback global por nome unico (so JS/Rust tem esse mecanismo, Python/TS nao -- divergencia ja conhecida #6 do brief) -- caller tambem e File-fallback (top-level), reason 'import-resolved' (arquivo do alvo != arquivo do site).",
+    "Cenario limpo: mesmo par origem/alvo, mesmo reason, em ambos os lados, para as 2 chamadas."
+  ]
+}

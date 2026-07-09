@@ -1,0 +1,18 @@
+{
+  "scenario": "ciclo-imports",
+  "gitnexus_version": "1.6.8",
+  "captured_at": "2026-07-09",
+  "nodes_by_label": { "File": 4, "Function": 4 },
+  "imports": 4,
+  "extends": 0,
+  "implements": 0,
+  "calls_oracle": 2,
+  "calls_expected": 2,
+  "calls_by_reason_oracle": { "import-resolved": 2 },
+  "label_exceptions": {},
+  "notes": [
+    "Ciclo mutuo Python (a.py <-> b.py) e TS (x.ts <-> y.ts), cada arquivo importando um nome do outro.",
+    "IMPORTS bate exatamente (4: a->b, b->a, x->y, y->x).",
+    "CALLS bate exatamente (2: foo->bar, useY->y) -- prova que o SCC/fixpoint bounded do cartoengram (Task 6) resolve o ciclo dos dois lados sem travar, igual ao oraculo."
+  ]
+}

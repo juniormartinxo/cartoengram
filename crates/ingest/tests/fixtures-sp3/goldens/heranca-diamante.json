@@ -1,0 +1,19 @@
+{
+  "scenario": "heranca-diamante",
+  "gitnexus_version": "1.6.8",
+  "captured_at": "2026-07-09",
+  "nodes_by_label": { "File": 1, "Class": 4, "Function": 1, "Method": 3 },
+  "imports": 0,
+  "extends": 4,
+  "implements": 0,
+  "calls_oracle": 1,
+  "calls_expected": 1,
+  "calls_by_reason_oracle": { "global": 1 },
+  "label_exceptions": {},
+  "notes": [
+    "Diamante Python D(B,C), B(A), C(A) -- B e C cada uma com seu PROPRIO 'speak' (colisao de verdade, nao so heranca simples de A).",
+    "EXTENDS bate exatamente (4: B->A, C->A, D->B, D->C).",
+    "CALLS: `D.speak()` resolve para `B.speak` (primeiro na ordem C3/MRO a partir de D) em AMBOS os lados -- mesmo alvo exato, reason 'global' -- prova que a ordem C3 do cartoengram bate com o oraculo real neste vetor.",
+    "METHOD_OVERRIDES (fora do criterio estrito, so observacao): oraculo mostra 3 -- B overrides A (single-ancestor), C overrides A (single-ancestor), D overrides via colisao C3 apontando pra B.speak (reason oraculo: 'C3 MRO: B::speak') -- bate com a mesma contagem e mesmos alvos do cartoengram (reasons 'single-ancestor-override'/'mro-override')."
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "scenario": "imports-basicos",
+  "gitnexus_version": "1.6.8",
+  "captured_at": "2026-07-09",
+  "nodes_by_label": { "File": 9, "Function": 9 },
+  "imports": 7,
+  "extends": 0,
+  "implements": 0,
+  "calls_oracle": 7,
+  "calls_expected": 7,
+  "calls_by_reason_oracle": { "import-resolved": 7 },
+  "label_exceptions": {},
+  "notes": [
+    "Todos os 7 imports (named/alias/namespace/relativo, Python+TS) resolvem em ambos os lados, com a mesma contagem exata.",
+    "Todas as 7 CALLS resolvem em ambos, mesmo alvo e mesmo reason ('import-resolved')."
+  ]
+}

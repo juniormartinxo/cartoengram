@@ -1,0 +1,18 @@
+{
+  "scenario": "metodos-herdados",
+  "gitnexus_version": "1.6.8",
+  "captured_at": "2026-07-09",
+  "nodes_by_label": { "File": 2, "Class": 5, "Function": 2, "Method": 2 },
+  "imports": 0,
+  "extends": 3,
+  "implements": 0,
+  "calls_oracle": 2,
+  "calls_expected": 2,
+  "calls_by_reason_oracle": { "global": 2 },
+  "label_exceptions": {},
+  "notes": [
+    "Python: Base -> Middle -> Leaf (2 niveis, nem Middle nem Leaf tem override proprio); TS: Base -> Leaf (1 nivel, static).",
+    "EXTENDS bate exatamente (3: Middle->Base, Leaf->Middle, Leaf(ts)->Base).",
+    "CALLS: `Leaf.greet()` (Python, atraves de 2 hops MRO) e `Leaf.greet()` (TS, 1 hop) resolvem para `Base.greet` em AMBOS os lados -- mesmo alvo, mesmo reason 'global' -- prova que o walk de MRO/BFS 'olha mais fundo' quando o nivel imediato nao tem o nome, igual ao oraculo real."
+  ]
+}

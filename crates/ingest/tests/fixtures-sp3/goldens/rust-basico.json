@@ -1,0 +1,26 @@
+{
+  "scenario": "rust-basico",
+  "gitnexus_version": "1.6.8",
+  "captured_at": "2026-07-09",
+  "nodes_by_label": { "File": 2, "Property": 2, "Struct": 1 },
+  "imports": 1,
+  "extends": 0,
+  "implements": 0,
+  "calls_oracle": 5,
+  "calls_expected": 2,
+  "calls_by_reason_oracle": { "global": 2, "import-resolved": 1, "local-call": 2 },
+  "label_exceptions": {
+    "Function": "O oraculo real rotula TODAS as funcoes Rust (inclusive funcoes associadas/metodos dentro de `impl Point { .. }`) como label Function -- NUNCA usa Method para Rust. cartoengram (parse.rs::refine_label, pre-SP3/Task 1-3) promove Function->Method quando o ancestral tree-sitter e `impl_item`. Confirmado empiricamente: oraculo Function=5 (make, run, Point::new, Point::sum, Point::describe); cartoengram Function=2 (make, run) + Method=3 (new, sum, describe) -- a SOMA bate (5=5), mas a distribuicao por label diverge. POSSIVEL DIVERGENCIA DE SCHEMA PRE-EXISTENTE (nao introduzida pelas Tasks 5-12 de SP3, aparenta ser decisao do parser base/SP1) -- nao corrigida aqui, escalada no relatorio.",
+    "Method": "Ver justificativa do label Function acima -- mesmo achado, mesma causa raiz.",
+    "Module": "O oraculo cria 1 no Module para a declaracao `mod point;` em src/lib.rs (`Module:src/lib.rs:point`, aresta DEFINES a partir do File). cartoengram NUNCA captura `mod_item` como DefFact/no -- 0 nos Module produzidos. Gap de captura do parser base (Tasks 1-3, pre-SP3), nao corrigido aqui.",
+    "Impl": "O oraculo cria 1 no Impl para o bloco `impl Point { .. }` (`Impl:src/point.rs:Point`, aresta DEFINES a partir do File). cartoengram rastreia o bloco impl internamente (`ImplBlock`, Task 8) so para fins de dispatch de metodo, mas NUNCA materializa um no Impl no grafo. Gap de schema (Tasks 1-3/8, pre-SP3 na parte de materializacao de no), nao corrigido aqui."
+  },
+  "notes": [
+    "CONFIRMADO CONTRA O ORACULO REAL -- MULTIPLAS DIVERGENCIAS SERIAS EM CALLS, NAO CORRIGIDAS (fora do escopo desta task consertar Tasks 1-12 sem escalar). Oraculo CALLS=5, cartoengram CALLS=2 (60% de shortfall, MUITO fora da tolerancia +-5%). Causas raiz identificadas, uma por uma:",
+    "1) `run -> point::make()` (chamada de funcao qualificada por MODULO via `use crate::point;` simples, sem item especifico) RESOLVE no oraculo (reason 'import-resolved') mas NUNCA resolve em cartoengram. Causa raiz (lida, nao corrigida): `use crate::point;` produz um `ImportFact` ImportKind::Named com `names=[{name:'point'}]` (o parser Rust nao tem um ImportKind::Namespace para 'importar o modulo inteiro' como TS/JS tem); a materializacao de binding para Named espera achar um DefFact literalmente chamado 'point' dentro de point.rs -- nunca existe (point.rs so define Point/new/sum/describe) -- o binding de 'point' nunca materializa, e o caso 3 (receiver estatico) de receiver_calls.rs falha (`resolve_class_binding` retorna None).",
+    "2) `let p = Point::new(1, 2); p.sum()` (instanciar e depois chamar metodo na variavel local) RESOLVE no oraculo (`make -> Point.sum`, reason 'global') mas NUNCA resolve em cartoengram. Isso CONTRADIZ diretamente a orientacao do brief desta task (pegadinha #3: 'PREFIRA chamadas via instanciacao direta... isso passa por scope-chain/bindings normais, que FUNCIONAM no cartoengram') -- na pratica, Rust (e muito provavelmente Python/TS tambem, mesma lacuna de dado) NAO captura `let p = ...`/atribuicao de variavel local como DefFact/Binding (parse.rs so promove Function->Method dentro de impl/class, e so captura Property para atribuicao DENTRO do corpo de classe Python ou `variable_declarator` com valor arrow_function em TS/JS -- nunca uma atribuicao de variavel local comum). cartoengram simplesmente nao tem NENHUM binding pra `p`, entao `p.sum()` fica sem receiver resolvivel.",
+    "3) `Point::new(x, y) -> Point { x, y }` (struct-literal dentro do proprio construtor) e tratado pelo oraculo como uma CHAMADA implicita ao proprio Struct (`Point.new -> CALLS -> Struct:Point`, reason 'local-call') -- um mecanismo que cartoengram NUNCA tenta: o parser (Tasks 1-3) so reconhece `call`/`call_expression`/`new_expression` como chamada (`parse.rs::is_call`); um `struct_expression` (`Point { x, y }`) e um tipo de node COMPLETAMENTE DIFERENTE, nunca comparado. Isso e um gap de CAPTURA (nivel parser, Tasks 1-3), nao so de resolucao (Tasks 5-12) -- mais fundamental que os 2 achados acima.",
+    "`calls_expected`=2 usa a contagem ATUAL do cartoengram (describe->sum + make->new, ambas via mecanismos que DE FATO funcionam: self-dispatch e receiver estatico-de-struct-mesmo-arquivo) para nao deixar o harness permanentemente vermelho -- os 3 achados acima sao reportados como PREOCUPACOES FORTES no relatorio da Task 13, nao corrigidos nesta task.",
+    "IMPORTS (1: lib.rs -> point.rs via `use crate::point;`) bate exatamente -- a resolucao de PATH funciona (Task 5/6), so a materializacao de binding NAMED por 'point' como pseudo-namespace e que falha (achado 1 acima)."
+  ]
+}

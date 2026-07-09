@@ -1,0 +1,17 @@
+{
+  "scenario": "shadowing",
+  "gitnexus_version": "1.6.8",
+  "captured_at": "2026-07-09",
+  "nodes_by_label": { "File": 4, "Function": 6 },
+  "imports": 2,
+  "extends": 0,
+  "implements": 0,
+  "calls_oracle": 2,
+  "calls_expected": 2,
+  "calls_by_reason_oracle": { "local-call": 2 },
+  "label_exceptions": {},
+  "notes": [
+    "Ambos os casos (Python: redefinicao top-level apos import; TS: const local aninhada dentro de uma funcao) resolvem para o binding LOCAL (shadow), nunca para o import -- confirmado byte-a-byte: mesmo par origem/alvo, mesmo reason 'local-call', em ambos os lados.",
+    "Um terceiro caso (parametro de funcao com o mesmo nome do import) foi tentado durante o design da fixture e DESCARTADO: nem Python nem TS/JS capturam parametros de funcao como DefFact/Binding (Tasks 1-4) -- 'shadow via parametro' nao exercita hard-shadow de verdade, so a lacuna ja conhecida de tipo/parametro; a chamada resolve para o IMPORT (nao para o parametro) em cartoengram nesse caso, o que teria sido uma falsa leitura de shadowing. Substituido pelo caso de const aninhada, que exercita a arvore de escopos aninhados de verdade."
+  ]
+}
