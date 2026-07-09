@@ -56,18 +56,22 @@ fn analyze_json_reports_counts() {
     // SP3 Task 12: `build.rs` não monta mais CALLS (nem same-file nem
     // cross-file) — a pipeline de resolução real (Tasks 5-11, orquestrada
     // por `pipeline::analyze`) substitui o tier-1 por nome. Nesta fixture
-    // (sem imports entre arquivos), a resolução real produz 7 CALLS: 6
+    // (sem imports entre arquivos), a resolução real produz 8 CALLS: 6
     // free-calls/receiver-bound same-file (top->helper, greet->top,
     // run->format, greet->decorate, shout->decorate, tick->log) + 1
     // `new App()` (boot->App, via free-call scope-chain + Class→Class
-    // fallback, já que App não tem constructor explícito). O antigo
+    // fallback, já que App não tem constructor explícito) + 1 HOTFIX
+    // (fast-follow SP3 #2, struct-literal Rust: `Engine { count: 0 }` em
+    // `main.rs` agora também é um call site implícito, main->Struct:Engine,
+    // via free-call scope-chain — mesmo mecanismo do `new App()` acima,
+    // ver `crates/ingest/src/languages.rs`/`parse.rs`). O antigo
     // `boot->run` (`new App().run()`) NÃO resolve mais — receiver composto
     // com `(` não é um dos 8 casos suportados por `receiver_calls`
     // (YAGNI documentado ali) nem alcançável pelo resolvedor genérico
     // (Passo 1 não encontra "run" léxicamente fora da classe App; Passo 2
     // não reconhece "new App()" como identificador) — mesmo diff já
     // refletido em `crates/ingest/tests/golden/edges.jsonl`.
-    assert!(edges.contains(&("CALLS".to_string(), 7)));
+    assert!(edges.contains(&("CALLS".to_string(), 8)));
 }
 
 #[test]
