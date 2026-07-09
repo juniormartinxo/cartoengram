@@ -859,6 +859,33 @@ mod tests {
         assert_eq!(out.not_handled_count, 0);
     }
 
+    // --- HOTFIX (fast-follow SP3 #2): Rust `struct_expression` (`Point {
+    // x: 1, y: 2 }`) — captura nova em `languages.rs`/`parse.rs`, ZERO
+    // mudança neste arquivo. Prova a alegação da investigação do SP3 (Task
+    // 13/2): uma vez que o site chega como `RefSite{Call, receiver:None,
+    // name:"Point"}`, `try_scope_chain` resolve pro Struct pela MESMA
+    // trilha de `new_expression` TS/JS (`ScopeTree::lookup("Point")` acha o
+    // Struct; como `NodeLabel::Struct != NodeLabel::Class`, não entra no
+    // branch de preferência por Constructor — aponta direto pro Struct) ---
+
+    #[test]
+    fn rust_struct_expression_free_call_resolves_to_struct_same_file() {
+        let f = facts(
+            Lang::Rust,
+            "struct Point {\n    x: i32,\n    y: i32,\n}\n\nfn make() {\n    Point { x: 1, y: 2 };\n}\n",
+        );
+        let point_idx = idx_of(&f, "Point") as u32;
+        let make_idx = idx_of(&f, "make") as u32;
+        let out = resolve_single_file(f);
+
+        assert_eq!(out.edges.len(), 1);
+        let e = &out.edges[0];
+        assert_eq!(e.target, point_idx);
+        assert_eq!(e.reason, "local-call");
+        assert_eq!(e.source, CallerId::Def(make_idx));
+        assert_eq!(out.not_handled_count, 0);
+    }
+
     // --- Achado de revisão (Important #3): `new Foo()` deve preferir o
     // Constructor EXPLÍCITO de Foo quando ele existe (pickConstructorOrClass
     // do oráculo), não apontar sempre pra Class ---

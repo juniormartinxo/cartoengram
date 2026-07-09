@@ -458,14 +458,23 @@ fn is_swallowed_intermediate(node: TsNode) -> bool {
 /// calls (`obj.m()`, `cfg.load()` — receiver = texto cru do subtree
 /// completo do campo receiver, incluindo cadeias compostas tipo
 /// `svc.api.get()` → `"svc.api"`, sem decompor), Rust scoped calls
-/// (`Api::new()` — receiver = texto do campo `path`) e TS/JS `new X(...)`
+/// (`Api::new()` — receiver = texto do campo `path`), TS/JS `new X(...)`
 /// (SP3 Task 10 — `cnode` é o campo `constructor` do próprio
 /// `new_expression`; tratado como mais um free call: sem receiver — a
 /// "forma construtora" é resolução em `resolve::free_calls`, não um
 /// receiver de verdade —, mas COM aridade real via o campo `arguments` do
-/// próprio `new_expression`).
+/// próprio `new_expression`) e Rust `struct_expression` (HOTFIX, fast-follow
+/// SP3 #2 — `cnode` é o campo `name` do próprio `struct_expression`; mesmo
+/// tratamento de free call sem receiver, mas SEM aridade: `struct_expression`
+/// não tem campo `arguments`, `child_by_field_name("arguments")` retorna
+/// `None` naturalmente, que é o comportamento correto).
 fn call_site_context<'a>(cnode: TsNode<'a>) -> (Option<TsNode<'a>>, Option<TsNode<'a>>) {
-    let is_call = |k: &str| matches!(k, "call" | "call_expression" | "new_expression");
+    let is_call = |k: &str| {
+        matches!(
+            k,
+            "call" | "call_expression" | "new_expression" | "struct_expression"
+        )
+    };
     let Some(parent) = cnode.parent() else {
         return (None, None);
     };
@@ -1316,10 +1325,21 @@ mod tests {
         // SP3 Task 3: `self.count += 1` (Write) e o `self.count` lido como
         // argumento de `log(...)` (Read) agora também aparecem em `refs`
         // (antes só existiam Call sites) — daí "count" aparecer 2x.
+        // HOTFIX (fast-follow SP3 #2): `Engine { count: 0 }` (struct-literal
+        // em `let mut e = Engine { count: 0 };`, linha 17) agora também é
+        // capturado como `RefSite::Call{name:"Engine", receiver:None}` — não
+        // existia até este hotfix (mesmo efeito colateral esperado e aceito
+        // documentado pela extensão análoga de `new_expression`, Task 10).
         let c: Vec<(&str, u32)> = f.refs.iter().map(|c| (c.name.as_str(), c.line)).collect();
         assert_eq!(
             c,
-            vec![("count", 7), ("count", 8), ("log", 8), ("tick", 18)]
+            vec![
+                ("count", 7),
+                ("count", 8),
+                ("log", 8),
+                ("Engine", 17),
+                ("tick", 18)
+            ]
         );
     }
 
@@ -2310,6 +2330,66 @@ mod tests {
                 (RefKind::Call, "f", None, Some(0), 24),
             ]
         );
+    }
+
+    // --- HOTFIX (fast-follow SP3 #2): `struct_expression` Rust (`Point { x:
+    // 1, y: 2 }`) como call site implícito — mirror exato do padrão
+    // `new_expression` da Task 10 (ver `typescript_new_expression_is_
+    // receiverless_call_with_arity` acima e docstring de `languages.rs`).
+    // Confirmado empiricamente via `to_sexp()` real (probe descartável,
+    // revertido antes deste commit): `Point { x: 1, y: 2 }` ⇒
+    // `struct_expression name: (type_identifier) body: (field_initializer_
+    // list ...)` — SEM campo `arguments` (structs usam `field_initializer_
+    // list`, não posicional), então `arg_count` fica `None` (aridade
+    // desconhecida, não elimina candidatos — mesma convenção já usada em
+    // todo o pipeline). Sem receiver (é uma "forma construtora", igual
+    // `new_expression`) — a resolução de fato ("Point" aponta pro Struct)
+    // acontece em `resolve::free_calls::try_scope_chain`, sem NENHUMA
+    // mudança nesse arquivo (ver teste de integração em `free_calls.rs`).
+
+    #[test]
+    fn rust_struct_expression_is_receiverless_call_no_arity() {
+        let f = facts(
+            Lang::Rust,
+            "struct Point {\n    x: i32,\n    y: i32,\n}\n\nfn make() {\n    Point { x: 1, y: 2 };\n}\n",
+        );
+        let calls: Vec<RefTuple<'_>> = f
+            .refs
+            .iter()
+            .filter(|r| r.kind == RefKind::Call)
+            .map(ref_tuple)
+            .collect();
+        assert_eq!(calls, vec![(RefKind::Call, "Point", None, None, 7)]);
+    }
+
+    #[test]
+    fn rust_struct_expression_assigned_to_variable_is_call() {
+        let f = facts(
+            Lang::Rust,
+            "struct Point {\n    x: i32,\n    y: i32,\n}\n\nfn make() {\n    let p = Point { x: 1, y: 2 };\n}\n",
+        );
+        let calls: Vec<RefTuple<'_>> = f
+            .refs
+            .iter()
+            .filter(|r| r.kind == RefKind::Call)
+            .map(ref_tuple)
+            .collect();
+        assert_eq!(calls, vec![(RefKind::Call, "Point", None, None, 7)]);
+    }
+
+    #[test]
+    fn rust_empty_struct_expression_is_call() {
+        let f = facts(
+            Lang::Rust,
+            "struct Empty;\n\nfn make() {\n    Empty {};\n}\n",
+        );
+        let calls: Vec<RefTuple<'_>> = f
+            .refs
+            .iter()
+            .filter(|r| r.kind == RefKind::Call)
+            .map(ref_tuple)
+            .collect();
+        assert_eq!(calls, vec![(RefKind::Call, "Empty", None, None, 4)]);
     }
 
     #[test]

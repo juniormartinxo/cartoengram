@@ -109,6 +109,25 @@ const JS_QUERY: &str = r#"
 (member_expression) @access.node
 "#;
 
+// `(struct_expression name: (type_identifier) @call.name)` (HOTFIX,
+// fast-follow SP3 #2): mirror exato do padrão `new_expression` acima (Task
+// 10) — extensão aditiva confirmada empiricamente via `to_sexp()` real
+// (`Point { x: 1, y: 2 }` ⇒ `struct_expression name: (type_identifier)
+// body: (field_initializer_list ...)`, mesmo campo `name:` de `struct_item`;
+// `Empty {}` casa igual, com `field_initializer_list` vazio). O oráculo
+// GitNexus trata struct-literal como call site implícito ao próprio Struct
+// (`@reference.call.constructor`); sem esta captura, `Point { .. }` não
+// gerava NENHUM `RefSite`. Reaproveita o MESMO `@call.name`/`cap_call` das
+// chamadas normais (nenhuma capture nova) — `call_site_context` (`parse.rs`)
+// foi estendido em paralelo pra tratar o pai `struct_expression` como mais
+// um free call: sem receiver, e SEM aridade (`struct_expression` não tem
+// campo `arguments` — structs usam `field_initializer_list`, não
+// posicional — `parent.child_by_field_name("arguments")` retorna `None`
+// naturalmente, o que já é o comportamento CORRETO: aridade desconhecida,
+// não elimina candidatos, mesma Opção A usada em todo o pipeline).
+// `free_calls.rs::try_scope_chain` resolve o nome pro Struct SEM nenhuma
+// mudança de lógica (não filtra por label; só prefere Constructor quando o
+// binding é `NodeLabel::Class`, e Struct não é Class).
 const RS_QUERY: &str = r#"
 (function_item name: (identifier) @name) @definition.function
 (struct_item name: (type_identifier) @name) @definition.struct
@@ -118,6 +137,7 @@ const RS_QUERY: &str = r#"
 (call_expression function: (identifier) @call.name)
 (call_expression function: (field_expression field: (field_identifier) @call.name))
 (call_expression function: (scoped_identifier name: (identifier) @call.name))
+(struct_expression name: (type_identifier) @call.name)
 (use_declaration) @import.stmt
 (field_expression) @access.node
 (impl_item trait: (type_identifier) @impl.trait type: (type_identifier) @impl.self)
