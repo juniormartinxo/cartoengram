@@ -144,9 +144,9 @@ fn total_import_binding_attempts(facts: &[FileFacts]) -> u32 {
         .map(|imp| match imp.kind {
             ImportKind::Named | ImportKind::Alias | ImportKind::Reexport => imp.names.len() as u32,
             ImportKind::Namespace | ImportKind::Wildcard => 1,
-            ImportKind::DynamicResolved | ImportKind::SideEffect | ImportKind::DynamicUnresolved => {
-                0
-            }
+            ImportKind::DynamicResolved
+            | ImportKind::SideEffect
+            | ImportKind::DynamicUnresolved => 0,
         })
         .sum()
 }
@@ -347,13 +347,37 @@ pub fn analyze(
         );
     }
     for e in &receiver_out.edges {
-        add_caller_edge(&mut graph, &maps, e.source, e.target, e.ty, e.confidence, e.reason);
+        add_caller_edge(
+            &mut graph,
+            &maps,
+            e.source,
+            e.target,
+            e.ty,
+            e.confidence,
+            e.reason,
+        );
     }
     for e in &free_out.edges {
-        add_caller_edge(&mut graph, &maps, e.source, e.target, e.ty, e.confidence, e.reason);
+        add_caller_edge(
+            &mut graph,
+            &maps,
+            e.source,
+            e.target,
+            e.ty,
+            e.confidence,
+            e.reason,
+        );
     }
     for e in &lookup_out.edges {
-        add_caller_edge(&mut graph, &maps, e.source, e.target, e.ty, e.confidence, e.reason);
+        add_caller_edge(
+            &mut graph,
+            &maps,
+            e.source,
+            e.target,
+            e.ty,
+            e.confidence,
+            e.reason,
+        );
     }
     for e in &mro_meta_out.edges {
         add_def_edge(
@@ -369,8 +393,7 @@ pub fn analyze(
     // IMPORTS: pares (from_file, to_file) já dedupados por `finalize_imports`
     // — confidence 1.0, reason por linguagem do arquivo IMPORTADOR.
     for &(from, to) in &import_graph.import_edges {
-        let (Some(&Some(src)), Some(&Some(dst))) =
-            (file_node_ids.get(from), file_node_ids.get(to))
+        let (Some(&Some(src)), Some(&Some(dst))) = (file_node_ids.get(from), file_node_ids.get(to))
         else {
             continue;
         };

@@ -19,13 +19,11 @@ fn ctx(dest: &Path, registry: &Path) -> PersistContext {
 }
 
 fn count(conn: &Connection, q: &str) -> String {
-    let result = conn.query(q).unwrap();
-    let mut out = String::new();
-    for row in result {
-        out = format!("{:?}", row[0]);
-        break;
-    }
-    out
+    let mut result = conn.query(q).unwrap();
+    result
+        .next()
+        .map(|row| format!("{:?}", row[0]))
+        .unwrap_or_default()
 }
 
 #[test]

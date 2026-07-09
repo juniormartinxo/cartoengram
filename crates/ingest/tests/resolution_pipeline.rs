@@ -55,9 +55,7 @@ fn find_node<'a>(g: &'a KnowledgeGraph, label: NodeLabel, file: &str, name: &str
     g.nodes()
         .iter()
         .find(|n| {
-            n.label == label
-                && g.strings().get(n.file) == file
-                && g.strings().get(n.name) == name
+            n.label == label && g.strings().get(n.file) == file && g.strings().get(n.name) == name
         })
         .unwrap_or_else(|| panic!("nó {label:?} '{name}' não encontrado em {file}"))
 }
@@ -75,7 +73,10 @@ fn has_edge(
     reason: &str,
 ) -> bool {
     g.edges_of_type(ty).any(|e| {
-        e.source == src && e.target == dst && e.confidence == confidence && g.strings().get(e.reason) == reason
+        e.source == src
+            && e.target == dst
+            && e.confidence == confidence
+            && g.strings().get(e.reason) == reason
     })
 }
 

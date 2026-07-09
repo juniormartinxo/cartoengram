@@ -81,7 +81,7 @@ Ganhos na mesma ordem de grandeza do SP-Bench original (7-20x/3.7-10.6x) — a v
 
 ## 5. Testes
 
-`cargo test --workspace` (após o merge de todas as 14 tasks): 100% verde — 201+ testes no crate `ingest` (186 unit + 2 golden + 11 oracle + 2 resolution_pipeline), suíte completa do workspace sem falhas, `clippy`/`fmt` limpos (únicos warnings são pré-existentes de commits anteriores ao SP3, confirmados via `git blame` durante as revisões).
+`cargo test --workspace` (após o merge de todas as 14 tasks): 100% verde — 201+ testes no crate `ingest` (186 unit + 2 golden + 11 oracle + 2 resolution_pipeline), suíte completa do workspace sem falhas. `cargo clippy --workspace --all-targets`: **zero achados novos do SP3** — confirmado via `git merge-base --is-ancestor` que o único erro (`never_loop` em `crates/store/tests/persist.rs`) era pré-existente ao SP3; corrigido de passagem na revisão final de branch (`count()` agora usa `.next()` em vez de `for...break`), workspace fica limpo. `cargo fmt --check`: os 3 arquivos autorais do SP3 (`pipeline.rs`, `build.rs`, `resolution_pipeline.rs`) foram formatados na revisão final; a sujeira remanescente em `crates/bench/*`/`spike.rs` é pré-existente ao SP3 (herdada do SP-Bench/SP2), fora do escopo desta branch.
 
 ## 6. Conclusão
 

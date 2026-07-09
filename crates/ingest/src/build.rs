@@ -162,10 +162,7 @@ mod tests {
         // `Call` que colidiria por nome com uma def de OUTRO arquivo, se o
         // pass tier-1 ainda existisse) é ignorado por completo.
         let mut g = KnowledgeGraph::new();
-        let files = vec![
-            scanned("a.py", Lang::Python),
-            scanned("b.py", Lang::Python),
-        ];
+        let files = vec![scanned("a.py", Lang::Python), scanned("b.py", Lang::Python)];
         build_structure(&mut g, &files);
         let facts = vec![
             FileFacts {
@@ -208,11 +205,17 @@ mod tests {
         // dentro do arquivo) — mesma convenção de
         // `resolve::heritage::file_def_offsets`.
         assert_eq!(def_ids.len(), 3);
-        assert_eq!(g.strings().get(g.node(def_ids[0]).uid), "Function:a.py:top@1");
+        assert_eq!(
+            g.strings().get(g.node(def_ids[0]).uid),
+            "Function:a.py:top@1"
+        );
         assert_eq!(
             g.strings().get(g.node(def_ids[1]).uid),
             "Function:a.py:helper@4"
         );
-        assert_eq!(g.strings().get(g.node(def_ids[2]).uid), "Method:b.py:greet@8");
+        assert_eq!(
+            g.strings().get(g.node(def_ids[2]).uid),
+            "Method:b.py:greet@8"
+        );
     }
 }
