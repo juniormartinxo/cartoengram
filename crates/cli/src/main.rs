@@ -42,6 +42,8 @@ enum Cmd {
     },
     /// Lista os repositórios já indexados (registro global).
     List,
+    /// Servidor MCP (stdio) sobre os índices .cartoengram.
+    Mcp,
 }
 
 /// Pico de RSS via /proc/self/status (Linux); None em outras plataformas.
@@ -246,6 +248,8 @@ fn run() -> anyhow::Result<()> {
             let entries = list_repos(&registry_dir()).context("lendo registro global")?;
             print_list(&entries);
         }
+        // stdout é o canal JSON-RPC do MCP: nada pode ser impresso aqui.
+        Cmd::Mcp => cartoengram_mcp::run_stdio_server().context("servidor MCP")?,
     }
     Ok(())
 }

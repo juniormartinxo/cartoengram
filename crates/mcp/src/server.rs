@@ -11,13 +11,18 @@ use rmcp::{
         wrapper::Parameters,
     },
     model::{
-        CallToolResult, ContentBlock, Implementation, PromptMessage, Role, ServerCapabilities,
-        ServerInfo,
+        CallToolResult, ContentBlock, Implementation, ListResourceTemplatesResult,
+        ListResourcesResult, PaginatedRequestParams, PromptMessage,
+        ReadResourceRequestParams, ReadResourceResult, Resource, ResourceContents,
+        ResourceTemplate, Role, ServerCapabilities, ServerInfo,
     },
-    prompt, prompt_handler, prompt_router, schemars, tool, tool_handler, tool_router,
+    prompt, prompt_handler, prompt_router, schemars,
+    service::{RequestContext, RoleServer},
+    tool, tool_handler, tool_router,
 };
 
 use crate::repos::RepoManager;
+use crate::resources;
 use crate::tools;
 
 #[derive(Clone)]
@@ -272,11 +277,78 @@ impl CartoServer {
 #[tool_handler]
 #[prompt_handler]
 impl ServerHandler for CartoServer {
+    async fn list_resources(
+        &self,
+        _request: Option<PaginatedRequestParams>,
+        _context: RequestContext<RoleServer>,
+    ) -> Result<ListResourcesResult, rmcp::ErrorData> {
+        let mut result = ListResourcesResult::default();
+        result.resources = vec![
+            Resource::new(resources::URI_REPOS, "All Indexed Repositories")
+                .with_description(
+                    "List of all indexed repos with stats. Read this first to discover repos.",
+                )
+                .with_mime_type("text/yaml"),
+            Resource::new(resources::URI_SETUP, "cartoengram Setup Content")
+                .with_description("AGENTS.md-style content for all indexed repos (onboarding).")
+                .with_mime_type("text/markdown"),
+        ];
+        Ok(result)
+    }
+
+    async fn list_resource_templates(
+        &self,
+        _request: Option<PaginatedRequestParams>,
+        _context: RequestContext<RoleServer>,
+    ) -> Result<ListResourceTemplatesResult, rmcp::ErrorData> {
+        let mut result = ListResourceTemplatesResult::default();
+        result.resource_templates = vec![
+            {
+                let mut t = ResourceTemplate::new("cartoengram://repo/{name}/context", "Repo Overview");
+                t.description =
+                    Some("Codebase stats, staleness check and available tools/resources".into());
+                t.mime_type = Some("text/yaml".into());
+                t
+            },
+            {
+                let mut t = ResourceTemplate::new("cartoengram://repo/{name}/schema", "Graph Schema");
+                t.description = Some("Node/edge schema for Cypher queries".into());
+                t.mime_type = Some("text/yaml".into());
+                t
+            },
+        ];
+        Ok(result)
+    }
+
+    async fn read_resource(
+        &self,
+        request: ReadResourceRequestParams,
+        _context: RequestContext<RoleServer>,
+    ) -> Result<ReadResourceResult, rmcp::ErrorData> {
+        // Paridade com o oráculo: falha vira TEXTO de erro no contents (o
+        // agente lê a mensagem acionável), nunca crash de protocolo.
+        let (text, mime) = match resources::read(&self.mgr, &request.uri).await {
+            Ok(text) => {
+                let mime = if request.uri == resources::URI_SETUP {
+                    "text/markdown"
+                } else {
+                    "text/yaml"
+                };
+                (text, mime)
+            }
+            Err(e) => (format!("error: {e:#}"), "text/plain"),
+        };
+        Ok(ReadResourceResult::new(vec![
+            ResourceContents::text(text, request.uri).with_mime_type(mime),
+        ]))
+    }
+
     fn get_info(&self) -> ServerInfo {
         let mut info = ServerInfo::new(
             ServerCapabilities::builder()
                 .enable_tools()
                 .enable_prompts()
+                .enable_resources()
                 .build(),
         )
             .with_instructions(

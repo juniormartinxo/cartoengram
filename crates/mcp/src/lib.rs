@@ -7,6 +7,7 @@
 //! escrever em stdout — avisos e logs vão para stderr.
 
 pub mod repos;
+pub mod resources;
 pub mod server;
 pub mod staleness;
 mod tools;

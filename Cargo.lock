@@ -157,6 +157,7 @@ dependencies = [
  "anyhow",
  "cartoengram-graph",
  "cartoengram-ingest",
+ "cartoengram-mcp",
  "cartoengram-store",
  "clap",
  "serde_json",
