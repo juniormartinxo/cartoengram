@@ -3,53 +3,7 @@
 
 mod common;
 
-use rmcp::ServiceExt;
-use rmcp::model::CallToolRequestParams;
-
-/// Sobe o servidor real (registry/cwd de teste) + client in-process.
-async fn start(
-    registry: &std::path::Path,
-    cwd: &std::path::Path,
-) -> (
-    rmcp::service::RunningService<rmcp::RoleClient, ()>,
-    tokio::task::JoinHandle<()>,
-) {
-    let (server_io, client_io) = tokio::io::duplex(1 << 20);
-    let registry = registry.to_path_buf();
-    let cwd = cwd.to_path_buf();
-    let server = tokio::spawn(async move {
-        let service = cartoengram_mcp::server::CartoServer::new(registry, cwd)
-            .serve(server_io)
-            .await
-            .unwrap();
-        let _ = service.waiting().await;
-    });
-    let client = ().serve(client_io).await.unwrap();
-    (client, server)
-}
-
-/// Chama uma tool e devolve (is_error, texto do primeiro content).
-async fn call(
-    client: &rmcp::service::RunningService<rmcp::RoleClient, ()>,
-    name: &str,
-    args: serde_json::Value,
-) -> (bool, String) {
-    let mut params = CallToolRequestParams::new(name.to_string());
-    if let serde_json::Value::Object(map) = args {
-        params = params.with_arguments(map);
-    }
-    let res = client.call_tool(params).await.unwrap();
-    let v = serde_json::to_value(&res).unwrap();
-    let is_error = v["isError"].as_bool().unwrap_or(false);
-    let text = v["content"][0]["text"].as_str().unwrap_or("").to_string();
-    (is_error, text)
-}
-
-/// Payload JSON = texto antes do next-step hint.
-fn payload(text: &str) -> serde_json::Value {
-    let json_part = text.split("\n\n---\n").next().unwrap();
-    serde_json::from_str(json_part).unwrap_or_else(|e| panic!("payload não é JSON: {e}\n{text}"))
-}
+use common::{call, payload, start};
 
 #[tokio::test]
 async fn list_repos_pagination_and_stats() {

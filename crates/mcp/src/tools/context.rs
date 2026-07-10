@@ -1,0 +1,151 @@
+//! `context`: visão 360° de um símbolo — referências incoming/outgoing
+//! categorizadas por tipo de aresta, com counts (spec §5). Sem participação
+//! em processes (M5, campo omitido).
+
+use super::resolve::{Resolved, resolve_symbol, unresolved_payload};
+use crate::repos::{RepoManager, run_query};
+use cartoengram_store::cypher_str_escape;
+use rmcp::schemars;
+use serde_json::json;
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+#[derive(serde::Deserialize, schemars::JsonSchema)]
+pub struct ContextArgs {
+    /// Symbol name (e.g. "validateUser", "AuthService").
+    #[serde(default)]
+    pub name: Option<String>,
+    /// Direct symbol UID from prior tool results (zero-ambiguity lookup).
+    #[serde(default)]
+    pub uid: Option<String>,
+    /// File path suffix to disambiguate common names.
+    #[serde(default)]
+    pub file_path: Option<String>,
+    /// Kind filter to disambiguate (e.g. 'Function', 'Class', 'Method').
+    #[serde(default)]
+    pub kind: Option<String>,
+    /// Include full symbol source code (default false).
+    #[serde(default)]
+    pub include_content: Option<bool>,
+    /// Indexed repository name or path. Omit if only one repo is indexed.
+    #[serde(default)]
+    pub repo: Option<String>,
+}
+
+/// Categoria de uma aresta no payload (`other` é catch-all explícito — nenhuma
+/// aresta fica invisível).
+fn category(edge_type: &str) -> &'static str {
+    match edge_type {
+        "CALLS" => "calls",
+        "IMPORTS" => "imports",
+        "EXTENDS" => "extends",
+        "IMPLEMENTS" => "implements",
+        "HAS_METHOD" => "has_method",
+        "HAS_PROPERTY" => "has_property",
+        "ACCESSES" => "accesses",
+        "METHOD_OVERRIDES" => "method_overrides",
+        "METHOD_IMPLEMENTS" => "method_implements",
+        _ => "other",
+    }
+}
+
+/// Agrupa as linhas (r.type, r.confidence, r.reason, m.id, m.name, m.filePath,
+/// m.startLine) em categorias JSON.
+fn categorize(rows: &[Vec<serde_json::Value>]) -> BTreeMap<&'static str, Vec<serde_json::Value>> {
+    let mut by_cat: BTreeMap<&'static str, Vec<serde_json::Value>> = BTreeMap::new();
+    for row in rows {
+        let edge_type = row[0].as_str().unwrap_or("");
+        let cat = category(edge_type);
+        let uid = row[3].as_str().unwrap_or("");
+        let kind = uid.split(':').next().unwrap_or("");
+        let mut r = json!({
+            "uid": uid,
+            "name": row[4],
+            "kind": kind,
+            "filePath": row[5],
+            "line": row[6],
+            "confidence": row[1],
+        });
+        if let Some(reason) = row[2].as_str() {
+            if !reason.is_empty() {
+                r["reason"] = json!(reason);
+            }
+        }
+        if cat == "other" {
+            r["type"] = json!(edge_type);
+        }
+        by_cat.entry(cat).or_default().push(r);
+    }
+    by_cat
+}
+
+fn to_json_with_counts(
+    by_cat: BTreeMap<&'static str, Vec<serde_json::Value>>,
+) -> (serde_json::Value, serde_json::Value) {
+    let counts: serde_json::Value = by_cat
+        .iter()
+        .map(|(k, v)| (k.to_string(), json!(v.len())))
+        .collect::<serde_json::Map<_, _>>()
+        .into();
+    let refs: serde_json::Value = by_cat
+        .into_iter()
+        .map(|(k, v)| (k.to_string(), json!(v)))
+        .collect::<serde_json::Map<_, _>>()
+        .into();
+    (refs, counts)
+}
+
+pub async fn run(mgr: &RepoManager, args: ContextArgs) -> anyhow::Result<serde_json::Value> {
+    let repo = mgr.resolve(args.repo.as_deref())?;
+    let resolved = resolve_symbol(
+        &repo.handle,
+        args.name.as_deref(),
+        args.uid.as_deref(),
+        args.file_path.as_deref(),
+        args.kind.as_deref(),
+    )
+    .await?;
+    if let Some(payload) = unresolved_payload(&resolved) {
+        return Ok(payload);
+    }
+    let Resolved::One(symbol) = resolved else {
+        unreachable!("unresolved_payload cobre os outros casos");
+    };
+
+    let uid_esc = cypher_str_escape(&symbol.uid);
+    let table = &symbol.kind;
+    const REF_COLS: &str = "r.type, r.confidence, r.reason, m.id, m.name, m.filePath, m.startLine";
+
+    let outgoing = run_query(
+        Arc::clone(&repo.handle),
+        format!("MATCH (n:`{table}` {{id: '{uid_esc}'}})-[r:CodeRelation]->(m) RETURN {REF_COLS}"),
+    )
+    .await?;
+    let incoming = run_query(
+        Arc::clone(&repo.handle),
+        format!("MATCH (n:`{table}` {{id: '{uid_esc}'}})<-[r:CodeRelation]-(m) RETURN {REF_COLS}"),
+    )
+    .await?;
+
+    let (out_refs, out_counts) = to_json_with_counts(categorize(&outgoing.rows));
+    let (in_refs, in_counts) = to_json_with_counts(categorize(&incoming.rows));
+
+    let mut symbol_json = symbol.to_json();
+    if args.include_content.unwrap_or(false) {
+        let rows = run_query(
+            Arc::clone(&repo.handle),
+            format!("MATCH (n:`{table}` {{id: '{uid_esc}'}}) RETURN n.content"),
+        )
+        .await?;
+        if let Some(content) = rows.rows.first().and_then(|r| r.first()) {
+            symbol_json["content"] = content.clone();
+        }
+    }
+
+    Ok(json!({
+        "symbol": symbol_json,
+        "incoming": in_refs,
+        "outgoing": out_refs,
+        "counts": { "incoming": in_counts, "outgoing": out_counts },
+    }))
+}

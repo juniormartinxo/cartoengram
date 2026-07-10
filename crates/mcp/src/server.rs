@@ -42,6 +42,13 @@ fn next_step_hint(tool: &str, repo: Option<&str>) -> String {
             "To explore a result symbol, use context({{name: \"<name>\"{repo_param}}}). \
              For the graph schema, READ cartoengram://repo/{{name}}/schema."
         ),
+        "context" => format!(
+            "If planning changes, use impact({{target: \"<name>\", direction: \"upstream\"{repo_param}}}) \
+             to check the blast radius."
+        ),
+        "trace" => format!(
+            "To inspect any hop in depth, use context({{uid: \"<hop uid>\"{repo_param}}})."
+        ),
         _ => String::new(),
     };
     if body.is_empty() {
@@ -109,6 +116,39 @@ impl CartoServer {
     ) -> Result<CallToolResult, rmcp::ErrorData> {
         let repo = args.repo.clone();
         to_result("query", repo.as_deref(), tools::query::run(&self.mgr, args).await)
+    }
+
+    #[tool(
+        description = "360-degree view of a single code symbol: categorized incoming/outgoing \
+        references (calls, imports, extends, implements, has_method, has_property, accesses, \
+        method_overrides, method_implements, other) with confidence, plus counts. \
+        Ambiguous names return ranked candidates (never a silent pick) — use `uid` for \
+        zero-ambiguity lookup, or narrow with `file_path`/`kind`. Unknown names return \
+        found:false with suggestions. Process participation arrives with M5. \
+        AFTER THIS: use impact() if planning changes."
+    )]
+    async fn context(
+        &self,
+        Parameters(args): Parameters<tools::context::ContextArgs>,
+    ) -> Result<CallToolResult, rmcp::ErrorData> {
+        let repo = args.repo.clone();
+        to_result("context", repo.as_deref(), tools::context::run(&self.mgr, args).await)
+    }
+
+    #[tool(
+        description = "Find the shortest directed path between two symbols over CALLS and \
+        HAS_METHOD edges. Answers 'how does A reach B?' in one call: ordered hops with \
+        file:line plus an aligned edges[] with type and confidence. When no path exists, \
+        reports the furthest reachable node (and truncated:true if the traversal cap was \
+        hit). Both endpoints are required in v1 (cross-repo destination traces are out of \
+        scope). Ambiguous endpoints return candidates tagged with which:'from'|'to'."
+    )]
+    async fn trace(
+        &self,
+        Parameters(args): Parameters<tools::trace::TraceArgs>,
+    ) -> Result<CallToolResult, rmcp::ErrorData> {
+        let repo = args.repo.clone();
+        to_result("trace", repo.as_deref(), tools::trace::run(&self.mgr, args).await)
     }
 
     #[tool(

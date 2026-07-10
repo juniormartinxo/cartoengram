@@ -2,9 +2,12 @@
 //! `anyhow::Result<serde_json::Value>`; o server.rs serializa (JSON pretty),
 //! anexa o next-step hint e mapeia `Err` para resultado `is_error`.
 
+pub mod context;
 pub mod cypher;
 pub mod list_repos;
 pub mod query;
+pub mod resolve;
+pub mod trace;
 
 /// Valida um inteiro num range fechado — REJEITA fora do range (não clampa),
 /// paridade com o oráculo (`list_repos` #2119).
