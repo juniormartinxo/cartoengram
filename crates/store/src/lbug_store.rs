@@ -78,7 +78,7 @@ pub struct PersistStats {
 /// <500MB da spec SP2 — reverificado empiricamente contra zellij (com o
 /// guard do Task 1 ativo) e contra GitNexus (não-regressão) neste mesmo
 /// hotfix; ver `.superpowers/sdd/task-2-report.md` para os números medidos.
-const BUFFER_POOL_SIZE_BYTES: u64 = 224 * 1024 * 1024;
+pub const BUFFER_POOL_SIZE_BYTES: u64 = 224 * 1024 * 1024;
 
 /// Máximo de threads usados pelo engine lbug para executar queries/COPY.
 ///
@@ -88,7 +88,7 @@ const BUFFER_POOL_SIZE_BYTES: u64 = 224 * 1024 * 1024;
 /// acima) para manter margem confortável sob o orçamento de RSS de <500MB —
 /// ver `.superpowers/sdd/task-7-fix-report.md` §Fix 2 (não degradou o
 /// `persist_ms`, medido antes/depois).
-const MAX_NUM_THREADS: u64 = 2;
+pub const MAX_NUM_THREADS: u64 = 2;
 
 /// Escapa aspas simples para uso dentro de um literal string Cypher (`'...'`)
 /// nas queries `COPY ... FROM '<path>'` abaixo. `dest_dir` (e portanto os

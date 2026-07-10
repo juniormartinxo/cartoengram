@@ -40,6 +40,30 @@ const SYMBOL_TABLES: &[&str] = &[
     "Section",
 ];
 
+/// Tabelas estruturais/agregadas que NÃO são símbolos de código nomeados —
+/// exclusão usada por `symbol_tables()`. `Section` fica de fora da busca de
+/// símbolos: é nó de documento (markdown), não código.
+const NON_SYMBOL_TABLES: &[&str] = &[
+    "File",
+    "Folder",
+    "Community",
+    "Process",
+    "Route",
+    "Tool",
+    "Section",
+];
+
+/// Tabelas onde vivem símbolos de código consultáveis (SP4: busca e resolução
+/// de símbolos do MCP). Derivada de `NODE_TABLE_DDL` menos `NON_SYMBOL_TABLES`
+/// — derivação programática para não sofrer drift com o DDL.
+pub fn symbol_tables() -> Vec<&'static str> {
+    NODE_TABLE_DDL
+        .iter()
+        .map(|(name, _)| *name)
+        .filter(|n| !NON_SYMBOL_TABLES.contains(n))
+        .collect()
+}
+
 // concat! não aceita const &str — DDLs são montados uma vez em LazyLock.
 pub static NODE_TABLE_DDL: LazyLock<Vec<(&'static str, String)>> = LazyLock::new(|| {
     let t = |name: &'static str, cols: &str| (name, format!("CREATE NODE TABLE `{name}` ({cols})"));
