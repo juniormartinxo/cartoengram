@@ -9,10 +9,12 @@ rust-version.workspace = true
 anyhow = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
+cartoengram-store = { workspace = true }
 rmcp = { version = "=2.2.0", features = ["transport-io"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
 
 [dev-dependencies]
+cartoengram-ingest = { workspace = true }
 rmcp = { version = "=2.2.0", features = ["transport-io", "client"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "io-util"] }
 tempfile = { workspace = true }
