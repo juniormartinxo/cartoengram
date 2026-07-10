@@ -68,6 +68,12 @@ impl RepoManager {
         self.reopens.load(Ordering::Relaxed)
     }
 
+    /// Entradas do registry global (para `list_repos`/resources) — registry
+    /// ausente é `[]`, nunca erro.
+    pub fn registry_entries(&self) -> Result<Vec<RegistryEntry>> {
+        cartoengram_store::list_repos(&self.registry_dir).context("lendo registry global")
+    }
+
     /// Resolve `repo` (nome ou path) contra o registry; omitido → único
     /// indexado, ou o repo cujo path é ancestral do cwd do servidor.
     pub fn resolve(&self, repo: Option<&str>) -> Result<RepoRef> {

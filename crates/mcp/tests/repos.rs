@@ -1,39 +1,12 @@
 //! Task 3 (SP4): RepoManager (resolução via registry + reopen-on-swap) e
 //! staleness (lastCommit vs HEAD).
 
-use cartoengram_ingest::{AnalyzeOptions, analyze};
+mod common;
+
 use cartoengram_mcp::repos::RepoManager;
 use cartoengram_mcp::staleness;
-use cartoengram_store::{PersistContext, persist};
-use std::path::{Path, PathBuf};
-
-const FIXTURE_FILES: &[&str] = &["a.py", "lib.ts", "comp.tsx", "app.js", "main.rs"];
-
-fn fixture() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../ingest/tests/fixture")
-}
-
-/// Copia a fixture para `root` e indexa com o layout de produção
-/// (`<root>/.cartoengram`), registrando em `registry`.
-fn index_repo(root: &Path, registry: &Path, name: &str) {
-    std::fs::create_dir_all(root).unwrap();
-    for f in FIXTURE_FILES {
-        std::fs::copy(fixture().join(f), root.join(f)).unwrap();
-    }
-    let (graph, _) = analyze(root, &AnalyzeOptions::default()).unwrap();
-    persist(
-        &graph,
-        &PersistContext {
-            repo_root: root.to_path_buf(),
-            dest_dir: root.join(".cartoengram"),
-            repo_name: name.into(),
-            last_commit: cartoengram_store::git_head(root),
-            registry_dir: registry.to_path_buf(),
-            fail_before_swap: false,
-        },
-    )
-    .unwrap();
-}
+use common::index_repo;
+use std::path::Path;
 
 fn count_files(mgr: &RepoManager, repo: Option<&str>) -> serde_json::Value {
     let r = mgr.resolve(repo).unwrap();
