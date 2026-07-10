@@ -1,0 +1,202 @@
+//! Task 6 (SP4): tools `impact` (blast radius por níveis) e `detect_changes`
+//! (git diff → símbolos + callers diretos) + prompt `detect_impact` — spec §5.
+//!
+//! Grafo da fixture (golden): greet -CALLS-> top -CALLS-> helper (0.85).
+
+mod common;
+
+use common::{call, payload, start};
+use std::path::Path;
+
+async fn fixture_server() -> (tempfile::TempDir, common::Client, tokio::task::JoinHandle<()>) {
+    let tmp = tempfile::tempdir().unwrap();
+    let registry = tmp.path().join("registry");
+    common::index_repo(&tmp.path().join("fixa"), &registry, "fixa");
+    let (client, server) = start(&registry, tmp.path()).await;
+    (tmp, client, server)
+}
+
+#[tokio::test]
+async fn impact_bydepth_risk_summary_and_validation() {
+    let (_tmp, client, server) = fixture_server().await;
+
+    // upstream de helper: d1 = [top] via CALLS, d2 = [greet]
+    let (err, text) = call(
+        &client,
+        "impact",
+        serde_json::json!({"target": "helper", "direction": "upstream", "maxDepth": 2}),
+    )
+    .await;
+    assert!(!err, "{text}");
+    let p = payload(&text);
+    assert_eq!(p["target"]["name"], "helper");
+    assert_eq!(p["risk"], "LOW");
+    assert_eq!(p["summary"]["directCount"], 1);
+    assert_eq!(p["summary"]["totalCount"], 2);
+    assert_eq!(p["summary"]["maxDepthReached"], 2);
+    assert_eq!(p["byDepthCounts"]["1"], 1);
+    assert_eq!(p["byDepthCounts"]["2"], 1);
+    assert_eq!(p["byDepth"]["1"][0]["name"], "top");
+    assert_eq!(p["byDepth"]["1"][0]["via"]["type"], "CALLS");
+    assert_eq!(p["byDepth"]["1"][0]["via"]["confidence"], 0.85);
+    assert_eq!(p["byDepth"]["2"][0]["name"], "greet");
+    // campos de M5 são OMITIDOS, não enviados vazios
+    assert!(p.get("affected_processes").is_none());
+    assert!(p.get("affected_modules").is_none());
+
+    // summaryOnly omite byDepth mas mantém byDepthCounts
+    let (err, text) = call(
+        &client,
+        "impact",
+        serde_json::json!({"target": "helper", "direction": "upstream", "summaryOnly": true}),
+    )
+    .await;
+    assert!(!err);
+    let p = payload(&text);
+    assert!(p.get("byDepth").is_none(), "{p}");
+    assert_eq!(p["byDepthCounts"]["1"], 1);
+
+    // downstream de greet (a.py): d1 = [top], d2 = [helper]
+    let (err, text) = call(
+        &client,
+        "impact",
+        serde_json::json!({"target": "greet", "file_path": "a.py",
+                           "direction": "downstream", "maxDepth": 2}),
+    )
+    .await;
+    assert!(!err, "{text}");
+    let p = payload(&text);
+    assert_eq!(p["byDepth"]["1"][0]["name"], "top");
+    assert_eq!(p["byDepth"]["2"][0]["name"], "helper");
+
+    // relationTypes desconhecido → erro listando os válidos
+    let (err, text) = call(
+        &client,
+        "impact",
+        serde_json::json!({"target": "helper", "direction": "upstream",
+                           "relationTypes": ["NOPE"]}),
+    )
+    .await;
+    assert!(err && text.contains("CALLS"), "{text}");
+
+    // direction inválida → erro
+    let (err, _) = call(
+        &client,
+        "impact",
+        serde_json::json!({"target": "helper", "direction": "sideways"}),
+    )
+    .await;
+    assert!(err);
+
+    let _ = client.cancel().await;
+    server.abort();
+}
+
+fn git(root: &Path, args: &[&str]) {
+    let out = std::process::Command::new("git")
+        .args(args)
+        .current_dir(root)
+        .env("GIT_AUTHOR_NAME", "t")
+        .env("GIT_AUTHOR_EMAIL", "t@t")
+        .env("GIT_COMMITTER_NAME", "t")
+        .env("GIT_COMMITTER_EMAIL", "t@t")
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "git {args:?}: {out:?}");
+}
+
+#[tokio::test]
+async fn detect_changes_maps_diff_to_symbols_with_callers() {
+    let tmp = tempfile::tempdir().unwrap();
+    let registry = tmp.path().join("registry");
+    let root = tmp.path().join("fixa");
+
+    // repo git ANTES do index (lastCommit = HEAD no cartoengram.json)
+    std::fs::create_dir_all(&root).unwrap();
+    for f in common::FIXTURE_FILES {
+        std::fs::copy(common::fixture().join(f), root.join(f)).unwrap();
+    }
+    git(&root, &["init", "-q"]);
+    git(&root, &["add", "."]);
+    git(&root, &["commit", "-q", "-m", "c1"]);
+    common::index_repo(&root, &registry, "fixa");
+
+    // edição não-commitada dentro do corpo de `top` (linha 2 de a.py)
+    let a_py = std::fs::read_to_string(root.join("a.py")).unwrap();
+    std::fs::write(
+        root.join("a.py"),
+        a_py.replace("    return helper(x)", "    return helper(x + 0)"),
+    )
+    .unwrap();
+
+    let (client, server) = start(&registry, tmp.path()).await;
+
+    let (err, text) = call(&client, "detect_changes", serde_json::json!({})).await;
+    assert!(!err, "{text}");
+    let p = payload(&text);
+    // staleness SEMPRE presente (índice no HEAD → fresco)
+    assert_eq!(p["staleness"]["isStale"], false, "{p}");
+    assert_eq!(p["changed_files"][0]["path"], "a.py");
+    assert_eq!(p["changed_files"][0]["status"], "modified");
+    let symbols = p["changed_symbols"].as_array().unwrap();
+    let top = symbols
+        .iter()
+        .find(|s| s["name"] == "top")
+        .unwrap_or_else(|| panic!("top não mapeado: {p}"));
+    assert!(
+        top["direct_callers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|c| c["name"] == "greet"),
+        "{p}"
+    );
+    assert!(p["summary"]["symbols"].as_u64().unwrap() >= 1);
+    assert_eq!(p["summary"]["risk"], "LOW");
+    // affected_processes é OMITIDO (M5)
+    assert!(p.get("affected_processes").is_none());
+
+    // compare sem base_ref → erro
+    let (err, _) = call(
+        &client,
+        "detect_changes",
+        serde_json::json!({"scope": "compare"}),
+    )
+    .await;
+    assert!(err);
+
+    // scope inválido → erro
+    let (err, _) = call(
+        &client,
+        "detect_changes",
+        serde_json::json!({"scope": "everything"}),
+    )
+    .await;
+    assert!(err);
+
+    let _ = client.cancel().await;
+    server.abort();
+}
+
+#[tokio::test]
+async fn prompt_detect_impact_guides_the_workflow() {
+    let (_tmp, client, server) = fixture_server().await;
+
+    let prompts = client.list_all_prompts().await.unwrap();
+    assert!(
+        prompts.iter().any(|p| p.name == "detect_impact"),
+        "{prompts:?}"
+    );
+
+    let res = client
+        .get_prompt(rmcp::model::GetPromptRequestParams::new("detect_impact"))
+        .await
+        .unwrap();
+    let text = format!("{res:?}");
+    assert!(text.contains("detect_changes"), "{text}");
+    assert!(text.contains("impact"), "{text}");
+    assert!(text.contains("context"), "{text}");
+
+    let _ = client.cancel().await;
+    server.abort();
+}

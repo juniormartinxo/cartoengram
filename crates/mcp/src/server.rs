@@ -6,9 +6,15 @@ use std::sync::Arc;
 
 use rmcp::{
     ServerHandler,
-    handler::server::{router::tool::ToolRouter, wrapper::Parameters},
-    model::{CallToolResult, ContentBlock, Implementation, ServerCapabilities, ServerInfo},
-    tool, tool_handler, tool_router,
+    handler::server::{
+        router::{prompt::PromptRouter, tool::ToolRouter},
+        wrapper::Parameters,
+    },
+    model::{
+        CallToolResult, ContentBlock, Implementation, PromptMessage, Role, ServerCapabilities,
+        ServerInfo,
+    },
+    prompt, prompt_handler, prompt_router, schemars, tool, tool_handler, tool_router,
 };
 
 use crate::repos::RepoManager;
@@ -19,6 +25,8 @@ pub struct CartoServer {
     mgr: Arc<RepoManager>,
     #[expect(dead_code, reason = "a macro tool_handler acessa este campo")]
     tool_router: ToolRouter<Self>,
+    #[expect(dead_code, reason = "a macro prompt_handler acessa este campo")]
+    prompt_router: PromptRouter<Self>,
 }
 
 /// Hints de próximo passo (padrão do oráculo, adaptados: nada de
@@ -48,6 +56,14 @@ fn next_step_hint(tool: &str, repo: Option<&str>) -> String {
         ),
         "trace" => format!(
             "To inspect any hop in depth, use context({{uid: \"<hop uid>\"{repo_param}}})."
+        ),
+        "impact" => {
+            "Review depth-1 items first (WILL BREAK), then depth 2-3 for indirect effects."
+                .to_string()
+        }
+        "detect_changes" => format!(
+            "Use context({{uid: \"<uid>\"{repo_param}}}) on the changed symbols with most \
+             callers; if staleness.isStale, re-run `cartoengram analyze` first."
         ),
         _ => String::new(),
     };
@@ -86,7 +102,47 @@ impl CartoServer {
         Self {
             mgr: Arc::new(RepoManager::new(registry_dir, cwd)),
             tool_router: Self::tool_router(),
+            prompt_router: Self::prompt_router(),
         }
+    }
+
+    #[tool(
+        description = "Analyze the blast radius of changing a code symbol — BFS over the \
+        knowledge graph by depth. direction: 'upstream' (what depends on this — who breaks) \
+        or 'downstream' (what this depends on). Returns risk (LOW ≤3 direct / MEDIUM 4-9 / \
+        HIGH ≥10), summary, byDepthCounts and byDepth (per-depth pages of symbols with the \
+        edge they were reached via; omitted with summaryOnly:true). relationTypes defaults \
+        to CALLS,IMPORTS,EXTENDS,IMPLEMENTS. Callgraph mode only (no PDG); \
+        affected_processes/affected_modules arrive with M5 and are omitted. \
+        AFTER THIS: review depth-1 items first (WILL BREAK)."
+    )]
+    async fn impact(
+        &self,
+        Parameters(args): Parameters<tools::impact::ImpactArgs>,
+    ) -> Result<CallToolResult, rmcp::ErrorData> {
+        let repo = args.repo.clone();
+        to_result("impact", repo.as_deref(), tools::impact::run(&self.mgr, args).await)
+    }
+
+    #[tool(
+        description = "Analyze uncommitted git changes and find affected symbols. Maps git \
+        diff hunks (scope: unstaged default | staged | all | compare + base_ref) to indexed \
+        symbols by span overlap, then attaches each symbol's direct CALLS callers. The \
+        payload ALWAYS carries staleness (index commit vs HEAD) — with a stale index the \
+        hunk→symbol mapping is approximate; re-run `cartoengram analyze`. \
+        DEGRADED CONTRACT (SP4): affected execution flows (processes) arrive with M5. \
+        AFTER THIS: use context() on high-risk changed symbols."
+    )]
+    async fn detect_changes(
+        &self,
+        Parameters(args): Parameters<tools::detect_changes::DetectChangesArgs>,
+    ) -> Result<CallToolResult, rmcp::ErrorData> {
+        let repo = args.repo.clone();
+        to_result(
+            "detect_changes",
+            repo.as_deref(),
+            tools::detect_changes::run(&self.mgr, args).await,
+        )
     }
 
     #[tool(
@@ -169,10 +225,60 @@ impl CartoServer {
     }
 }
 
+#[derive(serde::Deserialize, schemars::JsonSchema)]
+pub struct DetectImpactPromptArgs {
+    /// What to analyze: unstaged (default), staged, all, or compare.
+    #[serde(default)]
+    pub scope: Option<String>,
+    /// Branch/commit for compare scope (e.g. 'main').
+    #[serde(default)]
+    pub base_ref: Option<String>,
+}
+
+#[prompt_router]
+impl CartoServer {
+    #[prompt(
+        description = "Analyze the impact of your current changes before committing. Guides \
+        through change detection, per-symbol context and blast radius, ending in a risk report."
+    )]
+    async fn detect_impact(
+        &self,
+        Parameters(args): Parameters<DetectImpactPromptArgs>,
+    ) -> Vec<PromptMessage> {
+        let scope = args.scope.as_deref().unwrap_or("all");
+        let base_ref = args
+            .base_ref
+            .as_deref()
+            .map(|b| format!(", base_ref: \"{b}\""))
+            .unwrap_or_default();
+        vec![PromptMessage::new_text(
+            Role::User,
+            format!(
+                "Analyze the impact of my current code changes before committing.\n\n\
+                 Follow these steps:\n\
+                 1. Run `detect_changes({{scope: \"{scope}\"{base_ref}}})` to find changed \
+                 symbols and their direct callers (mind the staleness field — re-index if stale)\n\
+                 2. For each changed symbol with callers, run `context({{uid: \"<uid>\"}})` \
+                 to see its full categorized reference graph\n\
+                 3. For high-risk items (many callers), run `impact({{target_uid: \"<uid>\", \
+                 direction: \"upstream\"}})` for the full blast radius\n\
+                 4. Summarize: changes, affected symbols, risk level, recommended actions\n\n\
+                 Present the analysis as a clear risk report."
+            ),
+        )]
+    }
+}
+
 #[tool_handler]
+#[prompt_handler]
 impl ServerHandler for CartoServer {
     fn get_info(&self) -> ServerInfo {
-        let mut info = ServerInfo::new(ServerCapabilities::builder().enable_tools().build())
+        let mut info = ServerInfo::new(
+            ServerCapabilities::builder()
+                .enable_tools()
+                .enable_prompts()
+                .build(),
+        )
             .with_instructions(
                 "cartoengram: code knowledge graph server (Rust successor of GitNexus). \
                  Indexes are built with `cartoengram analyze` and read here. \

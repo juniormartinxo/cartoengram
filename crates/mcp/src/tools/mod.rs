@@ -4,6 +4,8 @@
 
 pub mod context;
 pub mod cypher;
+pub mod detect_changes;
+pub mod impact;
 pub mod list_repos;
 pub mod query;
 pub mod resolve;
