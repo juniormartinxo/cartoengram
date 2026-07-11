@@ -1,5 +1,7 @@
 use crate::parse::FileFacts;
-use cartoengram_graph::{Edge, EdgeType, FLAG_EXPORTED, KnowledgeGraph, Node, NodeId};
+use cartoengram_graph::{
+    Edge, EdgeType, FLAG_EXPORTED, KnowledgeGraph, Node, NodeId, NodeLabel, StrId,
+};
 
 /// Merge determinístico (spec §7): DEFINES a partir de `facts`.
 ///
@@ -25,8 +27,10 @@ use cartoengram_graph::{Edge, EdgeType, FLAG_EXPORTED, KnowledgeGraph, Node, Nod
 /// `MroMetaEdge`) em arestas de verdade do `KnowledgeGraph`.
 pub fn build_graph(graph: &mut KnowledgeGraph, facts: &[FileFacts]) -> Vec<NodeId> {
     let reason_parse = graph.intern("parse");
+    let reason_structure = graph.intern("structure");
     let mut def_ids: Vec<NodeId> = Vec::new();
     for f in facts {
+        let file_base = def_ids.len();
         let file_uid = graph.intern(&format!("File:{}", f.rel_path));
         let Some(file_id) = graph.node_id_by_uid(file_uid) else {
             // Achado de revisão Important #2 (pós-Task 12): um `continue`
@@ -92,8 +96,98 @@ pub fn build_graph(graph: &mut KnowledgeGraph, facts: &[FileFacts]) -> Vec<NodeI
             });
             def_ids.push(id);
         }
+        emit_membership(graph, f, &def_ids[file_base..], reason_structure);
     }
     def_ids
+}
+
+/// Labels que podem CONTER membros (alvos de HAS_METHOD/HAS_PROPERTY).
+fn is_member_container(label: NodeLabel) -> bool {
+    matches!(
+        label,
+        NodeLabel::Class
+            | NodeLabel::Struct
+            | NodeLabel::Interface
+            | NodeLabel::Trait
+            | NodeLabel::Enum
+    )
+}
+
+/// HAS_METHOD/HAS_PROPERTY por span-containment no MESMO arquivo (hotfix
+/// 2026-07-11 — §1.2 dos pontos abertos pós-SP5: os tipos existiam no
+/// DDL/enum sem nenhum emissor). Cada `Method`/`Constructor` liga ao MENOR
+/// def container que o contém (aninhamento: a classe mais interna vence);
+/// `Property` idem com HAS_PROPERTY. Rust: métodos vivem em `impl` blocks
+/// (irmãos do struct, sem containment) — o fallback resolve `self_name` do
+/// `ImplBlock` que contém o membro para um container def do MESMO arquivo
+/// e ancora nele (nunca no Impl; sem tipo resolvível → sem aresta,
+/// documentado no plano do hotfix).
+fn emit_membership(graph: &mut KnowledgeGraph, f: &FileFacts, ids: &[NodeId], reason: StrId) {
+    let containers: Vec<usize> = f
+        .defs
+        .iter()
+        .enumerate()
+        .filter(|(_, d)| is_member_container(d.label))
+        .map(|(i, _)| i)
+        .collect();
+    if containers.is_empty() && f.impl_blocks.is_empty() {
+        return;
+    }
+
+    for (mi, m) in f.defs.iter().enumerate() {
+        let ty = match m.label {
+            NodeLabel::Method | NodeLabel::Constructor => EdgeType::HasMethod,
+            NodeLabel::Property => EdgeType::HasProperty,
+            _ => continue,
+        };
+
+        // menor container por span (containment estrito, mesmo arquivo)
+        let mut best: Option<usize> = None;
+        for &ci in &containers {
+            if ci == mi {
+                continue;
+            }
+            let c = &f.defs[ci];
+            if c.start_byte <= m.start_byte && m.end_byte <= c.end_byte {
+                let better = match best {
+                    Some(b) => {
+                        let cur = &f.defs[b];
+                        (c.end_byte - c.start_byte) < (cur.end_byte - cur.start_byte)
+                    }
+                    None => true,
+                };
+                if better {
+                    best = Some(ci);
+                }
+            }
+        }
+        // Rust: membro dentro de um `impl` (sem container direto) ancora no
+        // TIPO do impl, se ele for um def container deste arquivo.
+        if best.is_none() {
+            if let Some(ib) = f
+                .impl_blocks
+                .iter()
+                .find(|b| b.start_byte <= m.start_byte && m.end_byte <= b.end_byte)
+            {
+                best = f
+                    .defs
+                    .iter()
+                    .enumerate()
+                    .find(|(_, d)| is_member_container(d.label) && d.name == ib.self_name)
+                    .map(|(i, _)| i);
+            }
+        }
+
+        if let Some(ci) = best {
+            graph.add_edge(Edge {
+                source: ids[ci],
+                target: ids[mi],
+                reason,
+                ty,
+                confidence: 100,
+            });
+        }
+    }
 }
 
 #[cfg(test)]

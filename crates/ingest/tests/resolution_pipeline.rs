@@ -299,3 +299,113 @@ fn free_call_to_unknown_external_name_is_counted_as_unresolved_not_silently_hand
          incondicional de `handled` do contrato I2 (Task 10)"
     );
 }
+
+#[test]
+fn has_method_and_has_property_are_emitted_by_structure() {
+    // Hotfix 2026-07-11 (§1.2 dos pontos abertos pós-SP5): HAS_METHOD /
+    // HAS_PROPERTY existiam no DDL/enum mas nenhum emissor no ingest.
+    // Emissão por span-containment (menor container no mesmo arquivo);
+    // Rust ancora no TIPO do impl via `impl_blocks` (nunca no Impl).
+    let dir = tempfile::tempdir().unwrap();
+    write_fixture(dir.path());
+    // struct Rust com campo (Property) + método via impl inerente
+    std::fs::write(
+        dir.path().join("engine.rs"),
+        "pub struct Engine {\n    count: u32,\n}\n\nimpl Engine {\n    pub fn tick(&mut self) {\n        self.count += 1;\n    }\n}\n",
+    )
+    .unwrap();
+
+    let (graph, _report) = analyze(dir.path(), &AnalyzeOptions::default()).unwrap();
+
+    // Python: class Calc → métodos (calc.py define Calc com add/compute)
+    let calc = find_node(&graph, NodeLabel::Class, "calc.py", "Calc");
+    let compute = find_node(&graph, NodeLabel::Method, "calc.py", "compute");
+    assert!(
+        has_edge(
+            &graph,
+            nid(&graph, calc),
+            nid(&graph, compute),
+            EdgeType::HasMethod,
+            100,
+            "structure",
+        ),
+        "HAS_METHOD Calc→compute (Python, containment direto)"
+    );
+
+    // TS: class Circle → método area
+    let circle = find_node(&graph, NodeLabel::Class, "circle.ts", "Circle");
+    let area = find_node(&graph, NodeLabel::Method, "circle.ts", "area");
+    assert!(
+        has_edge(
+            &graph,
+            nid(&graph, circle),
+            nid(&graph, area),
+            EdgeType::HasMethod,
+            100,
+            "structure",
+        ),
+        "HAS_METHOD Circle→area (TS, containment direto)"
+    );
+
+    // Rust: impl inerente → HAS_METHOD ancora no STRUCT (via impl_blocks),
+    // e o campo é HAS_PROPERTY por containment direto no struct
+    let engine = find_node(&graph, NodeLabel::Struct, "engine.rs", "Engine");
+    let tick = find_node(&graph, NodeLabel::Method, "engine.rs", "tick");
+    let count = find_node(&graph, NodeLabel::Property, "engine.rs", "count");
+    assert!(
+        has_edge(
+            &graph,
+            nid(&graph, engine),
+            nid(&graph, tick),
+            EdgeType::HasMethod,
+            100,
+            "structure",
+        ),
+        "HAS_METHOD Engine→tick (Rust, via impl_blocks — nunca no Impl)"
+    );
+    assert!(
+        has_edge(
+            &graph,
+            nid(&graph, engine),
+            nid(&graph, count),
+            EdgeType::HasProperty,
+            100,
+            "structure",
+        ),
+        "HAS_PROPERTY Engine→count (Rust, containment direto no struct)"
+    );
+
+    // Rust: impl de TRAIT for tipo — método ancora no TIPO concreto
+    let critter = find_node(&graph, NodeLabel::Struct, "greet_trait.rs", "RustCritter");
+    let greet_impl = graph
+        .nodes()
+        .iter()
+        .find(|n| {
+            n.label == NodeLabel::Method
+                && graph.strings().get(n.file) == "greet_trait.rs"
+                && graph.strings().get(n.name) == "greet"
+                && n.start_line > 3 // o do impl, não o default do trait
+        })
+        .expect("Method greet do impl");
+    assert!(
+        has_edge(
+            &graph,
+            nid(&graph, critter),
+            graph.node_id_by_uid(greet_impl.uid).unwrap(),
+            EdgeType::HasMethod,
+            100,
+            "structure",
+        ),
+        "HAS_METHOD RustCritter→greet (impl Trait for Type ancora no Type)"
+    );
+
+    // funções top-level NUNCA ganham HAS_METHOD
+    let make_animal = find_node(&graph, NodeLabel::Function, "dog.py", "make_animal");
+    let make_id = nid(&graph, make_animal);
+    assert!(
+        !graph
+            .edges_of_type(EdgeType::HasMethod)
+            .any(|e| e.target == make_id),
+        "função top-level não é método de ninguém"
+    );
+}
