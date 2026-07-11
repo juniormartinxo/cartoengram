@@ -26,6 +26,10 @@ pub struct PersistContext {
     pub repo_name: String,
     pub last_commit: Option<String>,
     pub registry_dir: PathBuf,
+    /// SP5: linhas da tabela `CodeEmbedding` (vazio = tabela criada porém
+    /// vazia). Montadas pela fase de embeddings do CLI (pipeline incremental);
+    /// entram nos CSVs/COPY dentro do MESMO tmp/atomic swap.
+    pub embeddings: Vec<crate::read::EmbeddingRow>,
     /// Gancho de teste: força a falha logo após o close explícito do DB e
     /// ANTES do swap, para provar que um erro tardio nunca corrompe o índice
     /// anterior (spec §7). Não é destinado a uso em produção.
@@ -38,6 +42,9 @@ pub struct PersistContext {
 pub struct PersistStats {
     pub nodes_copied: u64,
     pub edges_copied: u64,
+    /// SP5: linhas de `CodeEmbedding` copiadas (separado de `nodes_copied` —
+    /// vetores não são nós do grafo de código no report).
+    pub embeddings_copied: u64,
     pub db_bytes: u64,
     pub csv_bytes: u64,
 }
@@ -249,6 +256,18 @@ pub fn persist(graph: &KnowledgeGraph, ctx: &PersistContext) -> Result<PersistSt
         edges_copied += rows;
     }
 
+    // SP5: vetores da busca semântica no mesmo fluxo (CSV → COPY → swap).
+    let mut embeddings_copied = 0u64;
+    if !ctx.embeddings.is_empty() {
+        let (emb_csv, rows) = crate::csv::write_embeddings_csv(&ctx.embeddings, &csv_dir)?;
+        conn.query(&format!(
+            "COPY `CodeEmbedding` FROM '{}' (PARALLEL=FALSE)",
+            escape_cypher_path(&emb_csv)
+        ))
+        .with_context(|| format!("COPY `CodeEmbedding` FROM '{}'", emb_csv.display()))?;
+        embeddings_copied = rows;
+    }
+
     std::fs::remove_dir_all(&csv_dir)
         .with_context(|| format!("removendo '{}'", csv_dir.display()))?;
 
@@ -318,6 +337,7 @@ pub fn persist(graph: &KnowledgeGraph, ctx: &PersistContext) -> Result<PersistSt
 
     Ok(PersistStats {
         nodes_copied,
+        embeddings_copied,
         edges_copied,
         db_bytes,
         csv_bytes: csv_out.csv_bytes,
@@ -382,7 +402,8 @@ mod buffer_pool_regression_tests {
             repo_name: "buffer-pool-regression-fixture".into(),
             last_commit: None,
             registry_dir: home.path().to_path_buf(),
-            fail_before_swap: false,
+            embeddings: vec![],
+        fail_before_swap: false,
         };
         let stats = persist(&graph, &ctx).expect(
             "persist() com buffer_pool_size/max_num_threads atuais deveria \

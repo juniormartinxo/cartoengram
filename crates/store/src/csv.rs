@@ -31,9 +31,41 @@ pub(crate) fn csv_field(s: &str) -> String {
     out
 }
 
+/// CSV da tabela `CodeEmbedding` (SP5): colunas na ordem do DDL; o vetor vai
+/// no formato de array validado no spike (`"[f1,f2,...]"`).
+pub(crate) fn write_embeddings_csv(
+    rows: &[crate::read::EmbeddingRow],
+    out_dir: &Path,
+) -> anyhow::Result<(PathBuf, u64)> {
+    let path = out_dir.join("CodeEmbedding.csv");
+    let mut w = BufWriter::new(File::create(&path)?);
+    for r in rows {
+        let vector = r
+            .vector
+            .iter()
+            .map(|f| f.to_string())
+            .collect::<Vec<_>>()
+            .join(",");
+        writeln!(
+            w,
+            "{},{},{},{},{},{},{}",
+            csv_field(&r.id),
+            csv_field(&r.node_id),
+            csv_field(&r.chunk_index.to_string()),
+            csv_field(&r.start_line.to_string()),
+            csv_field(&r.end_line.to_string()),
+            csv_field(&format!("[{vector}]")),
+            csv_field(&r.content_hash),
+        )?;
+    }
+    w.flush()?;
+    Ok((path, rows.len() as u64))
+}
+
 /// Span 1-based inclusivo `[start, end]`; sempre sem `\n` final (satura em
-/// `end` além da última linha).
-pub(crate) fn slice_lines(source: &str, start: u32, end: u32) -> &str {
+/// `end` além da última linha). Pública desde o SP5 — a fase de embeddings do
+/// CLI fatia os mesmos spans dos símbolos.
+pub fn slice_lines(source: &str, start: u32, end: u32) -> &str {
     let mut begin = None;
     let mut finish = source.len();
     let mut line = 1u32;

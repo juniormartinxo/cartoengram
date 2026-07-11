@@ -26,7 +26,8 @@ fn persisted_index() -> (tempfile::TempDir, PathBuf) {
             repo_name: "fixture".into(),
             last_commit: None,
             registry_dir: home.path().to_path_buf(),
-            fail_before_swap: false,
+            embeddings: vec![],
+        fail_before_swap: false,
         },
     )
     .unwrap();
@@ -67,6 +68,95 @@ fn read_handle_rejects_writes() {
 fn open_missing_index_is_actionable() {
     let e = ReadHandle::open(Path::new("/nonexistent/.cartoengram")).unwrap_err();
     assert!(e.to_string().contains("analyze"), "{e}");
+}
+
+#[test]
+fn code_embedding_roundtrip_via_ddl_and_copy() {
+    // DDL real do store + COPY no formato de array validado no spike SP5 →
+    // read_embeddings devolve os vetores (o persist só escreve esta tabela
+    // a partir do Task 4; aqui valida-se o caminho de leitura).
+    use lbug::{Connection, Database, SystemConfig};
+    let dir = tempfile::tempdir().unwrap();
+    let db_dir = dir.path().join(".cartoengram");
+    std::fs::create_dir_all(&db_dir).unwrap();
+    {
+        let db = Database::new(db_dir.join("lbug"), SystemConfig::default()).unwrap();
+        let conn = Connection::new(&db).unwrap();
+        for ddl in cartoengram_store::all_ddl() {
+            conn.query(ddl).unwrap();
+        }
+        let vec384 = (0..384).map(|i| format!("{}", i as f32 / 384.0)).collect::<Vec<_>>().join(",");
+        let csv = dir.path().join("emb.csv");
+        std::fs::write(
+            &csv,
+            format!(
+                "\"F:a.py:top@1#0\",\"F:a.py:top@1\",\"0\",\"1\",\"2\",\"[{vec384}]\",\"hash0\"\n"
+            ),
+        )
+        .unwrap();
+        conn.query(&format!("COPY CodeEmbedding FROM '{}'", csv.display()))
+            .unwrap();
+    }
+    let h = ReadHandle::open(&db_dir).unwrap();
+    let rows = cartoengram_store::read_embeddings(&h).unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].node_id, "F:a.py:top@1");
+    assert_eq!(rows[0].vector.len(), 384);
+    assert!((rows[0].vector[383] - 383.0 / 384.0).abs() < 1e-5);
+    assert_eq!(rows[0].content_hash, "hash0");
+}
+
+#[test]
+fn persist_carries_embeddings_through_the_swap() {
+    // Caminho REAL (SP5 Task 4): PersistContext.embeddings → CSV → COPY →
+    // atomic swap → read_embeddings.
+    use cartoengram_store::EmbeddingRow;
+    let tmp = tempfile::tempdir().unwrap();
+    let home = tempfile::tempdir().unwrap();
+    let (graph, _) = analyze(&fixture(), &AnalyzeOptions::default()).unwrap();
+    let dest = tmp.path().join(".cartoengram");
+    let rows = vec![
+        EmbeddingRow {
+            id: "Function:a.py:top@1#0".into(),
+            node_id: "Function:a.py:top@1".into(),
+            chunk_index: 0,
+            start_line: 1,
+            end_line: 2,
+            vector: (0..384).map(|i| i as f32 / 384.0).collect(),
+            content_hash: "h-top".into(),
+        },
+        EmbeddingRow {
+            id: "Function:a.py:helper@4#0".into(),
+            node_id: "Function:a.py:helper@4".into(),
+            chunk_index: 0,
+            start_line: 4,
+            end_line: 5,
+            vector: vec![0.5; 384],
+            content_hash: "h-helper".into(),
+        },
+    ];
+    let stats = persist(
+        &graph,
+        &PersistContext {
+            repo_root: fixture(),
+            dest_dir: dest.clone(),
+            repo_name: "fixture".into(),
+            last_commit: None,
+            registry_dir: home.path().to_path_buf(),
+            embeddings: rows,
+            fail_before_swap: false,
+        },
+    )
+    .unwrap();
+    assert_eq!(stats.embeddings_copied, 2);
+
+    let h = ReadHandle::open(&dest).unwrap();
+    let mut back = cartoengram_store::read_embeddings(&h).unwrap();
+    back.sort_by(|a, b| a.id.cmp(&b.id));
+    assert_eq!(back.len(), 2);
+    assert_eq!(back[1].content_hash, "h-top");
+    assert!((back[1].vector[383] - 383.0 / 384.0).abs() < 1e-5);
+    assert_eq!(back[0].node_id, "Function:a.py:helper@4");
 }
 
 #[test]

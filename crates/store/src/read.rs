@@ -78,6 +78,49 @@ impl ReadHandle {
     }
 }
 
+/// Linha da tabela `CodeEmbedding` (SP5): um chunk embedado de um nó.
+/// Escrita pelo persist (CLI monta via pipeline de embeddings), lida em lote
+/// por `read_embeddings` (preservação incremental + matriz de busca).
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct EmbeddingRow {
+    pub id: String,
+    pub node_id: String,
+    pub chunk_index: u32,
+    pub start_line: u64,
+    pub end_line: u64,
+    pub vector: Vec<f32>,
+    pub content_hash: String,
+}
+
+/// Carrega a tabela `CodeEmbedding` inteira (vazia se nunca embedado).
+pub fn read_embeddings(handle: &ReadHandle) -> Result<Vec<EmbeddingRow>> {
+    let rows = handle.query(
+        "MATCH (e:CodeEmbedding) RETURN e.id, e.nodeId, e.chunkIndex, \
+         e.startLine, e.endLine, e.embedding, e.contentHash",
+    )?;
+    let mut out = Vec::with_capacity(rows.rows.len());
+    for row in &rows.rows {
+        let vector = row[5]
+            .as_array()
+            .map(|a| {
+                a.iter()
+                    .map(|v| v.as_f64().unwrap_or(0.0) as f32)
+                    .collect::<Vec<f32>>()
+            })
+            .unwrap_or_default();
+        out.push(EmbeddingRow {
+            id: row[0].as_str().unwrap_or("").to_string(),
+            node_id: row[1].as_str().unwrap_or("").to_string(),
+            chunk_index: row[2].as_u64().unwrap_or(0) as u32,
+            start_line: row[3].as_u64().unwrap_or(0),
+            end_line: row[4].as_u64().unwrap_or(0),
+            vector,
+            content_hash: row[6].as_str().unwrap_or("").to_string(),
+        });
+    }
+    Ok(out)
+}
+
 /// Escapa um literal para interpolação dentro de `'...'` em Cypher do lbug:
 /// backslash-style (`\` → `\\`, `'` → `\'`) — a duplicação SQL (`''`) NÃO é
 /// aceita pelo parser do engine (comprovado empiricamente no SP2, ver

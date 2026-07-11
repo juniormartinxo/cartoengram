@@ -51,6 +51,7 @@ const NON_SYMBOL_TABLES: &[&str] = &[
     "Route",
     "Tool",
     "Section",
+    "CodeEmbedding",
 ];
 
 /// Tabelas onde vivem símbolos de código consultáveis (SP4: busca e resolução
@@ -126,6 +127,13 @@ pub static NODE_TABLE_DDL: LazyLock<Vec<(&'static str, String)>> = LazyLock::new
         t("Route", CODE_ELEMENT_COLS),
         t("Tool", CODE_ELEMENT_COLS),
         t("Section", CODE_ELEMENT_COLS),
+        // SP5: vetores da busca semântica (espelha o CodeEmbedding do oráculo).
+        // Fora de SYMBOL_TABLES (não é símbolo) e dos pares de CodeRelation.
+        t(
+            "CodeEmbedding",
+            "id STRING, nodeId STRING, chunkIndex INT32, startLine INT64, endLine INT64, \
+             embedding FLOAT[384], contentHash STRING, PRIMARY KEY (id)",
+        ),
     ]
 });
 
@@ -243,7 +251,8 @@ mod tests {
     }
 
     #[test]
-    fn baseline_has_31_node_tables() {
-        assert_eq!(NODE_TABLE_DDL.len(), 31);
+    fn baseline_has_32_node_tables() {
+        // 31 do baseline SP2 + CodeEmbedding (SP5, vetores da busca semântica)
+        assert_eq!(NODE_TABLE_DDL.len(), 32);
     }
 }

@@ -14,6 +14,7 @@ fn ctx(dest: &Path, registry: &Path) -> PersistContext {
         repo_name: "fixture".into(),
         last_commit: None,
         registry_dir: registry.to_path_buf(),
+        embeddings: vec![],
         fail_before_swap: false,
     }
 }
@@ -213,6 +214,7 @@ fn ctx_for(repo_root: &Path, dest: &Path, registry: &Path) -> PersistContext {
         repo_name: "sp3-edge-coverage".into(),
         last_commit: None,
         registry_dir: registry.to_path_buf(),
+        embeddings: vec![],
         fail_before_swap: false,
     }
 }
