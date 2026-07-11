@@ -273,7 +273,7 @@ Conclusão: `query` foi o foco de SP5. A paridade qualitativa não é idêntica 
 | Aspecto | Cartoengram | GitNexus | Veredito |
 |---|---|---|---|
 | Shortest directed path | Sim | Sim | Boa base |
-| Edges | `CALLS` + `HAS_METHOD` na travessia — **mas o ingest ainda não emite HAS_METHOD (aceitação SP4), então na prática o trace é CALLS-only hoje** | `CALLS` + class-member edges | Parcial (a travessia está pronta; a aresta não existe no grafo — ver [pontos-abertos-pos-sp5.md](pontos-abertos-pos-sp5.md) §1.2) |
+| Edges | `CALLS` + `HAS_METHOD` — **emitidos desde o hotfix de 2026-07-11** (1.715 HAS_METHOD no GitNexus; trace Classe→Método comprovado via protocolo real) | `CALLS` + class-member edges | Boa base |
 | from/to uid/file hints | Sim | Sim | Boa |
 | includeTests | Não | Sim | Gap |
 | Cross-repo trace | Não | Sim experimental via `@groupName` | Gap |

@@ -11,8 +11,8 @@ Estes afetam a QUALIDADE de `context`/`impact`/`trace`/`detect_changes` em qualq
 
 | # | Item | Origem | Efeito hoje | Custo |
 |---|---|---|---|---|
-| 1.1 | **Re-export NOMEADO** (`export { x } from './y'`) não resolve CALLS através dele | Aceitação SP4 §achado 1 | Símbolos consumidos via barrel nomeado aparecem SEM callers (`checkStaleness` do GitNexus: 0 CALLS entrantes no nosso grafo) — `impact` upstream silenciosamente vazio | Baixo (o mecanismo de `resolve_binding_recursive` do hotfix wildcard já existe; falta cobrir o caso nomeado) |
-| 1.2 | **HAS_METHOD/HAS_PROPERTY nunca emitidos** pelo ingest (só existem no DDL/enum) | Aceitação SP4 §achado 2 | `trace` não desce de Class→Method; `context` sem categoria has_method; `impact` com relationTypes HAS_METHOD sempre vazio. Class→Method estrutural é informação que o parse JÁ tem | Baixo (emissão estrutural no build) |
+| 1.1 | ✅ **RESOLVIDO (hotfix 2026-07-11)** — a causa-raiz era a resolução de path NodeNext (`.js`→`.ts`), não o mecanismo de re-export; imports do GitNexus 765→7.700, arestas +65%, `checkStaleness` com 3 callers únicos. Ver [resultados](../superpowers/specs/2026-07-11-hotfix-resolucao-resultados.md) | Aceitação SP4 §achado 1 | — | — |
+| 1.2 | ✅ **RESOLVIDO (hotfix 2026-07-11)** — `build.rs::emit_membership` por span-containment + `impl_blocks` (Rust ancora no tipo); GitNexus: 1.715 HAS_METHOD + 420 HAS_PROPERTY; `trace` Classe→Método funcionando | Aceitação SP4 §achado 2 | — | — |
 | 1.3 | Barrel-fallback não consolidado em `heritage::resolve_hit`/`lookup::resolve_binding_to_global` (EXTENDS/IMPLEMENTS através de reexport) | Review do hotfix fast-follows SP3 | Assimetria: CALLS resolve através de barril wildcard, heranças não; não exercitado pela fixture atual | Baixo-médio |
 | 1.4 | Scoped-call Rust perde receiver | Aceitação SP3 (divergência O5) | CALLS Rust com receiver qualificado sub-resolvidos | Médio |
 | 1.5 | Dedup de CALLS por (caller,target) que o oráculo aplica em free-call-fallback | Review hotfix SP3 (caso `ua()`) | Contagens de CALLS levemente acima do oráculo em reexport-com-alias | Baixo (decidir SE queremos replicar — pode ser divergência aceita) |
@@ -58,7 +58,7 @@ PDG/taint (`explain`, `pdg_query`, `--pdg`), groups/cross-repo/Contract Registry
 
 ## Recomendação de sequência
 
-1. **Hotfix-SP de resolução** (itens 1.1 + 1.2, talvez 1.3): barato, melhora TODAS as tools de grafo, e o 1.1 é um falso-negativo silencioso de `impact` — o tipo de erro que corrói confiança de agente.
-2. **M5** (ciclo completo): maior gap funcional restante; destrava a cascata de paridade (processos no query, resources, route/tool).
+1. ~~**Hotfix-SP de resolução** (itens 1.1 + 1.2)~~ ✅ **FEITO (2026-07-11)** — com um bônus: bug do engine lbug (`r.type IN [...]` corrompe bindings no scan multi-pair) descoberto e contornado em `impact`/`trace`; ver [resultados](../superpowers/specs/2026-07-11-hotfix-resolucao-resultados.md).
+2. **M5** (ciclo completo): maior gap funcional restante; destrava a cascata de paridade (processos no query, resources, route/tool) — agora sobre um grafo 65% mais completo.
 3. **CLI wrappers + check** (ergonomia, custo baixo, pode ser feito junto com qualquer ciclo).
 4. **2.1 (descriptions)** se/quando o ranking precisar subir de 9/10 — ou junto do M5, que também consome descriptions nas communities.
