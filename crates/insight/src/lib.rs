@@ -5,11 +5,12 @@
 //! de processes (entry-point scoring + BFS + dedup, espelho do
 //! process-processor do GitNexus).
 
-pub(crate) mod louvain_index;
+pub mod communities;
 pub mod leiden;
+pub(crate) mod louvain_index;
 pub(crate) mod structures;
-// mod communities;  // Task 3
 // mod processes;    // Task 4
 
+pub use communities::{CommunitiesResult, CommunityRow, detect_communities};
 pub use leiden::{LeidenOpts, LeidenResult, leiden as run_leiden};
 pub use structures::LEIDEN_SEED;

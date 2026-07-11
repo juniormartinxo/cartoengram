@@ -4,8 +4,16 @@ use hashbrown::HashMap;
 use serde::Serialize;
 
 /// Índice denso na arena de nós.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, PartialOrd, Ord)]
 pub struct NodeId(pub(crate) u32);
+
+impl NodeId {
+    /// Posição do nó em `KnowledgeGraph::nodes()` (SP6: consumido pelo
+    /// crate insight para indexação paralela).
+    pub fn index(self) -> usize {
+        self.0 as usize
+    }
+}
 
 /// 28 bytes efetivos (6×u32 + u16 + u8, padding para 28). CI: `<= 32`.
 #[derive(Clone, Copy, Debug)]
@@ -84,6 +92,11 @@ impl KnowledgeGraph {
 
     pub fn node(&self, id: NodeId) -> &Node {
         &self.nodes[id.0 as usize]
+    }
+
+    /// Ids na ordem de inserção (paralela a `nodes()`).
+    pub fn node_ids(&self) -> impl Iterator<Item = NodeId> + '_ {
+        (0..self.nodes.len() as u32).map(NodeId)
     }
 
     pub fn nodes(&self) -> &[Node] {
