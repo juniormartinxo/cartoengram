@@ -39,12 +39,43 @@ enum Cmd {
         /// Tamanho máximo de arquivo em bytes.
         #[arg(long, default_value_t = 1_500_000)]
         max_file_size: u64,
+        /// Gera embeddings semânticos (arctic-embed-xs 384D; o 1º uso baixa
+        /// ~87 MB para o cache de modelos). Sem esta flag, vetores existentes
+        /// são PRESERVADOS incrementalmente (por contentHash).
+        #[arg(long)]
+        embeddings: bool,
+        /// Descarta os embeddings existentes (índice novo sem vetores).
+        #[arg(long, conflicts_with = "embeddings")]
+        drop_embeddings: bool,
+        /// Cap de nós do grafo para a GERAÇÃO de embeddings (0 = sem cap).
+        #[arg(long, default_value_t = 50_000)]
+        embeddings_node_limit: u64,
+    },
+    /// Busca híbrida (BM25 + semântica quando o índice tem embeddings).
+    Query {
+        /// Texto da busca.
+        text: String,
+        /// Repositório indexado (nome ou path). Omita se houver só um.
+        #[arg(long)]
+        repo: Option<String>,
+        /// Máximo de símbolos retornados.
+        #[arg(long, default_value_t = 10)]
+        limit: usize,
+        /// Filtra por kind (ex.: Function, Class, Method).
+        #[arg(long)]
+        kind: Option<String>,
+        /// Emite o payload em JSON (idêntico ao da tool MCP).
+        #[arg(long)]
+        json: bool,
     },
     /// Lista os repositórios já indexados (registro global).
     List,
     /// Servidor MCP (stdio) sobre os índices .cartoengram.
     Mcp,
 }
+
+/// Cosine distance máxima aceita na CLI (constante do oráculo; o MCP usa 0.6).
+const CLI_VECTOR_MAX_DISTANCE: f64 = 0.5;
 
 /// Pico de RSS via /proc/self/status (Linux); None em outras plataformas.
 fn peak_rss_bytes() -> Option<u64> {
@@ -110,6 +141,130 @@ fn print_text_report(report: &AnalyzeReport, rss: Option<u64>, persist_ms: u64, 
     if let Some(rss) = rss {
         println!("pico RSS: {} MB", rss / (1024 * 1024));
     }
+}
+
+/// Resultado da fase de embeddings do analyze (spec SP5 §5.2).
+#[derive(Default)]
+struct EmbedOutcome {
+    rows: Vec<cartoengram_store::EmbeddingRow>,
+    stats: cartoengram_search::EmbedStats,
+    embed_ms: u64,
+    skipped_by_cap: bool,
+    model_used: bool,
+}
+
+/// Fase de embeddings: preserva vetores do índice antigo (reuso por
+/// contentHash) e, com `--embeddings`, gera os pendentes — tudo ANTES do
+/// persist, que grava as rows no mesmo atomic swap.
+fn embeddings_phase(
+    graph: &cartoengram_graph::KnowledgeGraph,
+    repo_root: &Path,
+    dest_dir: &Path,
+    generate: bool,
+    drop: bool,
+    node_limit: u64,
+) -> anyhow::Result<EmbedOutcome> {
+    if drop {
+        return Ok(EmbedOutcome::default());
+    }
+    // 1. vetores do índice antigo (se existir) — reuso por hash
+    let old = match cartoengram_store::ReadHandle::open(dest_dir) {
+        Ok(h) => cartoengram_store::read_embeddings(&h).unwrap_or_default(),
+        Err(_) => vec![],
+    };
+    if old.is_empty() && !generate {
+        return Ok(EmbedOutcome::default()); // nada a preservar nem gerar
+    }
+
+    // 2. chunks atuais: nós elegíveis (símbolos + File) agrupados por arquivo,
+    // uma leitura por arquivo, spans via slice_lines (mesmo caminho do CSV)
+    let strings = graph.strings();
+    let symbol_tables = cartoengram_store::symbol_tables();
+    let mut by_file: std::collections::BTreeMap<&str, Vec<&cartoengram_graph::Node>> =
+        std::collections::BTreeMap::new();
+    for node in graph.nodes() {
+        let Some(table) = cartoengram_store::table_for_label(node.label) else {
+            continue;
+        };
+        if table != "File" && !symbol_tables.contains(&table) {
+            continue;
+        }
+        by_file
+            .entry(strings.get(node.file))
+            .or_default()
+            .push(node);
+    }
+    let mut chunks = Vec::new();
+    for (file_path, nodes) in by_file {
+        let Ok(source) = std::fs::read_to_string(repo_root.join(file_path)) else {
+            continue; // arquivo sumiu entre parse e embed: sem chunks, sem erro
+        };
+        for node in nodes {
+            let table = cartoengram_store::table_for_label(node.label).unwrap();
+            let (start_line, content) = if table == "File" {
+                (1u64, source.as_str())
+            } else {
+                (
+                    u64::from(node.start_line),
+                    cartoengram_store::slice_lines(&source, node.start_line, node.end_line),
+                )
+            };
+            chunks.extend(cartoengram_search::chunks_for(
+                strings.get(node.uid),
+                table,
+                strings.get(node.name),
+                file_path,
+                start_line,
+                content,
+            ));
+        }
+    }
+
+    // 3. plano incremental + geração opcional
+    let plan = cartoengram_search::plan(chunks, &cartoengram_search::old_vectors_by_hash(old));
+    let reused = plan.reused_rows.len();
+    let mut rows = plan.reused_rows;
+    let mut generated = 0usize;
+    let mut pending = plan.pending.len();
+    let mut embed_ms = 0u64;
+    let mut skipped_by_cap = false;
+    let mut model_used = false;
+
+    if generate && pending > 0 {
+        if node_limit > 0 && graph.node_count() as u64 > node_limit {
+            skipped_by_cap = true;
+            eprintln!(
+                "cartoengram: geração de embeddings PULADA — {} nós excedem o cap de {} \
+                 (--embeddings-node-limit 0 desativa o cap)",
+                graph.node_count(),
+                node_limit
+            );
+        } else {
+            eprintln!("cartoengram: gerando embeddings de {pending} chunks…");
+            let t = Instant::now();
+            let mut embedder =
+                cartoengram_search::Embedder::new(&cartoengram_search::model_cache_dir())?;
+            model_used = true;
+            let new_rows =
+                cartoengram_search::generate(plan.pending, &mut |texts| embedder.embed_batch(texts))?;
+            embed_ms = t.elapsed().as_millis() as u64;
+            generated = new_rows.len();
+            pending = 0;
+            rows.extend(new_rows);
+        }
+    }
+
+    Ok(EmbedOutcome {
+        rows,
+        stats: cartoengram_search::EmbedStats {
+            generated,
+            reused,
+            pending,
+        },
+        embed_ms,
+        skipped_by_cap,
+        model_used,
+    })
 }
 
 /// Cortesia: acrescenta `.cartoengram/` ao `.gitignore` de `root`, só se o
@@ -190,6 +345,9 @@ fn run() -> anyhow::Result<()> {
             json,
             threads,
             max_file_size,
+            embeddings,
+            drop_embeddings,
+            embeddings_node_limit,
         } => {
             let opts = AnalyzeOptions {
                 max_file_size,
@@ -218,11 +376,23 @@ fn run() -> anyhow::Result<()> {
                 .file_name()
                 .map(|s| s.to_string_lossy().to_string())
                 .unwrap_or_else(|| "repo".to_string());
+            let dest_dir = repo_root.join(".cartoengram");
+            let embed = embeddings_phase(
+                &graph,
+                &repo_root,
+                &dest_dir,
+                embeddings,
+                drop_embeddings,
+                embeddings_node_limit,
+            )
+            .context("fase de embeddings")?;
+
             let ctx = PersistContext {
-                dest_dir: repo_root.join(".cartoengram"),
+                dest_dir,
                 last_commit: git_head(&repo_root),
                 repo_name,
                 registry_dir: registry_dir(),
+                embeddings: embed.rows,
                 fail_before_swap: false,
                 repo_root,
             };
@@ -233,15 +403,102 @@ fn run() -> anyhow::Result<()> {
 
             let rss = peak_rss_bytes();
             if json {
-                let payload = serde_json::json!({
+                let mut payload = serde_json::json!({
                     "report": report,
                     "peak_rss_bytes": rss,
                     "persist_ms": persist_ms,
                     "db": stats,
+                    "embeddings": {
+                        "generated": embed.stats.generated,
+                        "reused": embed.stats.reused,
+                        "pending": embed.stats.pending,
+                        "skipped_by_cap": embed.skipped_by_cap,
+                    },
+                    "embed_ms": embed.embed_ms,
                 });
+                if embed.model_used {
+                    payload["model"] = serde_json::json!("snowflake-arctic-embed-xs");
+                }
                 println!("{payload}");
             } else {
                 print_text_report(&report, rss, persist_ms, &stats);
+                println!(
+                    "embeddings: generated={} reused={} pending={} skipped_by_cap={} embed_ms={}",
+                    embed.stats.generated,
+                    embed.stats.reused,
+                    embed.stats.pending,
+                    embed.skipped_by_cap,
+                    embed.embed_ms
+                );
+            }
+        }
+        Cmd::Query {
+            text,
+            repo,
+            limit,
+            kind,
+            json,
+        } => {
+            let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+            let mgr = cartoengram_mcp::repos::RepoManager::new(registry_dir(), cwd);
+            let r = mgr.resolve(repo.as_deref())?;
+            let engine =
+                cartoengram_search::HybridEngine::load(&r.handle).context("carregando índice")?;
+            let query_vec = if engine.has_vectors() {
+                let mut embedder =
+                    cartoengram_search::Embedder::new(&cartoengram_search::model_cache_dir())?;
+                Some(embedder.embed_query(&text)?)
+            } else {
+                None
+            };
+            let hits = engine.search(
+                &text,
+                query_vec.as_deref(),
+                limit,
+                kind.as_deref(),
+                CLI_VECTOR_MAX_DISTANCE,
+            );
+            let note = if engine.has_vectors() {
+                "hybrid BM25+semantic via RRF"
+            } else {
+                "BM25-only — run `cartoengram analyze --embeddings` for semantic search"
+            };
+            if json {
+                let symbols: Vec<serde_json::Value> = hits
+                    .iter()
+                    .map(|h| {
+                        let mut s = serde_json::json!({
+                            "uid": h.uid, "name": h.name, "kind": h.kind,
+                            "filePath": h.file_path, "startLine": h.start_line,
+                            "endLine": h.end_line, "sources": h.sources, "score": h.score,
+                        });
+                        if let Some(d) = h.semantic_distance {
+                            s["semanticDistance"] = serde_json::json!(d);
+                        }
+                        s
+                    })
+                    .collect();
+                println!(
+                    "{}",
+                    serde_json::json!({ "symbols": symbols, "note": note })
+                );
+            } else {
+                if hits.is_empty() {
+                    println!("nenhum resultado para \"{text}\" em {}", r.name);
+                }
+                for (i, h) in hits.iter().enumerate() {
+                    println!(
+                        "{:2}. {} ({}) — {}:{} [{}] {:.4}",
+                        i + 1,
+                        h.name,
+                        h.kind,
+                        h.file_path,
+                        h.start_line,
+                        h.sources.join(" + "),
+                        h.score
+                    );
+                }
+                println!("# {note}");
             }
         }
         Cmd::List => {
