@@ -75,6 +75,55 @@ fn analyze_json_reports_counts() {
 }
 
 #[test]
+fn analyze_reports_insight_and_persists_it() {
+    // SP6 Task 5: a fase de insight roda por padrão (sem flag) e o report
+    // traz o bloco `insight` + `insight_ms`. A fixture tem a cadeia
+    // greet→top→helper (3 steps, minSteps=3) → >=1 processo detectável, e
+    // o cluster de a.py tem >=2 símbolos → >=1 community.
+    let repo = copy_fixture();
+    let home = tempfile::tempdir().unwrap();
+    let out = bin()
+        .env("CARTOENGRAM_HOME", home.path())
+        .arg("analyze")
+        .arg(repo.path())
+        .arg("--json")
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let v: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    let ins = &v["insight"];
+    assert!(ins["communities"].as_u64().unwrap() >= 1, "{v}");
+    assert!(ins["processes"].as_u64().unwrap() >= 1, "{v}");
+    assert!(ins["entry_points"].as_u64().unwrap() >= 1, "{v}");
+    ins["modularity"].as_f64().expect("modularity numérica");
+    v["insight_ms"].as_u64().expect("insight_ms presente");
+    // e as rows atravessaram o persist (contadores do PersistStats)
+    assert!(
+        v["db"]["insight_nodes_copied"].as_u64().unwrap() >= 2,
+        "{v}"
+    );
+    assert!(
+        v["db"]["insight_edges_copied"].as_u64().unwrap() >= 3,
+        "{v}"
+    );
+
+    // report texto também menciona o bloco
+    let out = bin()
+        .env("CARTOENGRAM_HOME", home.path())
+        .arg("analyze")
+        .arg(repo.path())
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(text.contains("insight: communities="), "{text}");
+}
+
+#[test]
 fn out_dir_is_deterministic_across_runs_and_threads() {
     let repo = copy_fixture();
     let home = tempfile::tempdir().unwrap();

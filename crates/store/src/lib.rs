@@ -1,6 +1,7 @@
 //! Persistência do grafo de conhecimento: trait GraphStore + backend LadybugDB.
 
 mod csv; // Task 3
+mod insight; // SP6
 mod lbug_store; // Task 5
 mod meta; // Task 4
 mod read; // SP4 Task 2
@@ -8,6 +9,7 @@ mod registry; // Task 4
 mod schema; // Task 2
 
 pub use csv::{CsvOutput, slice_lines, write_all_csvs};
+pub use insight::{CommunityNodeRow, InsightRows, ProcessNodeRow};
 pub use lbug_store::{
     BUFFER_POOL_SIZE_BYTES, GraphStore, LbugStore, MAX_NUM_THREADS, PersistContext, PersistStats,
     persist,

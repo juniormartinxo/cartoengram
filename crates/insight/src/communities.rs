@@ -44,7 +44,10 @@ fn is_symbol_type(label: NodeLabel) -> bool {
 }
 
 fn is_clustering_edge(ty: EdgeType) -> bool {
-    matches!(ty, EdgeType::Calls | EdgeType::Extends | EdgeType::Implements)
+    matches!(
+        ty,
+        EdgeType::Calls | EdgeType::Extends | EdgeType::Implements
+    )
 }
 
 pub fn detect_communities(graph: &KnowledgeGraph) -> CommunitiesResult {
@@ -310,14 +313,52 @@ mod tests {
     /// 2 triângulos de CALLS em pastas distintas + 1 ponte + 1 isolado.
     fn fixture() -> (KnowledgeGraph, Vec<NodeId>) {
         let mut g = KnowledgeGraph::new();
-        let a1 = add_symbol(&mut g, "authLogin", "app/auth/login.py", NodeLabel::Function);
-        let a2 = add_symbol(&mut g, "authCheck", "app/auth/check.py", NodeLabel::Function);
-        let a3 = add_symbol(&mut g, "authToken", "app/auth/token.py", NodeLabel::Function);
-        let b1 = add_symbol(&mut g, "payCharge", "app/billing/charge.py", NodeLabel::Function);
-        let b2 = add_symbol(&mut g, "payRefund", "app/billing/refund.py", NodeLabel::Function);
-        let b3 = add_symbol(&mut g, "payInvoice", "app/billing/invoice.py", NodeLabel::Function);
+        let a1 = add_symbol(
+            &mut g,
+            "authLogin",
+            "app/auth/login.py",
+            NodeLabel::Function,
+        );
+        let a2 = add_symbol(
+            &mut g,
+            "authCheck",
+            "app/auth/check.py",
+            NodeLabel::Function,
+        );
+        let a3 = add_symbol(
+            &mut g,
+            "authToken",
+            "app/auth/token.py",
+            NodeLabel::Function,
+        );
+        let b1 = add_symbol(
+            &mut g,
+            "payCharge",
+            "app/billing/charge.py",
+            NodeLabel::Function,
+        );
+        let b2 = add_symbol(
+            &mut g,
+            "payRefund",
+            "app/billing/refund.py",
+            NodeLabel::Function,
+        );
+        let b3 = add_symbol(
+            &mut g,
+            "payInvoice",
+            "app/billing/invoice.py",
+            NodeLabel::Function,
+        );
         let iso = add_symbol(&mut g, "lonely", "app/misc/l.py", NodeLabel::Function);
-        for (x, y) in [(a1, a2), (a2, a3), (a1, a3), (b1, b2), (b2, b3), (b1, b3), (a3, b1)] {
+        for (x, y) in [
+            (a1, a2),
+            (a2, a3),
+            (a1, a3),
+            (b1, b2),
+            (b2, b3),
+            (b1, b3),
+            (a3, b1),
+        ] {
             call(&mut g, x, y);
         }
         (g, vec![a1, a2, a3, b1, b2, b3, iso])
@@ -365,7 +406,11 @@ mod tests {
         call(&mut g, n1, n3);
         let r = detect_communities(&g);
         assert_eq!(r.communities.len(), 1);
-        assert_eq!(r.communities[0].heuristic_label, "Parse", "{:?}", r.communities);
+        assert_eq!(
+            r.communities[0].heuristic_label, "Parse",
+            "{:?}",
+            r.communities
+        );
     }
 
     #[test]

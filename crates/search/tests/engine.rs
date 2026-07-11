@@ -3,8 +3,8 @@
 //! pelo persist real; nenhum modelo é carregado aqui).
 
 use cartoengram_ingest::{AnalyzeOptions, analyze};
-use cartoengram_store::{EmbeddingRow, PersistContext, ReadHandle, persist};
 use cartoengram_search::HybridEngine;
+use cartoengram_store::{EmbeddingRow, PersistContext, ReadHandle, persist};
 use std::path::{Path, PathBuf};
 
 fn fixture() -> PathBuf {
@@ -25,6 +25,7 @@ fn persist_fixture(embeddings: Vec<EmbeddingRow>) -> (tempfile::TempDir, PathBuf
             last_commit: None,
             registry_dir: home.path().to_path_buf(),
             embeddings,
+            insight: None,
             fail_before_swap: false,
         },
     )

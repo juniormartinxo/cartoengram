@@ -155,7 +155,11 @@ mod tests {
     fn nonzero_exit_is_crash_not_bench_error() {
         // `false` sai com 1: é resultado da ferramenta, não erro do bench
         let r = run_measured("/bin/sh", &["-c", "exit 3"]).unwrap();
-        assert!(matches!(r.status, RunStatus::Crash(3)), "status={:?}", r.status);
+        assert!(
+            matches!(r.status, RunStatus::Crash(3)),
+            "status={:?}",
+            r.status
+        );
     }
 
     #[test]

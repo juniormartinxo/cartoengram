@@ -12,9 +12,9 @@ use rmcp::{
     },
     model::{
         CallToolResult, ContentBlock, Implementation, ListResourceTemplatesResult,
-        ListResourcesResult, PaginatedRequestParams, PromptMessage,
-        ReadResourceRequestParams, ReadResourceResult, Resource, ResourceContents,
-        ResourceTemplate, Role, ServerCapabilities, ServerInfo,
+        ListResourcesResult, PaginatedRequestParams, PromptMessage, ReadResourceRequestParams,
+        ReadResourceResult, Resource, ResourceContents, ResourceTemplate, Role, ServerCapabilities,
+        ServerInfo,
     },
     prompt, prompt_handler, prompt_router, schemars,
     service::{RequestContext, RoleServer},
@@ -37,16 +37,12 @@ pub struct CartoServer {
 /// Hints de próximo passo (padrão do oráculo, adaptados: nada de
 /// processes/clusters até M5).
 fn next_step_hint(tool: &str, repo: Option<&str>) -> String {
-    let repo_param = repo
-        .map(|r| format!(", repo: \"{r}\""))
-        .unwrap_or_default();
+    let repo_param = repo.map(|r| format!(", repo: \"{r}\"")).unwrap_or_default();
     let body = match tool {
-        "list_repos" => {
-            "READ cartoengram://repo/{name}/context for any repo above to get its \
+        "list_repos" => "READ cartoengram://repo/{name}/context for any repo above to get its \
              overview and staleness. If pagination.hasMore is true, call list_repos \
              again with offset = pagination.nextOffset."
-                .to_string()
-        }
+            .to_string(),
         "query" => format!(
             "To understand a symbol in depth, use context({{name: \"<symbol_name>\"{repo_param}}}) \
              to see its categorized references."
@@ -59,13 +55,11 @@ fn next_step_hint(tool: &str, repo: Option<&str>) -> String {
             "If planning changes, use impact({{target: \"<name>\", direction: \"upstream\"{repo_param}}}) \
              to check the blast radius."
         ),
-        "trace" => format!(
-            "To inspect any hop in depth, use context({{uid: \"<hop uid>\"{repo_param}}})."
-        ),
-        "impact" => {
-            "Review depth-1 items first (WILL BREAK), then depth 2-3 for indirect effects."
-                .to_string()
+        "trace" => {
+            format!("To inspect any hop in depth, use context({{uid: \"<hop uid>\"{repo_param}}}).")
         }
+        "impact" => "Review depth-1 items first (WILL BREAK), then depth 2-3 for indirect effects."
+            .to_string(),
         "detect_changes" => format!(
             "Use context({{uid: \"<uid>\"{repo_param}}}) on the changed symbols with most \
              callers; if staleness.isStale, re-run `cartoengram analyze` first."
@@ -126,7 +120,11 @@ impl CartoServer {
         Parameters(args): Parameters<tools::impact::ImpactArgs>,
     ) -> Result<CallToolResult, rmcp::ErrorData> {
         let repo = args.repo.clone();
-        to_result("impact", repo.as_deref(), tools::impact::run(&self.mgr, args).await)
+        to_result(
+            "impact",
+            repo.as_deref(),
+            tools::impact::run(&self.mgr, args).await,
+        )
     }
 
     #[tool(
@@ -161,7 +159,11 @@ impl CartoServer {
         &self,
         Parameters(args): Parameters<tools::list_repos::ListReposArgs>,
     ) -> Result<CallToolResult, rmcp::ErrorData> {
-        to_result("list_repos", None, tools::list_repos::run(&self.mgr, args).await)
+        to_result(
+            "list_repos",
+            None,
+            tools::list_repos::run(&self.mgr, args).await,
+        )
     }
 
     #[tool(
@@ -180,7 +182,11 @@ impl CartoServer {
         Parameters(args): Parameters<tools::query::QueryArgs>,
     ) -> Result<CallToolResult, rmcp::ErrorData> {
         let repo = args.repo.clone();
-        to_result("query", repo.as_deref(), tools::query::run(&self.mgr, args).await)
+        to_result(
+            "query",
+            repo.as_deref(),
+            tools::query::run(&self.mgr, args).await,
+        )
     }
 
     #[tool(
@@ -197,7 +203,11 @@ impl CartoServer {
         Parameters(args): Parameters<tools::context::ContextArgs>,
     ) -> Result<CallToolResult, rmcp::ErrorData> {
         let repo = args.repo.clone();
-        to_result("context", repo.as_deref(), tools::context::run(&self.mgr, args).await)
+        to_result(
+            "context",
+            repo.as_deref(),
+            tools::context::run(&self.mgr, args).await,
+        )
     }
 
     #[tool(
@@ -213,7 +223,11 @@ impl CartoServer {
         Parameters(args): Parameters<tools::trace::TraceArgs>,
     ) -> Result<CallToolResult, rmcp::ErrorData> {
         let repo = args.repo.clone();
-        to_result("trace", repo.as_deref(), tools::trace::run(&self.mgr, args).await)
+        to_result(
+            "trace",
+            repo.as_deref(),
+            tools::trace::run(&self.mgr, args).await,
+        )
     }
 
     #[tool(
@@ -230,7 +244,11 @@ impl CartoServer {
         Parameters(args): Parameters<tools::cypher::CypherArgs>,
     ) -> Result<CallToolResult, rmcp::ErrorData> {
         let repo = args.repo.clone();
-        to_result("cypher", repo.as_deref(), tools::cypher::run(&self.mgr, args).await)
+        to_result(
+            "cypher",
+            repo.as_deref(),
+            tools::cypher::run(&self.mgr, args).await,
+        )
     }
 }
 
@@ -308,14 +326,16 @@ impl ServerHandler for CartoServer {
         let mut result = ListResourceTemplatesResult::default();
         result.resource_templates = vec![
             {
-                let mut t = ResourceTemplate::new("cartoengram://repo/{name}/context", "Repo Overview");
+                let mut t =
+                    ResourceTemplate::new("cartoengram://repo/{name}/context", "Repo Overview");
                 t.description =
                     Some("Codebase stats, staleness check and available tools/resources".into());
                 t.mime_type = Some("text/yaml".into());
                 t
             },
             {
-                let mut t = ResourceTemplate::new("cartoengram://repo/{name}/schema", "Graph Schema");
+                let mut t =
+                    ResourceTemplate::new("cartoengram://repo/{name}/schema", "Graph Schema");
                 t.description = Some("Node/edge schema for Cypher queries".into());
                 t.mime_type = Some("text/yaml".into());
                 t
@@ -355,12 +375,12 @@ impl ServerHandler for CartoServer {
                 .enable_resources()
                 .build(),
         )
-            .with_instructions(
-                "cartoengram: code knowledge graph server (Rust successor of GitNexus). \
+        .with_instructions(
+            "cartoengram: code knowledge graph server (Rust successor of GitNexus). \
                  Indexes are built with `cartoengram analyze` and read here. \
                  Start with list_repos, then READ cartoengram://repo/{name}/context. \
                  Use query→context→impact for code understanding; cypher for raw graph access.",
-            );
+        );
         // `Implementation` é non_exhaustive: mutar campos de um valor base.
         let mut imp = Implementation::from_build_env();
         imp.name = "cartoengram".into();

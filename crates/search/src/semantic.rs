@@ -117,6 +117,9 @@ mod tests {
         let hits = m.search(&[1.0, 0.0], 1, 0.99);
         assert_eq!(hits.len(), 1);
         assert_eq!(hits[0].0, "x");
-        assert!(m.search(&[0.0, 0.0], 10, 0.99).is_empty(), "query zero → d=1");
+        assert!(
+            m.search(&[0.0, 0.0], 10, 0.99).is_empty(),
+            "query zero → d=1"
+        );
     }
 }

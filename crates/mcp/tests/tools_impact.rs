@@ -8,7 +8,11 @@ mod common;
 use common::{call, payload, start};
 use std::path::Path;
 
-async fn fixture_server() -> (tempfile::TempDir, common::Client, tokio::task::JoinHandle<()>) {
+async fn fixture_server() -> (
+    tempfile::TempDir,
+    common::Client,
+    tokio::task::JoinHandle<()>,
+) {
     let tmp = tempfile::tempdir().unwrap();
     let registry = tmp.path().join("registry");
     common::index_repo(&tmp.path().join("fixa"), &registry, "fixa");
@@ -213,11 +217,7 @@ async fn impact_with_multiple_distinct_callers_counts_all() {
     let registry = tmp.path().join("registry");
     let root = tmp.path().join("multi");
     std::fs::create_dir_all(&root).unwrap();
-    std::fs::write(
-        root.join("lib.py"),
-        "def shared(x):\n    return x\n",
-    )
-    .unwrap();
+    std::fs::write(root.join("lib.py"), "def shared(x):\n    return x\n").unwrap();
     std::fs::write(
         root.join("c1.py"),
         "from lib import shared\n\ndef caller_one():\n    return shared(1)\n",
@@ -237,7 +237,8 @@ async fn impact_with_multiple_distinct_callers_counts_all() {
         "from lib import shared\n\nshared(3)\n\n\nclass Runner:\n    def go(self):\n        return shared(4)\n",
     )
     .unwrap();
-    let (graph, _) = cartoengram_ingest::analyze(&root, &cartoengram_ingest::AnalyzeOptions::default()).unwrap();
+    let (graph, _) =
+        cartoengram_ingest::analyze(&root, &cartoengram_ingest::AnalyzeOptions::default()).unwrap();
     cartoengram_store::persist(
         &graph,
         &cartoengram_store::PersistContext {
@@ -247,6 +248,7 @@ async fn impact_with_multiple_distinct_callers_counts_all() {
             last_commit: None,
             registry_dir: registry.clone(),
             embeddings: vec![],
+            insight: None,
             fail_before_swap: false,
         },
     )

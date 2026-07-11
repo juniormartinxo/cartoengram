@@ -15,11 +15,7 @@ pub struct RrfHit {
 
 /// `bm25`: (uid, score) já ranqueado; `semantic`: (uid, cosine distance) já
 /// ranqueado. Retorna top-`limit` por score RRF (desc), empate por uid (asc).
-pub fn rrf_merge(
-    bm25: &[(String, f64)],
-    semantic: &[(String, f64)],
-    limit: usize,
-) -> Vec<RrfHit> {
+pub fn rrf_merge(bm25: &[(String, f64)], semantic: &[(String, f64)], limit: usize) -> Vec<RrfHit> {
     let mut merged: std::collections::HashMap<&str, RrfHit> = std::collections::HashMap::new();
 
     for (i, (uid, _score)) in bm25.iter().enumerate() {

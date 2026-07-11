@@ -152,7 +152,11 @@ fn overlaps(start_line: u64, end_line: u64, (s, c): (u32, u32)) -> bool {
     s <= end_line && range_end >= start_line
 }
 
-fn git_diff(repo_root: &std::path::Path, scope: &str, base_ref: Option<&str>) -> anyhow::Result<String> {
+fn git_diff(
+    repo_root: &std::path::Path,
+    scope: &str,
+    base_ref: Option<&str>,
+) -> anyhow::Result<String> {
     let mut args: Vec<String> = vec!["diff".into(), "--unified=0".into()];
     match scope {
         "unstaged" => {}
@@ -164,9 +168,9 @@ fn git_diff(repo_root: &std::path::Path, scope: &str, base_ref: Option<&str>) ->
             })?;
             args.push(base.to_string());
         }
-        other => anyhow::bail!(
-            "scope must be 'unstaged', 'staged', 'all' or 'compare', got '{other}'"
-        ),
+        other => {
+            anyhow::bail!("scope must be 'unstaged', 'staged', 'all' or 'compare', got '{other}'")
+        }
     }
     let out = std::process::Command::new("git")
         .args(&args)

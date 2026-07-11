@@ -24,7 +24,11 @@ fn analyze_persists_by_default_and_reports_db() {
         .arg("--json")
         .output()
         .unwrap();
-    assert!(out.status.success(), "stderr: {}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     let v: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
     assert!(v["persist_ms"].as_u64().is_some());
     assert!(v["db"]["nodes_copied"].as_u64().unwrap() > 0);
@@ -35,10 +39,23 @@ fn analyze_persists_by_default_and_reports_db() {
     assert!(repo.path().join(".cartoengram/cartoengram.json").is_file());
 
     // list mostra o repo
-    let l = bin().env("CARTOENGRAM_HOME", home.path()).arg("list").output().unwrap();
+    let l = bin()
+        .env("CARTOENGRAM_HOME", home.path())
+        .arg("list")
+        .output()
+        .unwrap();
     assert!(l.status.success());
     let stdout = String::from_utf8_lossy(&l.stdout);
-    assert!(stdout.contains(&repo.path().file_name().unwrap().to_string_lossy().to_string()));
+    assert!(
+        stdout.contains(
+            &repo
+                .path()
+                .file_name()
+                .unwrap()
+                .to_string_lossy()
+                .to_string()
+        )
+    );
 }
 
 #[test]
@@ -48,13 +65,15 @@ fn gitignore_courtesy_appends_once() {
     std::fs::write(repo.path().join(".gitignore"), "target/\n").unwrap();
     let home = tempfile::tempdir().unwrap();
     for _ in 0..2 {
-        assert!(bin()
-            .env("CARTOENGRAM_HOME", home.path())
-            .arg("analyze")
-            .arg(repo.path())
-            .status()
-            .unwrap()
-            .success());
+        assert!(
+            bin()
+                .env("CARTOENGRAM_HOME", home.path())
+                .arg("analyze")
+                .arg(repo.path())
+                .status()
+                .unwrap()
+                .success()
+        );
     }
     let gi = std::fs::read_to_string(repo.path().join(".gitignore")).unwrap();
     assert_eq!(gi.matches(".cartoengram/").count(), 1, "append idempotente");

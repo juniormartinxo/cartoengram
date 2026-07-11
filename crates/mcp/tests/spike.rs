@@ -27,7 +27,12 @@ async fn rmcp_serve_list_call_roundtrip() {
     // identidade + instructions no initialize
     let info = client.peer_info().unwrap();
     assert_eq!(info.server_info.name, "cartoengram");
-    assert!(info.instructions.as_deref().unwrap().contains("cartoengram"));
+    assert!(
+        info.instructions
+            .as_deref()
+            .unwrap()
+            .contains("cartoengram")
+    );
 
     // list_tools contém as tools do servidor real com schema
     let tools = client.list_all_tools().await.unwrap();
@@ -41,7 +46,10 @@ async fn rmcp_serve_list_call_roundtrip() {
         .await
         .unwrap();
     let text = format!("{res:?}");
-    assert!(text.contains("\\\"total\\\": 0") || text.contains("\"total\": 0"), "{text}");
+    assert!(
+        text.contains("\\\"total\\\": 0") || text.contains("\"total\": 0"),
+        "{text}"
+    );
 
     let _ = client.cancel().await;
     server.abort();

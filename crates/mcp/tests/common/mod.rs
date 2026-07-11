@@ -30,7 +30,8 @@ pub fn index_repo(root: &Path, registry: &Path, name: &str) {
             last_commit: cartoengram_store::git_head(root),
             registry_dir: registry.to_path_buf(),
             embeddings: vec![],
-        fail_before_swap: false,
+            insight: None,
+            fail_before_swap: false,
         },
     )
     .unwrap();
@@ -65,8 +66,7 @@ pub fn index_repo_embedded(root: &Path, registry: &Path, name: &str) {
         } else {
             (
                 u64::from(node.start_line),
-                cartoengram_store::slice_lines(&source, node.start_line, node.end_line)
-                    .to_string(),
+                cartoengram_store::slice_lines(&source, node.start_line, node.end_line).to_string(),
             )
         };
         chunks.extend(cartoengram_search::chunks_for(
@@ -81,8 +81,7 @@ pub fn index_repo_embedded(root: &Path, registry: &Path, name: &str) {
     let home = std::env::var_os("HOME").unwrap();
     let cache = std::path::PathBuf::from(home).join(".cartoengram/models");
     let mut embedder = cartoengram_search::Embedder::new(&cache).unwrap();
-    let rows =
-        cartoengram_search::generate(chunks, &mut |t| embedder.embed_batch(t)).unwrap();
+    let rows = cartoengram_search::generate(chunks, &mut |t| embedder.embed_batch(t)).unwrap();
 
     persist(
         &graph,
@@ -93,6 +92,7 @@ pub fn index_repo_embedded(root: &Path, registry: &Path, name: &str) {
             last_commit: cartoengram_store::git_head(root),
             registry_dir: registry.to_path_buf(),
             embeddings: rows,
+            insight: None,
             fail_before_swap: false,
         },
     )

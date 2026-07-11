@@ -48,8 +48,7 @@ pub struct RepoManager {
 
 fn dev_ino(path: &Path) -> Result<(u64, u64)> {
     use std::os::unix::fs::MetadataExt;
-    let meta = std::fs::metadata(path)
-        .with_context(|| format!("stat em '{}'", path.display()))?;
+    let meta = std::fs::metadata(path).with_context(|| format!("stat em '{}'", path.display()))?;
     Ok((meta.dev(), meta.ino()))
 }
 
@@ -75,10 +74,7 @@ impl RepoManager {
     /// Engine de busca híbrida do repo, cacheado por geração de handle (o
     /// reopen-on-swap substitui o OpenRepo e o engine morre junto). A carga
     /// (leitura do índice inteiro) roda em `spawn_blocking`.
-    pub async fn engine(
-        &self,
-        repo: &RepoRef,
-    ) -> Result<Arc<cartoengram_search::HybridEngine>> {
+    pub async fn engine(&self, repo: &RepoRef) -> Result<Arc<cartoengram_search::HybridEngine>> {
         {
             let open = self.open.lock().expect("mutex do cache de repos");
             if let Some(o) = open.get(&repo.name) {
@@ -91,11 +87,10 @@ impl RepoManager {
             }
         }
         let handle = Arc::clone(&repo.handle);
-        let engine = tokio::task::spawn_blocking(move || {
-            cartoengram_search::HybridEngine::load(&handle)
-        })
-        .await
-        .context("join do spawn_blocking (engine)")??;
+        let engine =
+            tokio::task::spawn_blocking(move || cartoengram_search::HybridEngine::load(&handle))
+                .await
+                .context("join do spawn_blocking (engine)")??;
         let engine = Arc::new(engine);
         let mut open = self.open.lock().expect("mutex do cache de repos");
         if let Some(o) = open.get_mut(&repo.name) {
@@ -137,8 +132,8 @@ impl RepoManager {
     /// Resolve `repo` (nome ou path) contra o registry; omitido → único
     /// indexado, ou o repo cujo path é ancestral do cwd do servidor.
     pub fn resolve(&self, repo: Option<&str>) -> Result<RepoRef> {
-        let entries = cartoengram_store::list_repos(&self.registry_dir)
-            .context("lendo registry global")?;
+        let entries =
+            cartoengram_store::list_repos(&self.registry_dir).context("lendo registry global")?;
         if entries.is_empty() {
             anyhow::bail!(
                 "nenhum repositório indexado — rode `cartoengram analyze` num repositório"

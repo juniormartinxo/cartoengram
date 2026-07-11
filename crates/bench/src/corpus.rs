@@ -42,7 +42,10 @@ mod tests {
             assert!(names.contains(&n), "faltou {n}");
         }
         // paths terminam em community/<name>
-        assert!(c[0].path.ends_with("community/GitNexus") || c.iter().any(|r| r.path.ends_with("community/GitNexus")));
+        assert!(
+            c[0].path.ends_with("community/GitNexus")
+                || c.iter().any(|r| r.path.ends_with("community/GitNexus"))
+        );
     }
 
     #[test]

@@ -135,11 +135,7 @@ pub fn detect_processes(
 
         let entry_name = strings.get(graph.node(entry).name);
         let terminal_name = strings.get(graph.node(terminal).name);
-        let heuristic_label = format!(
-            "{} → {}",
-            capitalize(entry_name),
-            capitalize(terminal_name)
-        );
+        let heuristic_label = format!("{} → {}", capitalize(entry_name), capitalize(terminal_name));
         let process_id = format!("proc_{idx}_{}", sanitize_id(entry_name));
 
         for (step_idx, id) in trace.iter().enumerate() {
@@ -334,7 +330,11 @@ mod tests {
             .collect();
         assert_eq!(steps, vec![1, 2, 3, 4]);
         // test files não viram entry points
-        assert!(r.processes.iter().all(|p| !p.entry_point_uid.contains("__tests__")));
+        assert!(
+            r.processes
+                .iter()
+                .all(|p| !p.entry_point_uid.contains("__tests__"))
+        );
     }
 
     #[test]

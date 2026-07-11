@@ -9,7 +9,11 @@ mod common;
 
 use common::{call, payload, start};
 
-async fn fixture_server() -> (tempfile::TempDir, common::Client, tokio::task::JoinHandle<()>) {
+async fn fixture_server() -> (
+    tempfile::TempDir,
+    common::Client,
+    tokio::task::JoinHandle<()>,
+) {
     let tmp = tempfile::tempdir().unwrap();
     let registry = tmp.path().join("registry");
     common::index_repo(&tmp.path().join("fixa"), &registry, "fixa");

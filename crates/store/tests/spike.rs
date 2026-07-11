@@ -23,7 +23,11 @@ fn lbug_create_ddl_copy_query_roundtrip() {
     // uma única coluna, valor Int64(2) — igualdade estrita, não substring.
     let mut result = conn.query("MATCH (u:User) RETURN COUNT(*)").unwrap();
     let row = result.next().expect("COUNT(*) deve produzir uma linha");
-    assert_eq!(row.len(), 1, "COUNT(*) deve ter exatamente 1 coluna: {row:?}");
+    assert_eq!(
+        row.len(),
+        1,
+        "COUNT(*) deve ter exatamente 1 coluna: {row:?}"
+    );
     assert_eq!(row[0], Value::Int64(2), "esperava COUNT(*) == 2");
     assert!(result.next().is_none(), "COUNT(*) deve produzir só 1 linha");
 
@@ -38,5 +42,8 @@ fn lbug_create_ddl_copy_query_roundtrip() {
         Value::String("Grace, \"a\"".to_string()),
         "campo com vírgula + aspas escapadas não sobreviveu ao roundtrip"
     );
-    assert!(result.next().is_none(), "id é PRIMARY KEY: só 1 linha para u2");
+    assert!(
+        result.next().is_none(),
+        "id é PRIMARY KEY: só 1 linha para u2"
+    );
 }

@@ -18,7 +18,10 @@ pub enum RepoResourceKind {
 pub enum ParsedUri {
     Repos,
     Setup,
-    Repo { name: String, kind: RepoResourceKind },
+    Repo {
+        name: String,
+        kind: RepoResourceKind,
+    },
 }
 
 fn uri_error(uri: &str) -> anyhow::Error {
@@ -65,12 +68,30 @@ pub async fn read(mgr: &RepoManager, uri: &str) -> anyhow::Result<String> {
 }
 
 const TOOL_LINES: &[(&str, &str)] = &[
-    ("query", "Symbol search by name (lexical in SP4; hybrid lands in M4)"),
-    ("context", "360-degree symbol view — categorized in/out references"),
-    ("impact", "Blast radius by depth — what breaks if you change a symbol"),
-    ("trace", "Shortest directed path between two symbols (CALLS + HAS_METHOD)"),
-    ("detect_changes", "Git-diff impact — changed symbols + their direct callers"),
-    ("cypher", "Raw graph queries — read the schema resource first"),
+    (
+        "query",
+        "Symbol search by name (lexical in SP4; hybrid lands in M4)",
+    ),
+    (
+        "context",
+        "360-degree symbol view — categorized in/out references",
+    ),
+    (
+        "impact",
+        "Blast radius by depth — what breaks if you change a symbol",
+    ),
+    (
+        "trace",
+        "Shortest directed path between two symbols (CALLS + HAS_METHOD)",
+    ),
+    (
+        "detect_changes",
+        "Git-diff impact — changed symbols + their direct callers",
+    ),
+    (
+        "cypher",
+        "Raw graph queries — read the schema resource first",
+    ),
     ("list_repos", "Discover indexed repositories (paginated)"),
 ];
 

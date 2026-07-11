@@ -330,6 +330,7 @@ dependencies = [
  "anyhow",
  "cartoengram-graph",
  "cartoengram-ingest",
+ "cartoengram-insight",
  "cartoengram-mcp",
  "cartoengram-search",
  "cartoengram-store",

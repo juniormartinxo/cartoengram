@@ -137,11 +137,7 @@ async fn expand_level(
         }
         // determinismo: a ordem de descoberta não pode depender da ordem dos
         // tipos — ordena o lote unido por uid antes do dedup
-        rows_all.sort_by(|a, b| {
-            a[0].as_str()
-                .unwrap_or("")
-                .cmp(b[0].as_str().unwrap_or(""))
-        });
+        rows_all.sort_by(|a, b| a[0].as_str().unwrap_or("").cmp(b[0].as_str().unwrap_or("")));
         for row in &rows_all {
             let uid = row[0].as_str().unwrap_or("").to_string();
             if !visited.insert(uid.clone()) {
@@ -194,7 +190,10 @@ pub async fn run(mgr: &RepoManager, args: ImpactArgs) -> anyhow::Result<serde_js
     let summary_only = args.summary_only.unwrap_or(false);
 
     let types: Vec<String> = match &args.relation_types {
-        None => DEFAULT_RELATION_TYPES.iter().map(|s| s.to_string()).collect(),
+        None => DEFAULT_RELATION_TYPES
+            .iter()
+            .map(|s| s.to_string())
+            .collect(),
         Some(list) if list.is_empty() => {
             anyhow::bail!("relationTypes must not be empty — valid: {VALID_RELATION_TYPES:?}")
         }

@@ -43,9 +43,7 @@ pub struct QueryArgs {
 
 fn valid_kind(kind: &str) -> bool {
     kind.eq_ignore_ascii_case("File")
-        || symbol_tables()
-            .iter()
-            .any(|t| t.eq_ignore_ascii_case(kind))
+        || symbol_tables().iter().any(|t| t.eq_ignore_ascii_case(kind))
 }
 
 pub async fn run(mgr: &RepoManager, args: QueryArgs) -> anyhow::Result<serde_json::Value> {

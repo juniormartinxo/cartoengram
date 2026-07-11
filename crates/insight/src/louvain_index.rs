@@ -157,8 +157,7 @@ impl UndirectedLouvainIndex {
             total_weights: f64,
             internal_weights: f64,
         }
-        let mut new_labels: std::collections::HashMap<u32, u32> =
-            std::collections::HashMap::new();
+        let mut new_labels: std::collections::HashMap<u32, u32> = std::collections::HashMap::new();
         let mut induced: Vec<Induced> = Vec::with_capacity(self.c - self.u);
 
         let mut c_next: u32 = 0;
@@ -315,7 +314,10 @@ mod tests {
         // modularity com todos singletons (referência JS com 17 dígitos)
         let q = idx.modularity();
         let expected = -0.17346938775510201;
-        assert!((q - expected).abs() < 1e-15, "got {q:.17}, want {expected:.17}");
+        assert!(
+            (q - expected).abs() < 1e-15,
+            "got {q:.17}, want {expected:.17}"
+        );
     }
 
     #[test]
@@ -329,7 +331,10 @@ mod tests {
         idx.move_node(1, deg, target);
         let q = idx.modularity();
         let expected = -0.071428571428571411;
-        assert!((q - expected).abs() < 1e-15, "got {q:.17}, want {expected:.17}");
+        assert!(
+            (q - expected).abs() < 1e-15,
+            "got {q:.17}, want {expected:.17}"
+        );
     }
 
     #[test]

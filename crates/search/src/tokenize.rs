@@ -57,10 +57,7 @@ mod tests {
             tokenize("parseGitDiff_hunks2"),
             vec!["parse", "git", "diff", "hunks2"]
         );
-        assert_eq!(
-            tokenize("XMLHttpRequest"),
-            vec!["xml", "http", "request"]
-        );
+        assert_eq!(tokenize("XMLHttpRequest"), vec!["xml", "http", "request"]);
         assert_eq!(tokenize("snake_case_name"), vec!["snake", "case", "name"]);
     }
 
@@ -79,6 +76,9 @@ mod tests {
     fn handles_unicode_and_punctuation() {
         assert_eq!(tokenize("função_método"), vec!["função", "método"]);
         assert_eq!(tokenize("a.b(c, d) -> e!"), Vec::<String>::new()); // todos 1-char
-        assert_eq!(tokenize("re-run: cartoengram"), vec!["re", "run", "cartoengram"]);
+        assert_eq!(
+            tokenize("re-run: cartoengram"),
+            vec!["re", "run", "cartoengram"]
+        );
     }
 }

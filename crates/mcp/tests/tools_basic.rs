@@ -78,17 +78,15 @@ async fn query_bm25_only_contract_without_vectors() {
     common::index_repo(&tmp.path().join("fixa"), &registry, "fixa");
     let (client, server) = start(&registry, tmp.path()).await;
 
-    let (err, text) = call(
-        &client,
-        "query",
-        serde_json::json!({"search_query": "top"}),
-    )
-    .await;
+    let (err, text) = call(&client, "query", serde_json::json!({"search_query": "top"})).await;
     assert!(!err, "{text}");
     let p = payload(&text);
     assert_eq!(p["symbols"][0]["name"], "top", "{p}");
     assert_eq!(p["symbols"][0]["sources"], serde_json::json!(["bm25"]));
-    assert!(p["symbols"][0].get("matchType").is_none(), "contrato SP4 saiu");
+    assert!(
+        p["symbols"][0].get("matchType").is_none(),
+        "contrato SP4 saiu"
+    );
     assert!(p["note"].as_str().unwrap().contains("BM25-only"), "{p}");
 
     // include_content devolve o span real
@@ -117,7 +115,12 @@ async fn query_bm25_only_contract_without_vectors() {
     )
     .await;
     assert!(!err, "{text}");
-    assert!(payload(&text)["note"].as_str().unwrap().contains("ignored until M5"));
+    assert!(
+        payload(&text)["note"]
+            .as_str()
+            .unwrap()
+            .contains("ignored until M5")
+    );
 
     // aspas simples na entrada não quebram nada (tokenizer + escape)
     let (err, text) = call(
@@ -183,22 +186,24 @@ async fn query_hybrid_with_vectors_and_cache_invalidation_on_swap() {
     assert!(!err);
     let p = payload(&text);
     assert!(
-        p["symbols"].as_array().unwrap().iter().all(|s| s["kind"] == "Method"),
+        p["symbols"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|s| s["kind"] == "Method"),
         "{p}"
     );
 
     // re-persist SEM vetores por baixo do servidor → reopen-on-swap derruba o
     // engine cacheado e a query seguinte degrada para BM25-only
     common::index_repo(&root, &registry, "fixa");
-    let (err, text) = call(
-        &client,
-        "query",
-        serde_json::json!({"search_query": "top"}),
-    )
-    .await;
+    let (err, text) = call(&client, "query", serde_json::json!({"search_query": "top"})).await;
     assert!(!err, "{text}");
     assert!(
-        payload(&text)["note"].as_str().unwrap().contains("BM25-only"),
+        payload(&text)["note"]
+            .as_str()
+            .unwrap()
+            .contains("BM25-only"),
         "cache do engine deveria morrer no swap: {text}"
     );
 

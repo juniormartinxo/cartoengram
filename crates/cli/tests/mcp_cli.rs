@@ -41,7 +41,11 @@ fn mcp_stdio_is_pure_jsonrpc_with_all_seven_tools() {
         .arg(repo.path())
         .output()
         .unwrap();
-    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
 
     let mut child = bin()
         .env("CARTOENGRAM_HOME", home.path())
@@ -126,9 +130,16 @@ fn mcp_stdio_is_pure_jsonrpc_with_all_seven_tools() {
         .map(|t| t["name"].as_str().unwrap())
         .collect();
     for expected in EXPECTED_TOOLS {
-        assert!(names.contains(expected), "falta a tool {expected}: {names:?}");
+        assert!(
+            names.contains(expected),
+            "falta a tool {expected}: {names:?}"
+        );
     }
-    assert_eq!(names.len(), EXPECTED_TOOLS.len(), "tools inesperadas: {names:?}");
+    assert_eq!(
+        names.len(),
+        EXPECTED_TOOLS.len(),
+        "tools inesperadas: {names:?}"
+    );
 
     let list = responses.get(&3).expect("sem resposta do list_repos");
     let text = list["result"]["content"][0]["text"].as_str().unwrap();

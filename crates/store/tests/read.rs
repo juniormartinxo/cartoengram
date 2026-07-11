@@ -27,7 +27,8 @@ fn persisted_index() -> (tempfile::TempDir, PathBuf) {
             last_commit: None,
             registry_dir: home.path().to_path_buf(),
             embeddings: vec![],
-        fail_before_swap: false,
+            insight: None,
+            fail_before_swap: false,
         },
     )
     .unwrap();
@@ -85,7 +86,10 @@ fn code_embedding_roundtrip_via_ddl_and_copy() {
         for ddl in cartoengram_store::all_ddl() {
             conn.query(ddl).unwrap();
         }
-        let vec384 = (0..384).map(|i| format!("{}", i as f32 / 384.0)).collect::<Vec<_>>().join(",");
+        let vec384 = (0..384)
+            .map(|i| format!("{}", i as f32 / 384.0))
+            .collect::<Vec<_>>()
+            .join(",");
         let csv = dir.path().join("emb.csv");
         std::fs::write(
             &csv,
@@ -144,6 +148,7 @@ fn persist_carries_embeddings_through_the_swap() {
             last_commit: None,
             registry_dir: home.path().to_path_buf(),
             embeddings: rows,
+            insight: None,
             fail_before_swap: false,
         },
     )
@@ -166,5 +171,8 @@ fn escape_and_symbol_tables() {
     let t = symbol_tables();
     assert!(t.contains(&"Function") && t.contains(&"Method") && t.contains(&"Struct"));
     assert!(!t.contains(&"File") && !t.contains(&"Community") && !t.contains(&"Process"));
-    assert!(!t.contains(&"Section"), "Section é doc, não símbolo de código");
+    assert!(
+        !t.contains(&"Section"),
+        "Section é doc, não símbolo de código"
+    );
 }

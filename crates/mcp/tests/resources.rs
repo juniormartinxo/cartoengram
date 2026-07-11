@@ -23,11 +23,17 @@ fn parse_uri_accepts_valid_and_rejects_unknown() {
         ParsedUri::Setup
     ));
     match resources::parse_uri("cartoengram://repo/fixa/context").unwrap() {
-        ParsedUri::Repo { name, kind: RepoResourceKind::Context } => assert_eq!(name, "fixa"),
+        ParsedUri::Repo {
+            name,
+            kind: RepoResourceKind::Context,
+        } => assert_eq!(name, "fixa"),
         other => panic!("{other:?}"),
     }
     match resources::parse_uri("cartoengram://repo/fixa/schema").unwrap() {
-        ParsedUri::Repo { name, kind: RepoResourceKind::Schema } => assert_eq!(name, "fixa"),
+        ParsedUri::Repo {
+            name,
+            kind: RepoResourceKind::Schema,
+        } => assert_eq!(name, "fixa"),
         other => panic!("{other:?}"),
     }
     for bad in [
@@ -38,7 +44,10 @@ fn parse_uri_accepts_valid_and_rejects_unknown() {
         "not a uri",
     ] {
         let e = resources::parse_uri(bad).unwrap_err().to_string();
-        assert!(e.contains("cartoengram://repos"), "erro deve listar URIs: {e}");
+        assert!(
+            e.contains("cartoengram://repos"),
+            "erro deve listar URIs: {e}"
+        );
     }
 }
 
@@ -52,7 +61,10 @@ async fn repos_and_context_resources_reflect_the_index() {
     let repos = resources::read(&m, "cartoengram://repos").await.unwrap();
     assert!(repos.contains("name: \"fixa\""), "{repos}");
     assert!(repos.contains("files: 5"), "{repos}");
-    assert!(!repos.contains("processes"), "sem processes até M5: {repos}");
+    assert!(
+        !repos.contains("processes"),
+        "sem processes até M5: {repos}"
+    );
 
     let ctx = resources::read(&m, "cartoengram://repo/fixa/context")
         .await
@@ -83,7 +95,7 @@ async fn context_resource_reports_staleness() {
     let git = |args: &[&str]| {
         let ok = std::process::Command::new("git")
             .args(["-c", "commit.gpgsign=false"])
-        .args(args)
+            .args(args)
             .current_dir(&root)
             .env("GIT_AUTHOR_NAME", "t")
             .env("GIT_AUTHOR_EMAIL", "t@t")

@@ -26,8 +26,7 @@ fn fastembed_arctic_xs_dims_query_and_sanity() {
     // prefixo de query no arctic (verificado no source), então a paridade é
     // embedar a query crua.
     let mut m = TextEmbedding::try_new(
-        TextInitOptions::new(EmbeddingModel::SnowflakeArcticEmbedXS)
-            .with_cache_dir(model_cache()),
+        TextInitOptions::new(EmbeddingModel::SnowflakeArcticEmbedXS).with_cache_dir(model_cache()),
     )
     .unwrap();
 
@@ -73,8 +72,13 @@ fn lbug_float_array_copy_roundtrip() {
     conn.query(&format!("COPY E FROM '{}'", csv.display()))
         .unwrap();
 
-    let result = conn.query("MATCH (e:E) RETURN e.nodeId, e.embedding").unwrap();
+    let result = conn
+        .query("MATCH (e:E) RETURN e.nodeId, e.embedding")
+        .unwrap();
     let row = result.into_iter().next().expect("1 linha");
     let s = format!("{:?}", row[1]);
-    assert!(s.contains("0.25") && s.contains("0.75"), "array voltou: {s}");
+    assert!(
+        s.contains("0.25") && s.contains("0.75"),
+        "array voltou: {s}"
+    );
 }

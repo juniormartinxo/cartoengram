@@ -13,7 +13,7 @@ pub mod runner;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 use clap::{Parser, ValueEnum};
 
 use corpus::Repo;
@@ -80,8 +80,8 @@ pub struct Cli {
 /// uma métrica dura (essas vêm de `time -v`/`du`); serve só para calibrar o
 /// leitor sobre o tamanho do repo.
 const SOURCE_EXTENSIONS: &[&str] = &[
-    "rs", "ts", "tsx", "js", "jsx", "mjs", "cjs", "py", "go", "java", "c", "h", "cc", "cpp",
-    "hpp", "hh", "rb", "php", "cs", "swift", "kt", "kts", "scala", "m", "mm", "sh", "vue",
+    "rs", "ts", "tsx", "js", "jsx", "mjs", "cjs", "py", "go", "java", "c", "h", "cc", "cpp", "hpp",
+    "hh", "rb", "php", "cs", "swift", "kt", "kts", "scala", "m", "mm", "sh", "vue",
 ];
 
 /// Diretórios que nunca contam como fonte (dependências vendorizadas,
@@ -135,9 +135,12 @@ fn count_source_files(root: &Path) -> u64 {
 /// aqui — um exit code não-zero de `--version` (ex.: flag não suportada)
 /// ainda prova que o binário existe e roda.
 fn check_bin_resolvable(bin: &str) -> Result<()> {
-    Command::new(bin).arg("--version").output().with_context(|| {
-        format!("binário '{bin}' não encontrado ou não executável (verifique instalação/PATH)")
-    })?;
+    Command::new(bin)
+        .arg("--version")
+        .output()
+        .with_context(|| {
+            format!("binário '{bin}' não encontrado ou não executável (verifique instalação/PATH)")
+        })?;
     Ok(())
 }
 
@@ -258,7 +261,9 @@ pub fn run() -> Result<()> {
 fn run_with(cli: &Cli) -> Result<()> {
     // --- 1. pré-checagem fail-fast (ANTES de qualquer corrida) ---
     if !runner::have_gnu_time() {
-        bail!("GNU time não encontrado ou não é a variante GNU: instale GNU time (apt install time)");
+        bail!(
+            "GNU time não encontrado ou não é a variante GNU: instale GNU time (apt install time)"
+        );
     }
 
     let tools = selected_tools(cli);

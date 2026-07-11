@@ -62,6 +62,116 @@ pub(crate) fn write_embeddings_csv(
     Ok((path, rows.len() as u64))
 }
 
+/// CSVs da fase de insight (SP6): Community.csv/Process.csv + rel CSVs de
+/// MEMBER_OF/STEP_IN_PROCESS agrupados pela TABELA do símbolo-fonte (prefixo
+/// do uid), com `step` REAL nos steps. Retorna (node_csvs, rel_csvs) no
+/// mesmo formato do `CsvOutput` para reuso do fluxo de COPY.
+pub(crate) fn write_insight_csvs(
+    rows: &crate::insight::InsightRows,
+    out_dir: &Path,
+) -> anyhow::Result<(
+    Vec<(String, PathBuf, u64)>,
+    Vec<(String, String, PathBuf, u64)>,
+)> {
+    let mut node_csvs = Vec::new();
+    let mut rel_csvs = Vec::new();
+
+    if !rows.communities.is_empty() {
+        let path = out_dir.join("Community.csv");
+        let mut w = BufWriter::new(File::create(&path)?);
+        for c in &rows.communities {
+            // colunas do DDL: id, label, heuristicLabel, keywords[],
+            // description, enrichedBy, cohesion, symbolCount
+            writeln!(
+                w,
+                "{},{},{},{},{},{},{},{}",
+                csv_field(&c.id),
+                csv_field(&c.heuristic_label),
+                csv_field(&c.heuristic_label),
+                csv_field("[]"),
+                csv_field(""),
+                csv_field(""),
+                csv_field(&c.cohesion.to_string()),
+                csv_field(&c.symbol_count.to_string()),
+            )?;
+        }
+        w.flush()?;
+        node_csvs.push(("Community".to_string(), path, rows.communities.len() as u64));
+    }
+
+    if !rows.processes.is_empty() {
+        let path = out_dir.join("Process.csv");
+        let mut w = BufWriter::new(File::create(&path)?);
+        for p in &rows.processes {
+            // id, label, heuristicLabel, processType, stepCount,
+            // communities[], entryPointId, terminalId
+            writeln!(
+                w,
+                "{},{},{},{},{},{},{},{}",
+                csv_field(&p.id),
+                csv_field(&p.heuristic_label),
+                csv_field(&p.heuristic_label),
+                csv_field(&p.process_type),
+                csv_field(&p.step_count.to_string()),
+                csv_field(&format!("[{}]", p.communities.join(","))),
+                csv_field(&p.entry_point_id),
+                csv_field(&p.terminal_id),
+            )?;
+        }
+        w.flush()?;
+        node_csvs.push(("Process".to_string(), path, rows.processes.len() as u64));
+    }
+
+    // rels agrupados por (tabela do source → Community/Process)
+    let table_of = |uid: &str| uid.split(':').next().unwrap_or("").to_string();
+    let mut groups: HashMap<(String, &'static str), Vec<String>> = HashMap::new();
+    for (uid, comm) in &rows.member_of {
+        let line = format!(
+            "{},{},{},{},{},{}",
+            csv_field(uid),
+            csv_field(comm),
+            csv_field("MEMBER_OF"),
+            csv_field("1.00"),
+            csv_field("leiden-algorithm"),
+            csv_field(""),
+        );
+        groups
+            .entry((table_of(uid), "Community"))
+            .or_default()
+            .push(line);
+    }
+    for (uid, proc, step) in &rows.steps {
+        let line = format!(
+            "{},{},{},{},{},{}",
+            csv_field(uid),
+            csv_field(proc),
+            csv_field("STEP_IN_PROCESS"),
+            csv_field("1.00"),
+            csv_field("trace-detection"),
+            csv_field(&step.to_string()),
+        );
+        groups
+            .entry((table_of(uid), "Process"))
+            .or_default()
+            .push(line);
+    }
+    let mut keys: Vec<_> = groups.keys().cloned().collect();
+    keys.sort(); // determinismo dos CSVs
+    for key in keys {
+        let lines = &groups[&key];
+        let (from, to) = &key;
+        let path = out_dir.join(format!("rel_insight_{from}_{to}.csv"));
+        let mut w = BufWriter::new(File::create(&path)?);
+        for line in lines {
+            writeln!(w, "{line}")?;
+        }
+        w.flush()?;
+        rel_csvs.push((from.clone(), (*to).to_string(), path, lines.len() as u64));
+    }
+
+    Ok((node_csvs, rel_csvs))
+}
+
 /// Span 1-based inclusivo `[start, end]`; sempre sem `\n` final (satura em
 /// `end` além da última linha). Pública desde o SP5 — a fase de embeddings do
 /// CLI fatia os mesmos spans dos símbolos.

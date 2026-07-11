@@ -9,7 +9,9 @@ use std::process::{Command, Stdio};
 const GITNEXUS_DIR: &str = "/home/junior/apps/community/GitNexus/gitnexus";
 
 fn vendored_available() -> bool {
-    std::path::Path::new(GITNEXUS_DIR).join("vendor/leiden/index.cjs").exists()
+    std::path::Path::new(GITNEXUS_DIR)
+        .join("vendor/leiden/index.cjs")
+        .exists()
         && Command::new("node")
             .arg("--version")
             .output()
@@ -80,7 +82,9 @@ fn assert_equivalent(nodes: usize, edges: &[(u32, u32)], resolution: f64, label:
 fn random_graph(nodes: usize, target_edges: usize) -> Vec<(u32, u32)> {
     let mut state = 0x1234_5678u64;
     let mut next = move || {
-        state = state.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+        state = state
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
         (state >> 33) as u32
     };
     let mut seen = std::collections::HashSet::new();
@@ -110,7 +114,10 @@ fn leiden_is_internally_deterministic() {
     let b = run_leiden(120, &edges, &opts);
     assert_eq!(a.communities, b.communities);
     assert_eq!(a.modularity, b.modularity);
-    assert!(a.count >= 2, "grafo aleatório não colapsa numa comunidade só");
+    assert!(
+        a.count >= 2,
+        "grafo aleatório não colapsa numa comunidade só"
+    );
 }
 
 #[test]

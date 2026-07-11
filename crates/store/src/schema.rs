@@ -157,6 +157,11 @@ static REL_PAIRS: LazyLock<Vec<(&'static str, &'static str)>> = LazyLock::new(||
     for &s in SYMBOL_TABLES {
         pairs.push(("Community", s));
         pairs.push(("Process", s));
+        // SP6: a direção REAL do oráculo é símbolo→Community (MEMBER_OF) e
+        // símbolo→Process (STEP_IN_PROCESS); os pares invertidos acima
+        // permanecem por compatibilidade (inofensivos, evitam churn de DDL).
+        pairs.push((s, "Community"));
+        pairs.push((s, "Process"));
         pairs.push(("Route", s));
         pairs.push(("Tool", s));
         pairs.push((s, "Route"));

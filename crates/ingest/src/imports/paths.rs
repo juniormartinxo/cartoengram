@@ -550,7 +550,12 @@ mod tests {
     fn ts_nodenext_mjs_cjs_map_to_mts_cts_and_ts() {
         // `.mjs`→(`.mts`, `.ts`…) e `.cjs`→(`.cts`, `.ts`…) — mapeamento
         // NodeNext completo; na prática os repos alvo usam `.js`→`.ts`.
-        let files = ["src/app.ts", "src/esm.mts", "src/legacy.cts", "src/plain.ts"];
+        let files = [
+            "src/app.ts",
+            "src/esm.mts",
+            "src/legacy.cts",
+            "src/plain.ts",
+        ];
         let idx = index(&files);
         let got = resolve_import_path(Lang::TypeScript, "src/app.ts", "./esm.mjs", &idx);
         assert_eq!(got, PathResolution::Resolved(pos(&files, "src/esm.mts")));

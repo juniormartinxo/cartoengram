@@ -86,7 +86,11 @@ fn reopen_on_swap_detects_new_index() {
     index_repo(&repo, &registry, "swapee");
 
     assert_eq!(count_files(&mgr, Some("swapee")), serde_json::json!(5));
-    assert_eq!(mgr.reopen_count(), 1, "swap deveria forçar exatamente 1 reopen");
+    assert_eq!(
+        mgr.reopen_count(),
+        1,
+        "swap deveria forçar exatamente 1 reopen"
+    );
 
     // sem novo swap, não há novo reopen
     assert_eq!(count_files(&mgr, Some("swapee")), serde_json::json!(5));

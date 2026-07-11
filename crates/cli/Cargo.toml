@@ -12,6 +12,7 @@ path = "src/main.rs"
 [dependencies]
 cartoengram-graph = { workspace = true }
 cartoengram-ingest = { workspace = true }
+cartoengram-insight = { workspace = true }
 cartoengram-store = { workspace = true }
 cartoengram-mcp = { workspace = true }
 cartoengram-search = { workspace = true }

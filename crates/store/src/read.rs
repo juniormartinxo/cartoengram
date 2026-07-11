@@ -150,7 +150,9 @@ fn value_to_json(v: lbug::Value) -> serde_json::Value {
         V::Int128(n) => i64::try_from(n)
             .map(J::from)
             .unwrap_or_else(|_| J::String(n.to_string())),
-        V::Double(f) => serde_json::Number::from_f64(f).map(J::Number).unwrap_or(J::Null),
+        V::Double(f) => serde_json::Number::from_f64(f)
+            .map(J::Number)
+            .unwrap_or(J::Null),
         V::Float(f) => serde_json::Number::from_f64(f64::from(f))
             .map(J::Number)
             .unwrap_or(J::Null),

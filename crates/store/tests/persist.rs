@@ -15,6 +15,7 @@ fn ctx(dest: &Path, registry: &Path) -> PersistContext {
         last_commit: None,
         registry_dir: registry.to_path_buf(),
         embeddings: vec![],
+        insight: None,
         fail_before_swap: false,
     }
 }
@@ -215,6 +216,7 @@ fn ctx_for(repo_root: &Path, dest: &Path, registry: &Path) -> PersistContext {
         last_commit: None,
         registry_dir: registry.to_path_buf(),
         embeddings: vec![],
+        insight: None,
         fail_before_swap: false,
     }
 }

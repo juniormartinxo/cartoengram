@@ -121,7 +121,9 @@ mod tests {
     #[test]
     fn plan_splits_reused_and_pending_then_generate_fills() {
         let mut chunks = chunks_for("F:a:f@1", "Function", "f", "a.py", 1, "known body");
-        chunks.extend(chunks_for("F:a:g@5", "Function", "g", "a.py", 5, "new body"));
+        chunks.extend(chunks_for(
+            "F:a:g@5", "Function", "g", "a.py", 5, "new body",
+        ));
         let known = chunks[0].content_hash.clone();
         let old = old_vectors_by_hash(vec![old_row(&known, 0.3)]);
 
@@ -143,13 +145,15 @@ mod tests {
     #[test]
     fn generate_propagates_errors_and_checks_counts() {
         let chunks = chunks_for("F:a:f@1", "Function", "f", "a.py", 1, "x");
-        assert!(
-            generate(chunks.clone(), &mut |_| anyhow::bail!("sem rede")).is_err()
-        );
+        assert!(generate(chunks.clone(), &mut |_| anyhow::bail!("sem rede")).is_err());
         assert!(
             generate(chunks, &mut |_| Ok(vec![])).is_err(),
             "contagem divergente deve falhar"
         );
-        assert!(generate(vec![], &mut |_| unreachable!()).unwrap().is_empty());
+        assert!(
+            generate(vec![], &mut |_| unreachable!())
+                .unwrap()
+                .is_empty()
+        );
     }
 }

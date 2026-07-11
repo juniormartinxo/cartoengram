@@ -69,7 +69,10 @@ fn embeddings_lifecycle_generate_preserve_incremental_drop_cap() {
     let v = analyze(&repo, &home, &["--embeddings"]);
     let regen = v["embeddings"]["generated"].as_u64().unwrap();
     let reused = v["embeddings"]["reused"].as_u64().unwrap();
-    assert!(regen > 0 && regen < generated, "só o afetado re-embeda: {v}");
+    assert!(
+        regen > 0 && regen < generated,
+        "só o afetado re-embeda: {v}"
+    );
     assert!(reused > 0, "o resto reusa: {v}");
     assert_eq!(regen + reused, generated, "total estável: {v}");
 

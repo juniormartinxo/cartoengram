@@ -19,8 +19,7 @@ pub fn parse_time_v(stderr_or_file: &str) -> TimeMetrics {
             if let Ok(kbytes) = rest.trim().parse::<u64>() {
                 max_rss_bytes = kbytes * 1024;
             }
-        } else if let Some(rest) =
-            line.strip_prefix("Elapsed (wall clock) time (h:mm:ss or m:ss):")
+        } else if let Some(rest) = line.strip_prefix("Elapsed (wall clock) time (h:mm:ss or m:ss):")
         {
             wall_secs = parse_wall_secs(rest.trim());
         }

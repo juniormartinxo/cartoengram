@@ -124,8 +124,7 @@ impl Addenda {
         start: usize,
         stop: usize,
     ) -> Vec<u32> {
-        let current_macro =
-            index.belongings[self.nodes_sorted_by_communities[start] as usize];
+        let current_macro = index.belongings[self.nodes_sorted_by_communities[start] as usize];
         let mut total_node_weight = 0.0f64;
 
         for j in start..stop {
@@ -196,14 +195,11 @@ impl Addenda {
             let mut total_transformed = 0.0f64;
 
             for ci in 0..self.neighboring_communities.len() {
-                let (target_community, target_degree) =
-                    self.neighboring_communities.at(ci);
+                let (target_community, target_degree) = self.neighboring_communities.at(ci);
                 let target_weight = self.community_weights[target_community as usize];
 
                 if self.external_edge_weight[target_community as usize]
-                    >= target_weight
-                        * (total_node_weight / 2.0 - target_weight)
-                        * self.resolution
+                    >= target_weight * (total_node_weight / 2.0 - target_weight) * self.resolution
                 {
                     let quality_increment = target_degree
                         - ((degree + index.loops[i]) * target_weight * self.resolution)
@@ -214,15 +210,13 @@ impl Addenda {
                         max_quality_increment = quality_increment;
                     }
                     if quality_increment >= 0.0 {
-                        total_transformed +=
-                            (quality_increment / self.randomness).exp();
+                        total_transformed += (quality_increment / self.randomness).exp();
                     }
                 }
                 self.cumulative_increment[ci] = total_transformed;
             }
 
-            let chosen_community = if total_transformed < f64::MAX
-                && total_transformed.is_finite()
+            let chosen_community = if total_transformed < f64::MAX && total_transformed.is_finite()
             {
                 let r = total_transformed * rng.next_f64();
                 let mut lo: i64 = -1;
@@ -250,11 +244,9 @@ impl Addenda {
                 }
                 let target = self.belongings[et];
                 if target == chosen_community {
-                    self.external_edge_weight[chosen_community as usize] -=
-                        micro_degrees[et];
+                    self.external_edge_weight[chosen_community as usize] -= micro_degrees[et];
                 } else {
-                    self.external_edge_weight[chosen_community as usize] +=
-                        micro_degrees[et];
+                    self.external_edge_weight[chosen_community as usize] += micro_degrees[et];
                 }
             }
 

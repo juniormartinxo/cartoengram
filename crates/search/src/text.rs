@@ -78,12 +78,22 @@ mod tests {
     use super::*;
 
     fn body(n: usize) -> String {
-        (1..=n).map(|i| format!("line{i}")).collect::<Vec<_>>().join("\n")
+        (1..=n)
+            .map(|i| format!("line{i}"))
+            .collect::<Vec<_>>()
+            .join("\n")
     }
 
     #[test]
     fn short_node_is_single_chunk_with_real_span() {
-        let c = chunks_for("Function:a.py:top@7", "Function", "top", "a.py", 7, &body(10));
+        let c = chunks_for(
+            "Function:a.py:top@7",
+            "Function",
+            "top",
+            "a.py",
+            7,
+            &body(10),
+        );
         assert_eq!(c.len(), 1);
         assert_eq!((c[0].start_line, c[0].end_line), (7, 16));
         assert!(c[0].text.starts_with("Function top — a.py\nline1"));
@@ -93,7 +103,14 @@ mod tests {
     #[test]
     fn long_node_chunks_with_overlap_15() {
         let c = chunks_for("F:f.rs:big@1", "Function", "big", "f.rs", 1, &body(150));
-        assert_eq!(c.len(), 3, "{:?}", c.iter().map(|c| (c.start_line, c.end_line)).collect::<Vec<_>>());
+        assert_eq!(
+            c.len(),
+            3,
+            "{:?}",
+            c.iter()
+                .map(|c| (c.start_line, c.end_line))
+                .collect::<Vec<_>>()
+        );
         assert_eq!((c[0].start_line, c[0].end_line), (1, 60));
         assert_eq!((c[1].start_line, c[1].end_line), (46, 105));
         assert_eq!((c[2].start_line, c[2].end_line), (91, 150));
@@ -117,6 +134,9 @@ mod tests {
     #[test]
     fn empty_content_yields_no_chunks_and_row_id_format() {
         assert!(chunks_for("F:x:f@1", "Function", "f", "x.py", 1, "").is_empty());
-        assert_eq!(embedding_row_id("Function:a.py:top@1", 2), "Function:a.py:top@1#2");
+        assert_eq!(
+            embedding_row_id("Function:a.py:top@1", 2),
+            "Function:a.py:top@1#2"
+        );
     }
 }

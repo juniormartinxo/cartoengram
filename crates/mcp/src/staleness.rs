@@ -37,7 +37,11 @@ fn git_stdout(repo: &Path, args: &[&str]) -> Option<String> {
     }
     let s = String::from_utf8(out.stdout).ok()?;
     let s = s.trim();
-    if s.is_empty() { None } else { Some(s.to_string()) }
+    if s.is_empty() {
+        None
+    } else {
+        Some(s.to_string())
+    }
 }
 
 /// Compara `last_commit` (do índice) com o HEAD atual de `repo_root`.
@@ -51,8 +55,11 @@ pub fn check(repo_root: &Path, last_commit: Option<&str>) -> Staleness {
     if head == last {
         return Staleness::fresh();
     }
-    let commits_behind = git_stdout(repo_root, &["rev-list", "--count", &format!("{last}..HEAD")])
-        .and_then(|s| s.parse::<u64>().ok());
+    let commits_behind = git_stdout(
+        repo_root,
+        &["rev-list", "--count", &format!("{last}..HEAD")],
+    )
+    .and_then(|s| s.parse::<u64>().ok());
     let short = |s: &str| s.chars().take(7).collect::<String>();
     let behind = commits_behind
         .map(|n| format!(" ({n} commits behind)"))

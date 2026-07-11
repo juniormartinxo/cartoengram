@@ -33,7 +33,11 @@ fn setup(tmp: &Path, embeddings: bool) -> PathBuf {
         cmd.arg("--embeddings");
     }
     let out = cmd.output().unwrap();
-    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     home
 }
 
@@ -47,7 +51,11 @@ fn query_hybrid_json_and_text() {
         .args(["query", "helper function that doubles a value", "--json"])
         .output()
         .unwrap();
-    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     let v: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
     assert!(v["note"].as_str().unwrap().contains("hybrid"), "{v}");
     let symbols = v["symbols"].as_array().unwrap();
@@ -79,7 +87,10 @@ fn query_without_vectors_is_bm25_only_with_note() {
     let tmp = tempfile::tempdir().unwrap();
     let home = setup(tmp.path(), false);
 
-    let out = bin(&home).args(["query", "top", "--json"]).output().unwrap();
+    let out = bin(&home)
+        .args(["query", "top", "--json"])
+        .output()
+        .unwrap();
     assert!(out.status.success());
     let v: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
     assert!(v["note"].as_str().unwrap().contains("BM25-only"), "{v}");

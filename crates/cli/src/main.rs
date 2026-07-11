@@ -143,6 +143,71 @@ fn print_text_report(report: &AnalyzeReport, rss: Option<u64>, persist_ms: u64, 
     }
 }
 
+/// Números do bloco `insight` do report (SP6 — texto e JSON).
+struct InsightSummary {
+    communities: usize,
+    processes: usize,
+    entry_points: usize,
+    modularity: f64,
+}
+
+/// Fase de insight (SP6, default ON): communities (Leiden) + processes sobre
+/// o grafo em memória, com conversão NodeId→uid para as rows do persist —
+/// que as grava no mesmo atomic swap.
+fn insight_phase(
+    graph: &cartoengram_graph::KnowledgeGraph,
+) -> (cartoengram_store::InsightRows, InsightSummary) {
+    let result = cartoengram_insight::detect(graph);
+    let strings = graph.strings();
+    let uid_of = |id: cartoengram_graph::NodeId| strings.get(graph.node(id).uid).to_string();
+    let summary = InsightSummary {
+        communities: result.communities.communities.len(),
+        processes: result.processes.processes.len(),
+        entry_points: result.processes.entry_points_found,
+        modularity: result.communities.modularity,
+    };
+    let rows = cartoengram_store::InsightRows {
+        communities: result
+            .communities
+            .communities
+            .iter()
+            .map(|c| cartoengram_store::CommunityNodeRow {
+                id: c.id.clone(),
+                heuristic_label: c.heuristic_label.clone(),
+                cohesion: c.cohesion,
+                symbol_count: c.symbol_count,
+            })
+            .collect(),
+        processes: result
+            .processes
+            .processes
+            .iter()
+            .map(|p| cartoengram_store::ProcessNodeRow {
+                id: p.id.clone(),
+                heuristic_label: p.heuristic_label.clone(),
+                process_type: p.process_type.to_string(),
+                step_count: p.step_count,
+                communities: p.communities.clone(),
+                entry_point_id: p.entry_point_uid.clone(),
+                terminal_id: p.terminal_uid.clone(),
+            })
+            .collect(),
+        member_of: result
+            .communities
+            .memberships
+            .iter()
+            .map(|(id, comm)| (uid_of(*id), comm.clone()))
+            .collect(),
+        steps: result
+            .processes
+            .steps
+            .iter()
+            .map(|s| (uid_of(s.node), s.process_id.clone(), s.step))
+            .collect(),
+    };
+    (rows, summary)
+}
+
 /// Resultado da fase de embeddings do analyze (spec SP5 §5.2).
 #[derive(Default)]
 struct EmbedOutcome {
@@ -245,8 +310,9 @@ fn embeddings_phase(
             let mut embedder =
                 cartoengram_search::Embedder::new(&cartoengram_search::model_cache_dir())?;
             model_used = true;
-            let new_rows =
-                cartoengram_search::generate(plan.pending, &mut |texts| embedder.embed_batch(texts))?;
+            let new_rows = cartoengram_search::generate(plan.pending, &mut |texts| {
+                embedder.embed_batch(texts)
+            })?;
             embed_ms = t.elapsed().as_millis() as u64;
             generated = new_rows.len();
             pending = 0;
@@ -387,12 +453,17 @@ fn run() -> anyhow::Result<()> {
             )
             .context("fase de embeddings")?;
 
+            let t = Instant::now();
+            let (insight_rows, insight) = insight_phase(&graph);
+            let insight_ms = t.elapsed().as_millis() as u64;
+
             let ctx = PersistContext {
                 dest_dir,
                 last_commit: git_head(&repo_root),
                 repo_name,
                 registry_dir: registry_dir(),
                 embeddings: embed.rows,
+                insight: Some(insight_rows),
                 fail_before_swap: false,
                 repo_root,
             };
@@ -415,6 +486,13 @@ fn run() -> anyhow::Result<()> {
                         "skipped_by_cap": embed.skipped_by_cap,
                     },
                     "embed_ms": embed.embed_ms,
+                    "insight": {
+                        "communities": insight.communities,
+                        "processes": insight.processes,
+                        "entry_points": insight.entry_points,
+                        "modularity": insight.modularity,
+                    },
+                    "insight_ms": insight_ms,
                 });
                 if embed.model_used {
                     payload["model"] = serde_json::json!("snowflake-arctic-embed-xs");
@@ -429,6 +507,15 @@ fn run() -> anyhow::Result<()> {
                     embed.stats.pending,
                     embed.skipped_by_cap,
                     embed.embed_ms
+                );
+                println!(
+                    "insight: communities={} processes={} entry_points={} \
+                     modularity={:.4} insight_ms={}",
+                    insight.communities,
+                    insight.processes,
+                    insight.entry_points,
+                    insight.modularity,
+                    insight_ms
                 );
             }
         }

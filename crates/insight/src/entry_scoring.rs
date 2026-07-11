@@ -26,7 +26,15 @@ fn starts_ignore_case_any(name: &str, prefixes: &[&str]) -> bool {
 pub fn matches_entry_pattern(name: &str) -> bool {
     eq_ignore_case_any(
         name,
-        &["main", "init", "bootstrap", "start", "run", "setup", "configure"],
+        &[
+            "main",
+            "init",
+            "bootstrap",
+            "start",
+            "run",
+            "setup",
+            "configure",
+        ],
     ) || prefix_then_upper(name, "handle")
         || prefix_then_upper(name, "on")
         || name.ends_with("Handler")
@@ -42,16 +50,35 @@ pub fn matches_entry_pattern(name: &str) -> bool {
 
 /// UTILITY_PATTERNS do oráculo (penalizados com 0.3).
 pub fn matches_utility_pattern(name: &str) -> bool {
-    ["get", "set", "is", "has", "can", "should", "will", "did", "to", "from"]
-        .iter()
-        .any(|p| prefix_then_upper(name, p))
+    [
+        "get", "set", "is", "has", "can", "should", "will", "did", "to", "from",
+    ]
+    .iter()
+    .any(|p| prefix_then_upper(name, p))
         || name.starts_with('_')
         || starts_ignore_case_any(
             name,
             &[
-                "format", "parse", "validate", "convert", "transform", "encode", "decode",
-                "serialize", "deserialize", "clone", "copy", "deep", "merge", "extend",
-                "assign", "filter", "map", "reduce", "sort", "find",
+                "format",
+                "parse",
+                "validate",
+                "convert",
+                "transform",
+                "encode",
+                "decode",
+                "serialize",
+                "deserialize",
+                "clone",
+                "copy",
+                "deep",
+                "merge",
+                "extend",
+                "assign",
+                "filter",
+                "map",
+                "reduce",
+                "sort",
+                "find",
             ],
         )
         || eq_ignore_case_any(name, &["log", "debug", "error", "warn", "info"])
@@ -125,8 +152,17 @@ mod tests {
 
     #[test]
     fn entry_patterns() {
-        for n in ["main", "Init", "handleLogin", "onClick", "RequestHandler",
-                  "UserController", "processPayment", "dispatchEvent", "run"] {
+        for n in [
+            "main",
+            "Init",
+            "handleLogin",
+            "onClick",
+            "RequestHandler",
+            "UserController",
+            "processPayment",
+            "dispatchEvent",
+            "run",
+        ] {
             assert!(matches_entry_pattern(n), "{n}");
         }
         for n in ["handler", "handles", "online", "controller", "processx"] {
@@ -136,8 +172,18 @@ mod tests {
 
     #[test]
     fn utility_patterns() {
-        for n in ["getName", "setValue", "isValid", "_private", "formatDate",
-                  "parseJson", "toString", "log", "StringHelper", "utils"] {
+        for n in [
+            "getName",
+            "setValue",
+            "isValid",
+            "_private",
+            "formatDate",
+            "parseJson",
+            "toString",
+            "log",
+            "StringHelper",
+            "utils",
+        ] {
             assert!(matches_utility_pattern(n), "{n}");
         }
         for n in ["gettysburg", "handleLogin", "settle"] {
@@ -147,7 +193,11 @@ mod tests {
 
     #[test]
     fn score_composition() {
-        assert_eq!(entry_point_score("anything", true, 0, 0), 0.0, "sem callees");
+        assert_eq!(
+            entry_point_score("anything", true, 0, 0),
+            0.0,
+            "sem callees"
+        );
         // base 4/(1+1)=2 × export 2 × entry 1.5 = 6
         let s = entry_point_score("handleLogin", true, 1, 4);
         assert!((s - 6.0).abs() < 1e-12, "{s}");
@@ -158,8 +208,14 @@ mod tests {
 
     #[test]
     fn test_files() {
-        for p in ["src/a.test.ts", "x/__tests__/y.ts", "app/test/z.py",
-                  "pkg/foo_test.go", "spec/thing_spec.rb", "src/test_module.py"] {
+        for p in [
+            "src/a.test.ts",
+            "x/__tests__/y.ts",
+            "app/test/z.py",
+            "pkg/foo_test.go",
+            "spec/thing_spec.rb",
+            "src/test_module.py",
+        ] {
             assert!(is_test_file(p), "{p}");
         }
         assert!(!is_test_file("src/handlers/run.ts"));
