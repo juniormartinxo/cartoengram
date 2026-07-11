@@ -29,6 +29,10 @@ struct OpenRepo {
     handle: Arc<ReadHandle>,
     dev: u64,
     ino: u64,
+    /// SP5: engine de busca híbrida do repo, construído sob demanda no
+    /// primeiro `query` e derrubado junto com o handle no reopen-on-swap
+    /// (o OpenRepo inteiro é substituído — invalidação de graça).
+    engine: Option<Arc<cartoengram_search::HybridEngine>>,
 }
 
 pub struct RepoManager {
@@ -36,6 +40,10 @@ pub struct RepoManager {
     cwd: PathBuf,
     open: Mutex<HashMap<String, OpenRepo>>,
     reopens: AtomicU64,
+    /// SP5: embedder GLOBAL lazy (modelo carregado uma vez por processo,
+    /// compartilhado entre repos). `std::sync::Mutex` porque só é tocado
+    /// dentro de `spawn_blocking`.
+    embedder: Arc<Mutex<Option<cartoengram_search::Embedder>>>,
 }
 
 fn dev_ino(path: &Path) -> Result<(u64, u64)> {
@@ -60,7 +68,59 @@ impl RepoManager {
             cwd,
             open: Mutex::new(HashMap::new()),
             reopens: AtomicU64::new(0),
+            embedder: Arc::new(Mutex::new(None)),
         }
+    }
+
+    /// Engine de busca híbrida do repo, cacheado por geração de handle (o
+    /// reopen-on-swap substitui o OpenRepo e o engine morre junto). A carga
+    /// (leitura do índice inteiro) roda em `spawn_blocking`.
+    pub async fn engine(
+        &self,
+        repo: &RepoRef,
+    ) -> Result<Arc<cartoengram_search::HybridEngine>> {
+        {
+            let open = self.open.lock().expect("mutex do cache de repos");
+            if let Some(o) = open.get(&repo.name) {
+                // válido só se for a MESMA geração de handle (pós-swap difere)
+                if Arc::ptr_eq(&o.handle, &repo.handle) {
+                    if let Some(e) = &o.engine {
+                        return Ok(Arc::clone(e));
+                    }
+                }
+            }
+        }
+        let handle = Arc::clone(&repo.handle);
+        let engine = tokio::task::spawn_blocking(move || {
+            cartoengram_search::HybridEngine::load(&handle)
+        })
+        .await
+        .context("join do spawn_blocking (engine)")??;
+        let engine = Arc::new(engine);
+        let mut open = self.open.lock().expect("mutex do cache de repos");
+        if let Some(o) = open.get_mut(&repo.name) {
+            if Arc::ptr_eq(&o.handle, &repo.handle) {
+                o.engine = Some(Arc::clone(&engine));
+            }
+        }
+        Ok(engine)
+    }
+
+    /// Embeda a query com o modelo global lazy (1º uso carrega/baixa o modelo
+    /// — latência documentada na descrição da tool).
+    pub async fn embed_query(&self, text: String) -> Result<Vec<f32>> {
+        let cell = Arc::clone(&self.embedder);
+        tokio::task::spawn_blocking(move || {
+            let mut guard = cell.lock().expect("mutex do embedder");
+            if guard.is_none() {
+                *guard = Some(cartoengram_search::Embedder::new(
+                    &cartoengram_search::model_cache_dir(),
+                )?);
+            }
+            guard.as_mut().unwrap().embed_query(&text)
+        })
+        .await
+        .context("join do spawn_blocking (embed_query)")?
     }
 
     /// Quantos reopens por swap detectado já aconteceram (observabilidade).
@@ -159,6 +219,7 @@ impl RepoManager {
                         handle: Arc::clone(&handle),
                         dev,
                         ino,
+                        engine: None,
                     },
                 );
                 handle

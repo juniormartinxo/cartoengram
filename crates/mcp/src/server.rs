@@ -165,10 +165,14 @@ impl CartoServer {
     }
 
     #[tool(
-        description = "Search the code knowledge graph for symbols by name. \
-        DEGRADED CONTRACT (SP4): lexical name match only (exact > prefix > substring, \
-        case-insensitive) returning ranked symbols — NOT processes; hybrid BM25+vector \
-        search lands in M4 under this same tool name. \
+        description = "HYBRID search over the code knowledge graph: BM25 (keyword, \
+        code-aware tokenization) + semantic embeddings (arctic-embed-xs) merged by \
+        Reciprocal Rank Fusion (K=60). Returns ranked symbols with `sources` \
+        ('bm25'/'semantic'), RRF `score` and `semanticDistance`. If the index has no \
+        embeddings, degrades to BM25-only with an actionable note (run `cartoengram \
+        analyze --embeddings`). The FIRST hybrid query of the process loads the \
+        embedding model (~1-2s). Symbols only — process grouping arrives with M5; \
+        task_context/goal are accepted for schema parity and ignored until then. \
         AFTER THIS: use context() on a symbol for its 360-degree view."
     )]
     async fn query(

@@ -72,7 +72,7 @@ async fn cypher_markdown_readonly_and_errors() {
 }
 
 #[tokio::test]
-async fn query_lexical_ranking_content_and_escape() {
+async fn query_bm25_only_contract_without_vectors() {
     let tmp = tempfile::tempdir().unwrap();
     let registry = tmp.path().join("registry");
     common::index_repo(&tmp.path().join("fixa"), &registry, "fixa");
@@ -87,8 +87,9 @@ async fn query_lexical_ranking_content_and_escape() {
     assert!(!err, "{text}");
     let p = payload(&text);
     assert_eq!(p["symbols"][0]["name"], "top", "{p}");
-    assert_eq!(p["symbols"][0]["matchType"], "exact");
-    assert!(p["note"].as_str().unwrap().contains("M4"), "nota de degradação");
+    assert_eq!(p["symbols"][0]["sources"], serde_json::json!(["bm25"]));
+    assert!(p["symbols"][0].get("matchType").is_none(), "contrato SP4 saiu");
+    assert!(p["note"].as_str().unwrap().contains("BM25-only"), "{p}");
 
     // include_content devolve o span real
     let (err, text) = call(
@@ -99,26 +100,38 @@ async fn query_lexical_ranking_content_and_escape() {
     .await;
     assert!(!err);
     let p = payload(&text);
-    assert!(
-        p["symbols"][0]["content"].as_str().unwrap().contains("def top"),
-        "{p}"
-    );
+    let top = p["symbols"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["name"] == "top")
+        .unwrap();
+    assert!(top["content"].as_str().unwrap().contains("def top"), "{p}");
 
-    // aspas simples na entrada não quebram o Cypher (escape obrigatório)
+    // task_context/goal aceitos (paridade de schema) e anotados como ignorados
+    let (err, text) = call(
+        &client,
+        "query",
+        serde_json::json!({"search_query": "top", "task_context": "adding auth",
+                           "goal": "find validation"}),
+    )
+    .await;
+    assert!(!err, "{text}");
+    assert!(payload(&text)["note"].as_str().unwrap().contains("ignored until M5"));
+
+    // aspas simples na entrada não quebram nada (tokenizer + escape)
     let (err, text) = call(
         &client,
         "query",
         serde_json::json!({"search_query": "o'reilly"}),
     )
     .await;
-    assert!(!err, "escape falhou: {text}");
+    assert!(!err, "{text}");
     assert_eq!(payload(&text)["symbols"].as_array().unwrap().len(), 0);
 
-    // search_query vazia → erro
+    // search_query vazia → erro; kind desconhecido → erro com kinds válidos
     let (err, _) = call(&client, "query", serde_json::json!({"search_query": "  "})).await;
     assert!(err);
-
-    // kind desconhecido → erro com kinds válidos
     let (err, text) = call(
         &client,
         "query",
@@ -126,6 +139,68 @@ async fn query_lexical_ranking_content_and_escape() {
     )
     .await;
     assert!(err && text.contains("Function"), "{text}");
+
+    let _ = client.cancel().await;
+    server.abort();
+}
+
+#[tokio::test]
+async fn query_hybrid_with_vectors_and_cache_invalidation_on_swap() {
+    let tmp = tempfile::tempdir().unwrap();
+    let registry = tmp.path().join("registry");
+    let root = tmp.path().join("fixa");
+    common::index_repo_embedded(&root, &registry, "fixa");
+    let (client, server) = start(&registry, tmp.path()).await;
+
+    // híbrida: nota correta e pelo menos um hit com fonte semântica
+    let (err, text) = call(
+        &client,
+        "query",
+        serde_json::json!({"search_query": "function that doubles a value"}),
+    )
+    .await;
+    assert!(!err, "{text}");
+    let p = payload(&text);
+    assert!(p["note"].as_str().unwrap().contains("hybrid"), "{p}");
+    let symbols = p["symbols"].as_array().unwrap();
+    assert!(!symbols.is_empty(), "{p}");
+    assert!(
+        symbols.iter().any(|s| s["sources"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|x| x == "semantic")),
+        "{p}"
+    );
+
+    // kind filtra nos dois lados da fusão
+    let (err, text) = call(
+        &client,
+        "query",
+        serde_json::json!({"search_query": "greet", "kind": "Method"}),
+    )
+    .await;
+    assert!(!err);
+    let p = payload(&text);
+    assert!(
+        p["symbols"].as_array().unwrap().iter().all(|s| s["kind"] == "Method"),
+        "{p}"
+    );
+
+    // re-persist SEM vetores por baixo do servidor → reopen-on-swap derruba o
+    // engine cacheado e a query seguinte degrada para BM25-only
+    common::index_repo(&root, &registry, "fixa");
+    let (err, text) = call(
+        &client,
+        "query",
+        serde_json::json!({"search_query": "top"}),
+    )
+    .await;
+    assert!(!err, "{text}");
+    assert!(
+        payload(&text)["note"].as_str().unwrap().contains("BM25-only"),
+        "cache do engine deveria morrer no swap: {text}"
+    );
 
     let _ = client.cancel().await;
     server.abort();

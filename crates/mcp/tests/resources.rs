@@ -82,7 +82,8 @@ async fn context_resource_reports_staleness() {
     }
     let git = |args: &[&str]| {
         let ok = std::process::Command::new("git")
-            .args(args)
+            .args(["-c", "commit.gpgsign=false"])
+        .args(args)
             .current_dir(&root)
             .env("GIT_AUTHOR_NAME", "t")
             .env("GIT_AUTHOR_EMAIL", "t@t")
@@ -96,12 +97,12 @@ async fn context_resource_reports_staleness() {
     };
     git(&["init", "-q"]);
     git(&["add", "."]);
-    git(&["commit", "-q", "-m", "c1"]);
+    git(&["commit", "--no-verify", "-q", "-m", "c1"]);
     common::index_repo(&root, &registry, "fixa");
     // commit extra torna o índice stale
     std::fs::write(root.join("extra.txt"), "x").unwrap();
     git(&["add", "."]);
-    git(&["commit", "-q", "-m", "c2"]);
+    git(&["commit", "--no-verify", "-q", "-m", "c2"]);
 
     let m = mgr(&registry, tmp.path());
     let ctx = resources::read(&m, "cartoengram://repo/fixa/context")

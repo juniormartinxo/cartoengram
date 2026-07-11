@@ -97,6 +97,7 @@ fn reopen_on_swap_detects_new_index() {
 
 fn git(root: &Path, args: &[&str]) {
     let ok = std::process::Command::new("git")
+        .args(["-c", "commit.gpgsign=false"])
         .args(args)
         .current_dir(root)
         .env("GIT_AUTHOR_NAME", "t")
@@ -117,7 +118,7 @@ fn staleness_tracks_head_vs_last_commit() {
     std::fs::write(root.join("f.txt"), "1").unwrap();
     git(root, &["init", "-q"]);
     git(root, &["add", "."]);
-    git(root, &["commit", "-q", "-m", "c1"]);
+    git(root, &["commit", "--no-verify", "-q", "-m", "c1"]);
     let head1 = cartoengram_store::git_head(root).unwrap();
 
     // índice no HEAD → fresco
@@ -127,7 +128,7 @@ fn staleness_tracks_head_vs_last_commit() {
     // um commit à frente → stale, 1 atrás, hint acionável
     std::fs::write(root.join("f.txt"), "2").unwrap();
     git(root, &["add", "."]);
-    git(root, &["commit", "-q", "-m", "c2"]);
+    git(root, &["commit", "--no-verify", "-q", "-m", "c2"]);
     let s = staleness::check(root, Some(&head1));
     assert!(s.is_stale);
     assert_eq!(s.commits_behind, Some(1));

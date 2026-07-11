@@ -94,6 +94,7 @@ async fn impact_bydepth_risk_summary_and_validation() {
 
 fn git(root: &Path, args: &[&str]) {
     let out = std::process::Command::new("git")
+        .args(["-c", "commit.gpgsign=false"])
         .args(args)
         .current_dir(root)
         .env("GIT_AUTHOR_NAME", "t")
@@ -118,7 +119,7 @@ async fn detect_changes_maps_diff_to_symbols_with_callers() {
     }
     git(&root, &["init", "-q"]);
     git(&root, &["add", "."]);
-    git(&root, &["commit", "-q", "-m", "c1"]);
+    git(&root, &["commit", "--no-verify", "-q", "-m", "c1"]);
     common::index_repo(&root, &registry, "fixa");
 
     // edição não-commitada dentro do corpo de `top` (linha 2 de a.py)

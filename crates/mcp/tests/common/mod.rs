@@ -29,6 +29,70 @@ pub fn index_repo(root: &Path, registry: &Path, name: &str) {
             repo_name: name.into(),
             last_commit: cartoengram_store::git_head(root),
             registry_dir: registry.to_path_buf(),
+            embeddings: vec![],
+        fail_before_swap: false,
+        },
+    )
+    .unwrap();
+}
+
+/// Como `index_repo`, mas EMBEDADO de verdade (modelo real via cache fixo da
+/// máquina — Global Constraint: `~/.cartoengram/models`, sem redownload).
+pub fn index_repo_embedded(root: &Path, registry: &Path, name: &str) {
+    std::fs::create_dir_all(root).unwrap();
+    for f in FIXTURE_FILES {
+        std::fs::copy(fixture().join(f), root.join(f)).unwrap();
+    }
+    let (graph, _) = analyze(root, &AnalyzeOptions::default()).unwrap();
+
+    // chunks de símbolos + File (mesma lógica da fase do CLI, versão de teste)
+    let strings = graph.strings();
+    let tables = cartoengram_store::symbol_tables();
+    let mut chunks = Vec::new();
+    for node in graph.nodes() {
+        let Some(table) = cartoengram_store::table_for_label(node.label) else {
+            continue;
+        };
+        if table != "File" && !tables.contains(&table) {
+            continue;
+        }
+        let file_path = strings.get(node.file);
+        let Ok(source) = std::fs::read_to_string(root.join(file_path)) else {
+            continue;
+        };
+        let (start, content) = if table == "File" {
+            (1u64, source.clone())
+        } else {
+            (
+                u64::from(node.start_line),
+                cartoengram_store::slice_lines(&source, node.start_line, node.end_line)
+                    .to_string(),
+            )
+        };
+        chunks.extend(cartoengram_search::chunks_for(
+            strings.get(node.uid),
+            table,
+            strings.get(node.name),
+            file_path,
+            start,
+            &content,
+        ));
+    }
+    let home = std::env::var_os("HOME").unwrap();
+    let cache = std::path::PathBuf::from(home).join(".cartoengram/models");
+    let mut embedder = cartoengram_search::Embedder::new(&cache).unwrap();
+    let rows =
+        cartoengram_search::generate(chunks, &mut |t| embedder.embed_batch(t)).unwrap();
+
+    persist(
+        &graph,
+        &PersistContext {
+            repo_root: root.to_path_buf(),
+            dest_dir: root.join(".cartoengram"),
+            repo_name: name.into(),
+            last_commit: cartoengram_store::git_head(root),
+            registry_dir: registry.to_path_buf(),
+            embeddings: rows,
             fail_before_swap: false,
         },
     )
