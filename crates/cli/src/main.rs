@@ -232,10 +232,26 @@ fn embeddings_phase(
     if drop {
         return Ok(EmbedOutcome::default());
     }
-    // 1. vetores do índice antigo (se existir) — reuso por hash
-    let old = match cartoengram_store::ReadHandle::open(dest_dir) {
-        Ok(h) => cartoengram_store::read_embeddings(&h).unwrap_or_default(),
-        Err(_) => vec![],
+    // 1. vetores do índice antigo (se existir) — reuso por hash.
+    // Hotfix 5.7: `stats.embeddings == Some(0)` no cartoengram.json prova que
+    // não há nada a preservar SEM abrir o índice (ReadHandle = buffer pool de
+    // 224 MiB, que inflava o RSS do re-analyze em ~100 MiB). Meta ausente ou
+    // pré-hotfix (campo faltando → None) assume o pior e abre — nunca
+    // descartar vetores por metadado desconhecido.
+    let known_empty = std::fs::read_to_string(dest_dir.join("cartoengram.json"))
+        .ok()
+        .and_then(|raw| serde_json::from_str::<cartoengram_store::IndexMeta>(&raw).ok())
+        .is_some_and(|meta| meta.stats.embeddings == Some(0));
+    if known_empty && !generate {
+        return Ok(EmbedOutcome::default()); // nada a preservar nem gerar
+    }
+    let old = if known_empty {
+        vec![] // com --embeddings: nada a reusar, gera tudo sem abrir o índice
+    } else {
+        match cartoengram_store::ReadHandle::open(dest_dir) {
+            Ok(h) => cartoengram_store::read_embeddings(&h).unwrap_or_default(),
+            Err(_) => vec![],
+        }
     };
     if old.is_empty() && !generate {
         return Ok(EmbedOutcome::default()); // nada a preservar nem gerar

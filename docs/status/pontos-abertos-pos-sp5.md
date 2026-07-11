@@ -63,7 +63,7 @@ Wrappers CLI para tools MCP existentes (`context`, `impact`, `trace`, `cypher`, 
 | 5.4 | rustflags OpenSSL sem cobertura aarch64/macOS (portabilidade do build) | SP2 (documentado) |
 | 5.5 | `list` alinha por bytes, não chars | Review SP2 |
 | 5.6 | Marcação de test files no grafo (pré-requisito para `includeTests` no trace/impact — hoje divergência documentada) | Spec SP4 §3 |
-| 5.7 | RSS de RE-analyze excede o pico de análise fresh em ~100 MiB (medido na aceitação SP6: 470→573 MiB no GitNexus): a fase de embeddings do SP5 abre um `ReadHandle` (buffer pool 224 MiB) sobre o índice antigo para preservar vetores por contentHash, mesmo quando o índice não tem vetor nenhum. Fix barato candidato: pular a abertura quando não há `--embeddings` E o índice antigo não tem embeddings (checar barato via metadado), ou abrir com buffer pool reduzido para leitura | Aceitação SP6 §5 |
+| 5.7 | ~~RSS de RE-analyze excede o fresh em ~100 MiB (ReadHandle da fase de embeddings sobre índice antigo sem vetores)~~ ✅ **FEITO (2026-07-11)**: gate por `stats.embeddings` no cartoengram.json (`Some(0)` pula a abertura; campo ausente = pré-hotfix = abre, conservador). Re-analyze 573→486-496 MiB, de volta ao orçamento. Ver [resultados](../superpowers/specs/2026-07-11-hotfix-rss-reanalyze-resultados.md) | Aceitação SP6 §5 |
 
 ## 6. Paridade fina de parâmetros das tools (baixa prioridade, documentada nas descrições)
 

@@ -9,6 +9,14 @@ pub struct IndexStats {
     pub files: u64,
     pub nodes: u64,
     pub edges: u64,
+    /// Linhas de `CodeEmbedding` (hotfix 5.7): `Some(0)` permite ao
+    /// re-analyze pular a abertura do índice antigo (buffer pool de 224 MiB)
+    /// quando não há vetor a preservar. `None` = meta pré-hotfix (campo
+    /// ausente) → o chamador DEVE assumir o pior e abrir o índice, nunca
+    /// descartar vetores por metadado desconhecido. Também é paridade: o
+    /// registry do oráculo carrega `stats.embeddings`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub embeddings: Option<u64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

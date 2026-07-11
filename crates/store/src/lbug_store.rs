@@ -359,6 +359,8 @@ pub fn persist(graph: &KnowledgeGraph, ctx: &PersistContext) -> Result<PersistSt
             files,
             nodes: nodes_copied,
             edges: edges_copied,
+            // o persist recria o DB inteiro: o contador É o total da tabela
+            embeddings: Some(embeddings_copied),
         },
     };
     write_meta(&ctx.dest_dir, &meta).with_context(|| {

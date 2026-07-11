@@ -94,3 +94,40 @@ fn embeddings_lifecycle_generate_preserve_incremental_drop_cap() {
     assert_eq!(v["embeddings"]["reused"], 0);
     assert_eq!(v["db"]["embeddings_copied"], 0);
 }
+
+/// Hotfix 5.7 — caminho conservador: um índice PRÉ-hotfix (cartoengram.json
+/// SEM o campo `stats.embeddings`) que TEM vetores continua sendo aberto e
+/// preservado no re-analyze. O gate por metadado só pode pular a abertura
+/// quando o meta afirma `embeddings: 0` explicitamente.
+#[test]
+fn pre_hotfix_meta_without_embeddings_field_still_preserves_vectors() {
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = tmp.path().join("fixa");
+    std::fs::create_dir_all(&repo).unwrap();
+    for f in ["a.py", "lib.ts", "comp.tsx", "app.js", "main.rs"] {
+        std::fs::copy(fixture().join(f), repo.join(f)).unwrap();
+    }
+    let home = tmp.path().join("home");
+
+    let v = analyze(&repo, &home, &["--embeddings"]);
+    let generated = v["embeddings"]["generated"].as_u64().unwrap();
+    assert!(generated > 0, "{v}");
+
+    // simula índice de versão anterior: remove o campo novo do meta
+    let meta_path = repo.join(".cartoengram/cartoengram.json");
+    let mut meta: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&meta_path).unwrap()).unwrap();
+    assert_eq!(meta["stats"]["embeddings"].as_u64(), Some(generated));
+    meta["stats"].as_object_mut().unwrap().remove("embeddings");
+    std::fs::write(&meta_path, serde_json::to_string_pretty(&meta).unwrap()).unwrap();
+
+    // re-analyze sem flag: campo ausente → abre o índice e preserva tudo
+    let v = analyze(&repo, &home, &[]);
+    assert_eq!(
+        v["embeddings"]["reused"].as_u64().unwrap(),
+        generated,
+        "{v}"
+    );
+    assert_eq!(v["embeddings"]["generated"], 0);
+    assert_eq!(v["db"]["embeddings_copied"].as_u64().unwrap(), generated);
+}

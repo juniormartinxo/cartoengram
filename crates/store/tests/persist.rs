@@ -20,6 +20,47 @@ fn ctx(dest: &Path, registry: &Path) -> PersistContext {
     }
 }
 
+/// Hotfix 5.7: o `cartoengram.json` carrega `stats.embeddings` — o gate que
+/// permite ao re-analyze PULAR a abertura do índice antigo (buffer pool de
+/// 224 MiB) quando não há vetor nenhum a preservar.
+#[test]
+fn meta_records_embeddings_count() {
+    let tmp = tempfile::tempdir().unwrap();
+    let home = tempfile::tempdir().unwrap();
+    let (graph, _) = analyze(&fixture(), &AnalyzeOptions::default()).unwrap();
+    let dest = tmp.path().join(".cartoengram");
+
+    // sem embeddings → Some(0) explícito no JSON (distinto de índice antigo,
+    // onde o campo é AUSENTE e a leitura dá None → caminho conservador)
+    persist(&graph, &ctx(&dest, home.path())).unwrap();
+    let meta: cartoengram_store::IndexMeta =
+        serde_json::from_str(&std::fs::read_to_string(dest.join("cartoengram.json")).unwrap())
+            .unwrap();
+    assert_eq!(meta.stats.embeddings, Some(0));
+
+    // com embeddings → Some(n)
+    let mut c = ctx(&dest, home.path());
+    c.embeddings = vec![cartoengram_store::EmbeddingRow {
+        id: "Function:a.py:top@1#0".into(),
+        node_id: "Function:a.py:top@1".into(),
+        chunk_index: 0,
+        start_line: 1,
+        end_line: 2,
+        vector: vec![0.5; 384],
+        content_hash: "h".into(),
+    }];
+    persist(&graph, &c).unwrap();
+    let meta: cartoengram_store::IndexMeta =
+        serde_json::from_str(&std::fs::read_to_string(dest.join("cartoengram.json")).unwrap())
+            .unwrap();
+    assert_eq!(meta.stats.embeddings, Some(1));
+
+    // meta pré-hotfix (campo ausente) → None na leitura, nunca erro
+    let old = r#"{"name":"x","path":"/x","lastCommit":null,"indexedAt":"2026-01-01T00:00:00Z","stats":{"files":1,"nodes":2,"edges":3}}"#;
+    let meta: cartoengram_store::IndexMeta = serde_json::from_str(old).unwrap();
+    assert_eq!(meta.stats.embeddings, None);
+}
+
 fn count(conn: &Connection, q: &str) -> String {
     let mut result = conn.query(q).unwrap();
     result

@@ -99,6 +99,7 @@ mod tests {
                 files: 1,
                 nodes: 2,
                 edges: 3,
+                embeddings: Some(0),
             },
         }
     }
