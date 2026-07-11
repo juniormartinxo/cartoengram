@@ -16,7 +16,10 @@ pub const TRACE_MAX_MAX_DEPTH: u32 = 30;
 /// Cap de nós visitados — BFS nunca cresce sem limite (grafo real: ~10⁵ nós).
 pub const TRACE_VISIT_CAP: usize = 50_000;
 const CHUNK: usize = 100;
-const TRAVERSAL_TYPES: &str = "['CALLS', 'HAS_METHOD']";
+/// Uma query POR TIPO com pattern inline — NUNCA `r.type IN [...]` em WHERE
+/// (bug do engine lbug 0.18 no scan multi-pair corrompe bindings do nó de
+/// origem; ver NOTA em `impact.rs` e o doc de resultados do hotfix).
+const TRAVERSAL_TYPES: [&str; 2] = ["CALLS", "HAS_METHOD"];
 
 #[derive(serde::Deserialize, schemars::JsonSchema)]
 pub struct TraceArgs {
@@ -153,15 +156,22 @@ pub async fn run(mgr: &RepoManager, args: TraceArgs) -> anyhow::Result<serde_jso
                 .map(|u| format!("'{}'", cypher_str_escape(u)))
                 .collect::<Vec<_>>()
                 .join(", ");
-            let cy = format!(
-                "MATCH (a)-[r:CodeRelation]->(b) \
-                 WHERE a.id IN [{id_list}] AND r.type IN {TRAVERSAL_TYPES} \
-                 RETURN a.id, r.type, r.confidence, b.id, b.name, b.filePath, \
-                 b.startLine, b.endLine"
-            );
-            let rows = run_query(Arc::clone(&repo.handle), cy).await?;
-            // ordem determinística de descoberta: (b.id) asc dentro do lote
-            let mut batch: Vec<&Vec<serde_json::Value>> = rows.rows.iter().collect();
+            // uma query POR TIPO com pattern inline (workaround do bug de
+            // `r.type IN` do engine — ver a nota na constante acima)
+            let mut rows_all: Vec<Vec<serde_json::Value>> = Vec::new();
+            for t in TRAVERSAL_TYPES {
+                let cy = format!(
+                    "MATCH (a)-[r:CodeRelation {{type: '{t}'}}]->(b) \
+                     WHERE a.id IN [{id_list}] \
+                     RETURN a.id, r.type, r.confidence, b.id, b.name, b.filePath, \
+                     b.startLine, b.endLine"
+                );
+                let rows = run_query(Arc::clone(&repo.handle), cy).await?;
+                rows_all.extend(rows.rows);
+            }
+            // ordem determinística de descoberta: (b.id) asc no lote UNIDO
+            // (a ordem não pode depender da ordem dos tipos)
+            let mut batch: Vec<&Vec<serde_json::Value>> = rows_all.iter().collect();
             batch.sort_by_key(|row| row[3].as_str().unwrap_or("").to_string());
             for row in batch {
                 let b_uid = row[3].as_str().unwrap_or("").to_string();

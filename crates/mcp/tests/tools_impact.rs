@@ -201,3 +201,85 @@ async fn prompt_detect_impact_guides_the_workflow() {
     let _ = client.cancel().await;
     server.abort();
 }
+
+#[tokio::test]
+async fn impact_with_multiple_distinct_callers_counts_all() {
+    // Hotfix 2026-07-11: bug do engine lbug 0.18 — predicado `r.type IN
+    // [...]` em WHERE sobre scan multi-pair de CodeRelation corrompe os
+    // bindings do nó de origem (todas as rows voltam com o MESMO a.id).
+    // A fixture padrão não pegava (todo alvo tinha 1 caller único); aqui
+    // `shared` tem 2 callers distintos e o impact tem que ver os dois.
+    let tmp = tempfile::tempdir().unwrap();
+    let registry = tmp.path().join("registry");
+    let root = tmp.path().join("multi");
+    std::fs::create_dir_all(&root).unwrap();
+    std::fs::write(
+        root.join("lib.py"),
+        "def shared(x):\n    return x\n",
+    )
+    .unwrap();
+    std::fs::write(
+        root.join("c1.py"),
+        "from lib import shared\n\ndef caller_one():\n    return shared(1)\n",
+    )
+    .unwrap();
+    std::fs::write(
+        root.join("c2.py"),
+        "from lib import shared\n\ndef caller_two():\n    return shared(2)\n",
+    )
+    .unwrap();
+    // caller de OUTRA tabela: chamada top-level (caller = File) + método de
+    // classe (caller = Method) — força o scan multi-pair
+    // (File→Function, Method→Function, Function→Function), o gatilho real
+    // do bug (no GitNexus os callers de checkStaleness vêm de 3 tabelas).
+    std::fs::write(
+        root.join("c3.py"),
+        "from lib import shared\n\nshared(3)\n\n\nclass Runner:\n    def go(self):\n        return shared(4)\n",
+    )
+    .unwrap();
+    let (graph, _) = cartoengram_ingest::analyze(&root, &cartoengram_ingest::AnalyzeOptions::default()).unwrap();
+    cartoengram_store::persist(
+        &graph,
+        &cartoengram_store::PersistContext {
+            repo_root: root.clone(),
+            dest_dir: root.join(".cartoengram"),
+            repo_name: "multi".into(),
+            last_commit: None,
+            registry_dir: registry.clone(),
+            embeddings: vec![],
+            fail_before_swap: false,
+        },
+    )
+    .unwrap();
+
+    let (client, server) = start(&registry, tmp.path()).await;
+    let (err, text) = call(
+        &client,
+        "impact",
+        serde_json::json!({"target": "shared", "direction": "upstream", "maxDepth": 1}),
+    )
+    .await;
+    assert!(!err, "{text}");
+    let p = payload(&text);
+    assert_eq!(
+        p["summary"]["directCount"], 4,
+        "os QUATRO callers distintos (Function×2, File, Method) devem aparecer \
+         (bug do IN em rel-property no scan multi-pair): {p}"
+    );
+    let names: Vec<&str> = p["byDepth"]["1"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["name"].as_str().unwrap())
+        .collect();
+    assert!(
+        names.contains(&"caller_one")
+            && names.contains(&"caller_two")
+            && names.contains(&"go")
+            && names.contains(&"c3.py"),
+        "{names:?}"
+    );
+
+    let _ = client.cancel().await;
+    server.abort();
+}

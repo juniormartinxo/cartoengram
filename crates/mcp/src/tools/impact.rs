@@ -87,13 +87,13 @@ fn id_list(chunk: &[String]) -> String {
         .join(", ")
 }
 
-fn types_list(types: &[String]) -> String {
-    types
-        .iter()
-        .map(|t| format!("'{}'", cypher_str_escape(t)))
-        .collect::<Vec<_>>()
-        .join(", ")
-}
+// NOTA (hotfix 2026-07-11): NUNCA usar `r.type IN [...]` em WHERE sobre o
+// scan multi-pair de CodeRelation — bug do engine lbug 0.18 corrompe os
+// bindings do nó não-ancorado quando o predicado IN é sobre propriedade da
+// rel (comprovado no índice real do GitNexus: todos os callers de
+// checkStaleness voltavam com o MESMO a.id; não reproduz em fixtures
+// pequenas — dependente de dados/escala). A forma segura, validada no
+// índice real, é o pattern INLINE `{type: '<t>'}` — uma query por tipo.
 
 struct Reached {
     symbol: SymbolRow,
@@ -107,7 +107,7 @@ async fn expand_level(
     handle: &Arc<ReadHandle>,
     frontier: &[String],
     upstream: bool,
-    types: &str,
+    types: &[String],
     min_confidence: f64,
     visited: &mut HashSet<String>,
 ) -> anyhow::Result<Vec<Reached>> {
@@ -121,14 +121,28 @@ async fn expand_level(
         let ids = id_list(chunk);
         // upstream: quem aponta para a fronteira; downstream: para onde ela aponta
         let (anchor, other) = if upstream { ("b", "a") } else { ("a", "b") };
-        let cy = format!(
-            "MATCH (a)-[r:CodeRelation]->(b) \
-             WHERE {anchor}.id IN [{ids}] AND r.type IN [{types}]{conf_filter} \
-             RETURN {other}.id, {other}.name, {other}.filePath, {other}.startLine, \
-             {other}.endLine, r.type, r.confidence"
-        );
-        let rows = run_query(Arc::clone(handle), cy).await?;
-        for row in &rows.rows {
+        // uma query POR TIPO com pattern inline (ver NOTA acima — workaround
+        // do bug de `r.type IN` do engine); rows unidos antes do dedup
+        let mut rows_all: Vec<Vec<serde_json::Value>> = Vec::new();
+        for t in types {
+            let cy = format!(
+                "MATCH (a)-[r:CodeRelation {{type: '{}'}}]->(b) \
+                 WHERE {anchor}.id IN [{ids}]{conf_filter} \
+                 RETURN {other}.id, {other}.name, {other}.filePath, {other}.startLine, \
+                 {other}.endLine, r.type, r.confidence",
+                cypher_str_escape(t)
+            );
+            let rows = run_query(Arc::clone(handle), cy).await?;
+            rows_all.extend(rows.rows);
+        }
+        // determinismo: a ordem de descoberta não pode depender da ordem dos
+        // tipos — ordena o lote unido por uid antes do dedup
+        rows_all.sort_by(|a, b| {
+            a[0].as_str()
+                .unwrap_or("")
+                .cmp(b[0].as_str().unwrap_or(""))
+        });
+        for row in &rows_all {
             let uid = row[0].as_str().unwrap_or("").to_string();
             if !visited.insert(uid.clone()) {
                 continue;
@@ -196,8 +210,6 @@ pub async fn run(mgr: &RepoManager, args: ImpactArgs) -> anyhow::Result<serde_js
             list.clone()
         }
     };
-    let types_cy = types_list(&types);
-
     let repo = mgr.resolve(args.repo.as_deref())?;
     let resolved = resolve_symbol(
         &repo.handle,
@@ -227,7 +239,7 @@ pub async fn run(mgr: &RepoManager, args: ImpactArgs) -> anyhow::Result<serde_js
             &repo.handle,
             &frontier,
             upstream,
-            &types_cy,
+            &types,
             min_confidence,
             &mut visited,
         )
