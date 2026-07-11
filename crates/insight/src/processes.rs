@@ -1,0 +1,380 @@
+//! Detecção de processes (SP6 Task 4) — porte do `process-processor.ts`:
+//! entry points scorados (top 200) → BFS forward sobre CALLS conf≥0.5
+//! (depth 10, branching 4, cap 12 traces/entry, ciclos evitados, minSteps 3,
+//! cap global 150 traces) → dedup por subset (substring do join "->") e por
+//! par entry/terminal (mais longo vence) → top 75 por comprimento →
+//! processType intra/cross pelas communities tocadas.
+
+use crate::entry_scoring::{entry_point_score, is_test_file};
+use cartoengram_graph::{EdgeType, KnowledgeGraph, NodeId, NodeLabel};
+use std::collections::{HashMap, VecDeque};
+
+pub const MAX_TRACE_DEPTH: usize = 10;
+pub const MAX_BRANCHING: usize = 4;
+pub const MAX_PROCESSES: usize = 75;
+pub const MIN_STEPS: usize = 3;
+pub const MAX_ENTRY_POINTS: usize = 200;
+const MIN_TRACE_CONFIDENCE: u8 = 50; // 0.5
+
+#[derive(Debug, Clone)]
+pub struct ProcessRow {
+    pub id: String,
+    pub heuristic_label: String,
+    /// "intra_community" | "cross_community"
+    pub process_type: &'static str,
+    pub step_count: u32,
+    pub communities: Vec<String>,
+    pub entry_point_uid: String,
+    pub terminal_uid: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct StepRow {
+    pub node: NodeId,
+    pub process_id: String,
+    pub step: u32,
+}
+
+#[derive(Debug, Default)]
+pub struct ProcessesResult {
+    pub processes: Vec<ProcessRow>,
+    pub steps: Vec<StepRow>,
+    pub entry_points_found: usize,
+}
+
+pub fn detect_processes(
+    graph: &KnowledgeGraph,
+    memberships: &[(NodeId, String)],
+) -> ProcessesResult {
+    let membership_map: HashMap<NodeId, &str> = memberships
+        .iter()
+        .map(|(id, c)| (*id, c.as_str()))
+        .collect();
+
+    // adjacências CALLS (conf≥0.5), forward e reverse
+    let mut calls: HashMap<NodeId, Vec<NodeId>> = HashMap::new();
+    let mut reverse: HashMap<NodeId, Vec<NodeId>> = HashMap::new();
+    for e in graph.edges() {
+        if e.ty == EdgeType::Calls && e.confidence >= MIN_TRACE_CONFIDENCE {
+            calls.entry(e.source).or_default().push(e.target);
+            reverse.entry(e.target).or_default().push(e.source);
+        }
+    }
+
+    let strings = graph.strings();
+
+    // entry points: Function/Method fora de test files, com callees, score>0
+    let mut candidates: Vec<(NodeId, f64)> = Vec::new();
+    for (id, node) in graph.node_ids().zip(graph.nodes()) {
+        if !matches!(node.label, NodeLabel::Function | NodeLabel::Method) {
+            continue;
+        }
+        let file_path = strings.get(node.file);
+        if is_test_file(file_path) {
+            continue;
+        }
+        let callees = calls.get(&id).map_or(0, Vec::len);
+        if callees == 0 {
+            continue;
+        }
+        let callers = reverse.get(&id).map_or(0, Vec::len);
+        let exported = node.flags & cartoengram_graph::FLAG_EXPORTED != 0;
+        let score = entry_point_score(strings.get(node.name), exported, callers, callees);
+        if score > 0.0 {
+            candidates.push((id, score));
+        }
+    }
+    // sort estável por score desc (ordem de entrada = ordem dos nós)
+    candidates.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+    let entry_points: Vec<NodeId> = candidates
+        .iter()
+        .take(MAX_ENTRY_POINTS)
+        .map(|(id, _)| *id)
+        .collect();
+    let entry_points_found = candidates.len().min(MAX_ENTRY_POINTS);
+
+    // traces (cap global = MAX_PROCESSES * 2, como no oráculo)
+    let mut all_traces: Vec<Vec<NodeId>> = Vec::new();
+    for &entry in &entry_points {
+        if all_traces.len() >= MAX_PROCESSES * 2 {
+            break;
+        }
+        for t in trace_from(entry, &calls) {
+            if t.len() >= MIN_STEPS {
+                all_traces.push(t);
+            }
+        }
+    }
+
+    let unique = dedup_subsets(all_traces);
+    let by_endpoints = dedup_endpoints(unique);
+    let mut limited = by_endpoints;
+    limited.sort_by(|a, b| b.len().cmp(&a.len()));
+    limited.truncate(MAX_PROCESSES);
+
+    // materialização
+    let mut processes = Vec::with_capacity(limited.len());
+    let mut steps = Vec::new();
+    for (idx, trace) in limited.iter().enumerate() {
+        let entry = trace[0];
+        let terminal = trace[trace.len() - 1];
+
+        let mut communities: Vec<String> = Vec::new();
+        for id in trace {
+            if let Some(c) = membership_map.get(id) {
+                if !communities.iter().any(|x| x == c) {
+                    communities.push((*c).to_string());
+                }
+            }
+        }
+        let process_type = if communities.len() > 1 {
+            "cross_community"
+        } else {
+            "intra_community"
+        };
+
+        let entry_name = strings.get(graph.node(entry).name);
+        let terminal_name = strings.get(graph.node(terminal).name);
+        let heuristic_label = format!(
+            "{} → {}",
+            capitalize(entry_name),
+            capitalize(terminal_name)
+        );
+        let process_id = format!("proc_{idx}_{}", sanitize_id(entry_name));
+
+        for (step_idx, id) in trace.iter().enumerate() {
+            steps.push(StepRow {
+                node: *id,
+                process_id: process_id.clone(),
+                step: step_idx as u32 + 1,
+            });
+        }
+        processes.push(ProcessRow {
+            id: process_id,
+            heuristic_label,
+            process_type,
+            step_count: trace.len() as u32,
+            communities,
+            entry_point_uid: strings.get(graph.node(entry).uid).to_string(),
+            terminal_uid: strings.get(graph.node(terminal).uid).to_string(),
+        });
+    }
+
+    ProcessesResult {
+        processes,
+        steps,
+        entry_points_found,
+    }
+}
+
+/// BFS com path tracking (fila FIFO, cap `MAX_BRANCHING*3` traces por entry,
+/// ciclos evitados por `path.contains`).
+fn trace_from(entry: NodeId, calls: &HashMap<NodeId, Vec<NodeId>>) -> Vec<Vec<NodeId>> {
+    let mut traces: Vec<Vec<NodeId>> = Vec::new();
+    let mut queue: VecDeque<(NodeId, Vec<NodeId>)> = VecDeque::new();
+    queue.push_back((entry, vec![entry]));
+
+    while let Some((current, path)) = queue.pop_front() {
+        if traces.len() >= MAX_BRANCHING * 3 {
+            break;
+        }
+        let callees = calls.get(&current).map_or(&[][..], Vec::as_slice);
+        if callees.is_empty() {
+            if path.len() >= MIN_STEPS {
+                traces.push(path);
+            }
+        } else if path.len() >= MAX_TRACE_DEPTH {
+            if path.len() >= MIN_STEPS {
+                traces.push(path);
+            }
+        } else {
+            let mut added_branch = false;
+            for &callee in callees.iter().take(MAX_BRANCHING) {
+                if !path.contains(&callee) {
+                    let mut next = path.clone();
+                    next.push(callee);
+                    queue.push_back((callee, next));
+                    added_branch = true;
+                }
+            }
+            if !added_branch && path.len() >= MIN_STEPS {
+                traces.push(path);
+            }
+        }
+    }
+    traces
+}
+
+/// Remove traces que são SUBSTRING do join "->" de um trace maior (a mesma
+/// semântica textual do oráculo, ids formatados como índices).
+fn dedup_subsets(traces: Vec<Vec<NodeId>>) -> Vec<Vec<NodeId>> {
+    let mut sorted = traces;
+    sorted.sort_by(|a, b| b.len().cmp(&a.len()));
+    let mut unique: Vec<(Vec<NodeId>, String)> = Vec::new();
+    for trace in sorted {
+        let key = join_key(&trace);
+        if !unique.iter().any(|(_, existing)| existing.contains(&key)) {
+            unique.push((trace, key));
+        }
+    }
+    unique.into_iter().map(|(t, _)| t).collect()
+}
+
+/// Mantém o trace mais LONGO por par (entry, terminal).
+fn dedup_endpoints(traces: Vec<Vec<NodeId>>) -> Vec<Vec<NodeId>> {
+    let mut sorted = traces;
+    sorted.sort_by(|a, b| b.len().cmp(&a.len()));
+    let mut seen: HashMap<(NodeId, NodeId), ()> = HashMap::new();
+    let mut out = Vec::new();
+    for trace in sorted {
+        let key = (trace[0], trace[trace.len() - 1]);
+        if seen.insert(key, ()).is_none() {
+            out.push(trace);
+        }
+    }
+    out
+}
+
+fn join_key(trace: &[NodeId]) -> String {
+    trace
+        .iter()
+        .map(|id| id.index().to_string())
+        .collect::<Vec<_>>()
+        .join("->")
+}
+
+fn capitalize(s: &str) -> String {
+    let mut chars = s.chars();
+    match chars.next() {
+        Some(c) => c.to_uppercase().collect::<String>() + chars.as_str(),
+        None => String::new(),
+    }
+}
+
+/// `sanitizeId` do oráculo: `[^a-zA-Z0-9]`→`_`, 20 chars, lowercase.
+fn sanitize_id(s: &str) -> String {
+    s.chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+        .take(20)
+        .collect::<String>()
+        .to_lowercase()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use cartoengram_graph::{Edge, FLAG_EXPORTED, Node};
+
+    fn add(g: &mut KnowledgeGraph, name: &str, file: &str, exported: bool) -> NodeId {
+        let uid = g.intern(&format!("Function:{file}:{name}"));
+        let name = g.intern(name);
+        let file = g.intern(file);
+        let lang = g.intern("typescript");
+        g.add_node(Node {
+            uid,
+            name,
+            file,
+            lang,
+            start_line: 1,
+            end_line: 1,
+            label: NodeLabel::Function,
+            flags: if exported { FLAG_EXPORTED } else { 0 },
+        })
+    }
+
+    fn call(g: &mut KnowledgeGraph, a: NodeId, b: NodeId, conf: u8) {
+        let r = g.intern("t");
+        g.add_edge(Edge {
+            source: a,
+            target: b,
+            reason: r,
+            ty: EdgeType::Calls,
+            confidence: conf,
+        });
+    }
+
+    /// handleRequest → validate → save → notify (cadeia de 4)
+    /// + lowConf ligado com confidence 0.3 (excluído do trace)
+    /// + test file com cadeia (excluído dos entries)
+    fn fixture() -> KnowledgeGraph {
+        let mut g = KnowledgeGraph::new();
+        let h = add(&mut g, "handleRequest", "src/api/handler.ts", true);
+        let v = add(&mut g, "validate", "src/api/validate.ts", false);
+        let s = add(&mut g, "save", "src/db/save.ts", false);
+        let n = add(&mut g, "notify", "src/notify/mail.ts", false);
+        call(&mut g, h, v, 85);
+        call(&mut g, v, s, 85);
+        call(&mut g, s, n, 85);
+        let low = add(&mut g, "lowConf", "src/api/low.ts", false);
+        call(&mut g, h, low, 30); // abaixo de MIN_TRACE_CONFIDENCE
+        let t1 = add(&mut g, "handleTest", "src/__tests__/t.ts", true);
+        let t2 = add(&mut g, "helperTest", "src/__tests__/u.ts", false);
+        call(&mut g, t1, t2, 85);
+        g
+    }
+
+    #[test]
+    fn detects_process_from_scored_entry_point() {
+        let g = fixture();
+        let r = detect_processes(&g, &[]);
+        assert_eq!(r.processes.len(), 1, "{:?}", r.processes);
+        let p = &r.processes[0];
+        assert_eq!(p.step_count, 4);
+        assert_eq!(p.heuristic_label, "HandleRequest → Notify");
+        assert_eq!(p.process_type, "intra_community");
+        assert!(p.id.starts_with("proc_0_handlerequest"), "{}", p.id);
+        assert!(p.entry_point_uid.contains("handleRequest"));
+        assert!(p.terminal_uid.contains("notify"));
+        // steps 1-indexed na ordem do trace
+        let steps: Vec<u32> = r
+            .steps
+            .iter()
+            .filter(|s| s.process_id == p.id)
+            .map(|s| s.step)
+            .collect();
+        assert_eq!(steps, vec![1, 2, 3, 4]);
+        // test files não viram entry points
+        assert!(r.processes.iter().all(|p| !p.entry_point_uid.contains("__tests__")));
+    }
+
+    #[test]
+    fn cross_community_and_min_steps() {
+        let g = fixture();
+        // memberships: handleRequest/validate numa community, save/notify noutra
+        let ids: Vec<NodeId> = g.node_ids().collect();
+        let memberships = vec![
+            (ids[0], "comm_0".to_string()),
+            (ids[1], "comm_0".to_string()),
+            (ids[2], "comm_1".to_string()),
+            (ids[3], "comm_1".to_string()),
+        ];
+        let r = detect_processes(&g, &memberships);
+        assert_eq!(r.processes[0].process_type, "cross_community");
+        assert_eq!(r.processes[0].communities, vec!["comm_0", "comm_1"]);
+
+        // cadeia de 2 (A→B) não vira processo (minSteps 3)
+        let mut g2 = KnowledgeGraph::new();
+        let a = add(&mut g2, "handleX", "src/a.ts", true);
+        let b = add(&mut g2, "doY", "src/b.ts", false);
+        call(&mut g2, a, b, 85);
+        let r2 = detect_processes(&g2, &[]);
+        assert!(r2.processes.is_empty(), "{:?}", r2.processes);
+    }
+
+    #[test]
+    fn cycles_are_avoided_and_dedup_by_endpoints() {
+        let mut g = KnowledgeGraph::new();
+        let a = add(&mut g, "handleLoop", "src/a.ts", true);
+        let b = add(&mut g, "stepB", "src/b.ts", false);
+        let c = add(&mut g, "stepC", "src/c.ts", false);
+        call(&mut g, a, b, 85);
+        call(&mut g, b, c, 85);
+        call(&mut g, c, a, 85); // ciclo de volta ao entry
+        let r = detect_processes(&g, &[]);
+        // o ciclo não trava; cada nó do ciclo vira entry (todos têm callees)
+        // e gera um trace de 3 com ENDPOINTS distintos (a→c, b→a, c→b) — o
+        // dedup por endpoints não colapsa pares diferentes (fiel ao oráculo)
+        assert_eq!(r.processes.len(), 3, "{:?}", r.processes);
+        assert!(r.processes.iter().all(|p| p.step_count == 3));
+    }
+}
