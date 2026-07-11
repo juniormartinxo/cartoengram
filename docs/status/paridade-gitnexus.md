@@ -16,6 +16,7 @@
 - Roadmap macro: `docs/specs/001-spec-v1.md`
 - SP4 MCP: `docs/superpowers/specs/2026-07-10-sp4-aceitacao.md`
 - SP5 busca hibrida: `docs/superpowers/specs/2026-07-10-sp5-busca-hibrida-design.md`
+- SP5 aceitacao: `docs/superpowers/specs/2026-07-11-sp5-aceitacao.md`
 
 ### GitNexus
 
@@ -25,18 +26,20 @@
 - MCP tools: `/home/junior/apps/community/GitNexus/gitnexus/src/mcp/tools.ts`
 - MCP resources: `/home/junior/apps/community/GitNexus/gitnexus/src/mcp/resources.ts`
 
-### Estado do checkout durante esta leitura
+### Estado verificado nesta revisao
 
-O worktree de Cartoengram estava sujo antes deste relatorio, com mudancas SP5 em andamento:
+O checkout local lido nesta revisao ja reflete o fechamento de SP5/M4:
 
-- `crates/search/` existe como crate novo nao rastreado.
-- `docs/superpowers/plans/2026-07-10-sp5-busca-hibrida.md` e `docs/superpowers/specs/2026-07-10-sp5-busca-hibrida-design.md` aparecem como adicionados.
-- `crates/cli/src/main.rs`, `crates/mcp/src/server.rs`, `crates/mcp/src/tools/query.rs`, `crates/store/src/schema.rs` e outros ja estavam modificados.
+- `docs/superpowers/specs/2026-07-11-sp5-aceitacao.md` registra **PASS (5/5 criterios)**.
+- O criterio M4 foi aceito com **9/10 queries anotadas** trazendo o alvo no top-5.
+- `crates/cli/src/main.rs` mantem a CLI publica minima com `analyze`, `query`, `list`, `mcp`.
+- `crates/mcp/src/tools/query.rs` ja implementa ranking hibrido **BM25 + semantic + RRF**, com fallback BM25-only quando o indice nao tem vetores.
 
-Por isso este relatorio separa:
+Por isso este relatorio passa a separar:
 
-- **SP4 aceito:** estado documentado e aceito do servidor MCP.
-- **Checkout atual:** inclui a implementacao SP5 em progresso, especialmente `query` hibrida e `cartoengram query`.
+- **M3/SP4 aceito:** nucleo MCP v1 aceito.
+- **M4/SP5 aceito:** busca hibrida aceita, ainda com retorno centrado em `symbols[]`.
+- **Gap principal remanescente:** M5 e a superficie CLI/produto fora do nucleo v1.
 
 ## Veredito executivo
 
@@ -50,7 +53,7 @@ A paridade se divide em tres camadas:
 | CLI direta de tools | 1/7 wrappers GitNexus | Baixa. So `query` existe como comando direto; `context`, `impact`, `trace`, `cypher`, `detect-changes`, `check` nao existem como CLI. |
 | MCP tools publicas | 7/17 tools GitNexus | Media nominal, boa para o nucleo v1. As 7 tools-alvo O4 existem. |
 | MCP nucleo v1 | 7/7 | Alta nominal. O objetivo O4 da spec esta coberto por nomes. |
-| Query hibrida | Parcial/em SP5 | Caminho tecnico esta em andamento; ainda retorna simbolos, nao processos. |
+| Query hibrida | Boa no escopo M4 | BM25 + semantic + RRF aceito; ainda retorna simbolos, nao processos. |
 | Produto GitNexus completo | Parcial baixo | Faltam setup/uninstall, HTTP server, web UI bridge, status/doctor/clean/remove, wiki, augment, publish, groups, PDG/taint, API impact, route/tool maps, rename. |
 
 ## Paridade CLI top-level
@@ -224,7 +227,7 @@ O ponto relevante e que a spec 001 define o objetivo O4 como as 7 tools nucleo: 
 | Aspecto | Cartoengram | GitNexus | Veredito |
 |---|---|---|---|
 | Entrada | `search_query`, `kind`, `limit`, `include_content`, `repo`, `task_context`, `goal` | `search_query`, `task_context`, `goal`, `limit`, `max_symbols`, `include_content`, `repo`, `service`, `branch` | Parcial |
-| Ranking | Checkout atual/SP5: BM25 + semantic + RRF; fallback BM25-only | BM25 + semantic vector + RRF | Boa no mecanismo base, pendente de aceitacao SP5 |
+| Ranking | BM25 + semantic + RRF; fallback BM25-only | BM25 + semantic vector + RRF | Boa no mecanismo base; SP5 aceito com 9/10 queries no top-5 |
 | Unidade de resultado | `symbols[]` | `processes`, `process_symbols`, `definitions` | Divergente por design temporario |
 | Process grouping | Nao; M5 | Sim | Gap grande |
 | Context ranking | `task_context`/`goal` aceitos e ignorados com nota ate M5 | Ajuda ranking | Gap |
@@ -385,7 +388,7 @@ Contagem conceitual:
 - Tabelas de no por label: `File`, `Folder`, `Function`, `Class`, `Interface`, `Method`, `Constructor`, `CodeElement`, `Struct`, `Enum`, `Macro`, `Typedef`, `Union`, `Namespace`, `Trait`, `Impl`, `TypeAlias`, `Const`, `Static`, `Variable`, `Property`, `Record`, `Delegate`, `Annotation`, `Template`, `Module`, `Community`, `Process`, `Route`, `Tool`, `Section`, `CodeEmbedding`.
 - Relacionamentos em uma tabela unica `CodeRelation`.
 - Colunas de simbolo com `id`, `name`, `filePath`, `startLine`, `endLine`, `content`, `description` e extras especificos.
-- `CodeEmbedding` no checkout atual/SP5, com `FLOAT[384]`.
+- `CodeEmbedding` ja aceito em SP5/M4, com `FLOAT[384]`.
 
 ### O que existe no DDL mas nao tem comportamento de produto completo
 
@@ -450,24 +453,23 @@ Por design, Cartoengram nao tenta portar imediatamente:
 | M1 | Store LadybugDB + atomic swap + registry + `list` | Implementado em SP2 | Paridade conceitual com persistencia consultavel. |
 | M2 | Resolucao imports/scope/heranca/CALLS cross-file | Implementado em SP3 + hotfixes | Parcial contra oraculo; SP4 registrou lacunas como re-export nomeado. |
 | M3 | MCP server com 7 tools nucleo + staleness | SP4 aceito 5/5; 7/7 tools por protocolo real | Alta para nucleo O4. |
-| M4 | Busca hibrida + embeddings + RRF | Checkout atual/SP5 em andamento | Em progresso; ainda sem aceitacao final. |
+| M4 | Busca hibrida + embeddings + RRF | SP5 aceito 5/5; criterio M4 aprovado com 9/10 no top-5 | Boa no mecanismo base, ainda sem agrupamento por processo. |
 | M5 | Communities/processes/routes/tools basicos | Pendente | Gap grande frente ao GitNexus. |
 
 ## Priorizacao sugerida para paridade
 
 ### Se o objetivo e paridade pratica para agentes
 
-1. Concluir SP5 e gerar `docs/superpowers/specs/2026-07-10-sp5-aceitacao.md`.
-2. Validar as 10 queries contra GitNexus real e registrar top-5/top-10 lado a lado.
-3. Adicionar wrappers CLI para as tools MCP existentes:
+1. Preservar SP5 como baseline de regressao e manter o comparativo de ranking 9/10 como evidencia de M4.
+2. Adicionar wrappers CLI para as tools MCP existentes:
    - `cartoengram context`
    - `cartoengram impact`
    - `cartoengram trace`
    - `cartoengram cypher`
    - `cartoengram detect-changes` / `detect_changes`
-4. Adicionar `cartoengram status` como leitura de staleness/metadata.
-5. Adicionar `cartoengram clean` e `cartoengram remove` para ergonomia de registry.
-6. Adicionar `cartoengram doctor` para diagnostico de lbug/embeddings/model cache.
+3. Adicionar `cartoengram status` como leitura de staleness/metadata.
+4. Adicionar `cartoengram clean` e `cartoengram remove` para ergonomia de registry.
+5. Adicionar `cartoengram doctor` para diagnostico de lbug/embeddings/model cache.
 
 ### Se o objetivo e paridade CLI com GitNexus
 
@@ -528,7 +530,7 @@ Priorizar M5:
 
 1. **Contar MCP como CLI.** `context`, `impact`, `trace`, `cypher` e `detect_changes` existem em Cartoengram via MCP, mas nao como comandos CLI.
 2. **Contar nomes como paridade funcional.** As 7 tools nucleo existem, mas GitNexus tem payloads mais ricos, especialmente processos, branch scope, group mode e PDG.
-3. **Misturar checkout atual com versao aceita.** SP4 aceitou `query` lexical; o checkout atual ja mostra `query` hibrida SP5. O relatorio marca isso como "checkout atual/SP5".
+3. **Subir de 7/7 tools para paridade funcional completa.** SP5 fechou o ranking hibrido, mas o payload de `query` ainda e `symbols[]`, sem processos, group mode ou contexto de branch como no GitNexus.
 4. **Ignorar o posicionamento de produto.** A spec declara sucessor independente, entao divergencias podem ser corretas se registradas.
 5. **Assumir que tabelas vazias equivalem a feature.** `Community`, `Process`, `Route`, `Tool` existem no DDL, mas produto ainda nao popula essas camadas.
 
@@ -540,6 +542,6 @@ A leitura mais precisa e:
 
 - **Nao e drop-in replacement do GitNexus.**
 - **E um sucessor independente com paridade intencional por milestones.**
-- **O proximo marco de paridade real e SP5/M4:** busca hibrida qualitativamente comparavel ao GitNexus.
+- **SP5/M4 foi atingido:** busca hibrida qualitativamente comparavel ao GitNexus, com criterio aceito em 9/10 queries.
 - **O maior gap funcional restante e M5:** communities, processes, routes e tools basicos.
 - **O maior gap ergonomico e CLI wrappers:** comandos diretos para as tools MCP ja existentes.
