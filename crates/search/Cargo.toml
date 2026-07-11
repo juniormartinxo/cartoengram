@@ -1,0 +1,19 @@
+[package]
+name = "cartoengram-search"
+description = "Busca híbrida: BM25 in-process + embeddings (fastembed) + fusão RRF"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+anyhow = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+cartoengram-store = { workspace = true }
+fastembed = "=5.17.2"
+
+[dev-dependencies]
+cartoengram-ingest = { workspace = true }
+tempfile = { workspace = true }
+lbug = "=0.18.0"
