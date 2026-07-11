@@ -368,6 +368,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "cartoengram-insight"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "cartoengram-graph",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "cartoengram-mcp"
 version = "0.1.0"
 dependencies = [

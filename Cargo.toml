@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/graph", "crates/ingest", "crates/cli", "crates/store", "crates/bench", "crates/mcp", "crates/search"]
+members = ["crates/graph", "crates/ingest", "crates/cli", "crates/store", "crates/bench", "crates/mcp", "crates/search", "crates/insight"]
 
 [workspace.package]
 version = "0.1.0"
@@ -13,6 +13,7 @@ cartoengram-ingest = { path = "crates/ingest" }
 cartoengram-store = { path = "crates/store" }
 cartoengram-mcp = { path = "crates/mcp" }
 cartoengram-search = { path = "crates/search" }
+cartoengram-insight = { path = "crates/insight" }
 sha2 = "0.10"
 anyhow = "1"
 hashbrown = "0.15"
