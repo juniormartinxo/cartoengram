@@ -35,3 +35,7 @@ path = "tests/resolution_pipeline.rs"
 [[test]]
 name = "oracle"
 path = "tests/oracle.rs"
+
+[[test]]
+name = "reexport_named"
+path = "tests/reexport_named.rs"

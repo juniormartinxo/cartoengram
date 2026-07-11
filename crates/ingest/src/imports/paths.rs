@@ -254,6 +254,17 @@ fn resolve_ts_js(importer_rel: &str, source: &str, files: &FileSetIndex) -> Path
     if let Some(i) = files.exact(&base) {
         return PathResolution::Resolved(i);
     }
+    // NodeNext/ESM (hotfix 2026-07-11): specifier com `.js`/`.mjs`/`.cjs`
+    // referencia o arquivo EMITIDO; o fonte no repo é `.ts`/`.tsx`/`.mts`/
+    // `.cts` (padrão de TODOS os imports internos do GitNexus — sem isto,
+    // `./x.js` caía em HandledUnresolved porque `by_stem("dir/x.js")` nunca
+    // casa com a chave `"dir/x"`). O lookup exato acima continua vencendo
+    // quando o `.js` literal existe.
+    if let Some((stem, exts)) = nodenext_stem(&base) {
+        if let Some(i) = first_by_ext(files.by_stem(&stem), files, exts) {
+            return PathResolution::Resolved(i);
+        }
+    }
     if let Some(i) = first_by_ext(files.by_stem(&base), files, &TS_JS_EXTS) {
         return PathResolution::Resolved(i);
     }
@@ -262,6 +273,26 @@ fn resolve_ts_js(importer_rel: &str, source: &str, files: &FileSetIndex) -> Path
         return PathResolution::Resolved(i);
     }
     PathResolution::HandledUnresolved
+}
+
+/// Se `base` termina em `.js`/`.mjs`/`.cjs`, devolve o stem sem a extensão e
+/// a cadeia de extensões-fonte candidatas na ordem NodeNext (`.mjs`→`.mts`,
+/// `.cjs`→`.cts`, ambas caindo para a cadeia normal). `None` para qualquer
+/// outra extensão (inclusive `.ts` explícito, raro e já coberto pelo exato).
+fn nodenext_stem(base: &str) -> Option<(String, &'static [&'static str])> {
+    const FROM_JS: &[&str] = &["ts", "tsx", "js"];
+    const FROM_MJS: &[&str] = &["mts", "ts", "tsx", "mjs", "js"];
+    const FROM_CJS: &[&str] = &["cts", "ts", "tsx", "cjs", "js"];
+    let (stem, exts) = if let Some(s) = base.strip_suffix(".js") {
+        (s, FROM_JS)
+    } else if let Some(s) = base.strip_suffix(".mjs") {
+        (s, FROM_MJS)
+    } else if let Some(s) = base.strip_suffix(".cjs") {
+        (s, FROM_CJS)
+    } else {
+        return None;
+    };
+    Some((stem.to_string(), exts))
 }
 
 /// Primeiro índice em `idxs` cuja extensão bate com a primeira entrada de
@@ -492,6 +523,49 @@ mod tests {
         let idx = index(&files);
         let got = resolve_import_path(Lang::TypeScript, "src/app.ts", "./legacy.js", &idx);
         assert_eq!(got, PathResolution::Resolved(pos(&files, "src/legacy.js")));
+    }
+
+    #[test]
+    fn ts_nodenext_js_specifier_resolves_to_ts_source() {
+        // Hotfix 2026-07-11: ESM/NodeNext — o import escreve `.js` mas o
+        // arquivo no repo é `.ts` (padrão do GitNexus inteiro). Antes do fix
+        // isto caía em HandledUnresolved (o by_stem só conhece "src/core").
+        let files = ["src/app.ts", "src/core.ts"];
+        let idx = index(&files);
+        let got = resolve_import_path(Lang::TypeScript, "src/app.ts", "./core.js", &idx);
+        assert_eq!(got, PathResolution::Resolved(pos(&files, "src/core.ts")));
+    }
+
+    #[test]
+    fn ts_nodenext_literal_js_still_wins_over_ts_sibling() {
+        // Arquivo `.js` REAL continua vencendo (lookup exato roda antes do
+        // fallback NodeNext).
+        let files = ["src/app.ts", "src/dual.js", "src/dual.ts"];
+        let idx = index(&files);
+        let got = resolve_import_path(Lang::TypeScript, "src/app.ts", "./dual.js", &idx);
+        assert_eq!(got, PathResolution::Resolved(pos(&files, "src/dual.js")));
+    }
+
+    #[test]
+    fn ts_nodenext_mjs_cjs_map_to_mts_cts_and_ts() {
+        // `.mjs`→(`.mts`, `.ts`…) e `.cjs`→(`.cts`, `.ts`…) — mapeamento
+        // NodeNext completo; na prática os repos alvo usam `.js`→`.ts`.
+        let files = ["src/app.ts", "src/esm.mts", "src/legacy.cts", "src/plain.ts"];
+        let idx = index(&files);
+        let got = resolve_import_path(Lang::TypeScript, "src/app.ts", "./esm.mjs", &idx);
+        assert_eq!(got, PathResolution::Resolved(pos(&files, "src/esm.mts")));
+        let got = resolve_import_path(Lang::TypeScript, "src/app.ts", "./legacy.cjs", &idx);
+        assert_eq!(got, PathResolution::Resolved(pos(&files, "src/legacy.cts")));
+        let got = resolve_import_path(Lang::TypeScript, "src/app.ts", "./plain.cjs", &idx);
+        assert_eq!(got, PathResolution::Resolved(pos(&files, "src/plain.ts")));
+    }
+
+    #[test]
+    fn ts_nodenext_without_candidate_stays_handled_unresolved() {
+        let files = ["src/app.ts"];
+        let idx = index(&files);
+        let got = resolve_import_path(Lang::TypeScript, "src/app.ts", "./ghost.js", &idx);
+        assert_eq!(got, PathResolution::HandledUnresolved);
     }
 
     // -------------------- Rust --------------------
