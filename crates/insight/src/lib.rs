@@ -6,9 +6,10 @@
 //! process-processor do GitNexus).
 
 pub(crate) mod louvain_index;
+pub mod leiden;
 pub(crate) mod structures;
-// mod leiden;       // Task 2
 // mod communities;  // Task 3
 // mod processes;    // Task 4
 
+pub use leiden::{LeidenOpts, LeidenResult, leiden as run_leiden};
 pub use structures::LEIDEN_SEED;

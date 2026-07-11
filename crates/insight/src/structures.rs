@@ -101,6 +101,18 @@ impl<V: Copy + Default> SparseMap<V> {
     pub fn iter(&self) -> impl Iterator<Item = (u32, V)> + '_ {
         (0..self.size).map(|i| (self.dense[i], self.vals[i]))
     }
+
+    /// `(dense[i], vals[i])` — acesso posicional denso (varredura do JS).
+    pub fn at(&self, i: usize) -> (u32, V) {
+        (self.dense[i], self.vals[i])
+    }
+
+    /// `dense[i]` cru — inclusive além de `size` (o binary search da escolha
+    /// estocástica do Leiden pode ler a posição `size`, que carrega o valor
+    /// anterior/lixo exatamente como a typed array do JS).
+    pub fn dense_at(&self, i: usize) -> u32 {
+        self.dense[i]
+    }
 }
 
 /// SparseQueueSet do mnemonist: fila circular com membership O(1).

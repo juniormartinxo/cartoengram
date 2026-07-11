@@ -141,11 +141,17 @@ impl UndirectedLouvainIndex {
         (self.starts[i] as usize, self.starts[i + 1] as usize)
     }
 
+    pub fn expensive_move(&mut self, i: usize, ci: u32) {
+        let degree = self.compute_node_degree(i);
+        self.move_node(i, degree, ci);
+    }
+
     /// Agrega o nível atual num grafo induzido de comunidades — porte do
     /// zoomOut (renumbering por primeira aparição; adjacência agregada
     /// iterada em ORDEM NUMÉRICA de comunidade, como `for-in` de chaves
-    /// inteiras no JS).
-    pub fn zoom_out(&mut self) {
+    /// inteiras no JS). Retorna `newLabels` (comunidade antiga → nova),
+    /// consumido pelo Addenda do Leiden no re-merge das macro-comunidades.
+    pub fn zoom_out(&mut self) -> std::collections::HashMap<u32, u32> {
         struct Induced {
             adj: BTreeMap<u32, f64>,
             total_weights: f64,
@@ -213,6 +219,7 @@ impl UndirectedLouvainIndex {
         self.e = e;
         self.u = 0;
         self.level += 1;
+        new_labels
     }
 
     pub fn modularity(&self) -> f64 {
