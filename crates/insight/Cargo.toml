@@ -13,3 +13,4 @@ cartoengram-graph = { workspace = true }
 
 [dev-dependencies]
 tempfile = { workspace = true }
+cartoengram-ingest = { workspace = true }

@@ -12,7 +12,9 @@ pub(crate) mod louvain_index;
 pub mod processes;
 pub(crate) mod structures;
 
-pub use communities::{CommunitiesResult, CommunityRow, detect_communities};
+pub use communities::{
+    ClusteringGraph, CommunitiesResult, CommunityRow, clustering_graph, detect_communities,
+};
 pub use leiden::{LeidenOpts, LeidenResult, leiden as run_leiden};
 pub use processes::{ProcessRow, ProcessesResult, StepRow, detect_processes};
 pub use structures::LEIDEN_SEED;

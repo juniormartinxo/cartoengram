@@ -147,3 +147,30 @@ fn equivalence_with_vendored_leiden() {
     let edges = random_graph(150, 500);
     assert_equivalent(150, &edges, 2.0, "random-150-r2");
 }
+
+/// Aceitação SP6 (Task 7): o teste-juiz em ESCALA REAL — o grafo de
+/// clustering do GitNexus inteiro (analyze real) vai para o porte E para o
+/// vendored via node; a partição tem que ser idêntica nó a nó.
+/// `ignored` por custo (analyze completo); roda com `--ignored` na aceitação.
+#[test]
+#[ignore = "escala real (analyze do GitNexus + node) — roda na aceitação SP6"]
+fn equivalence_on_the_real_gitnexus_graph() {
+    if !vendored_available() {
+        eprintln!("AVISO: node/vendored indisponível — equivalência real PULADA");
+        return;
+    }
+    let (graph, _) = cartoengram_ingest::analyze(
+        std::path::Path::new(GITNEXUS_DIR),
+        &cartoengram_ingest::AnalyzeOptions::default(),
+    )
+    .expect("analyze do GitNexus real");
+    let cg = cartoengram_insight::clustering_graph(&graph);
+    eprintln!(
+        "grafo real: {} membros, {} arestas, resolution {}",
+        cg.members.len(),
+        cg.edges.len(),
+        cg.resolution
+    );
+    assert!(cg.members.len() > 1000, "corpus real esperado");
+    assert_equivalent(cg.members.len(), &cg.edges, cg.resolution, "gitnexus-real");
+}

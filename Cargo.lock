@@ -374,6 +374,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "cartoengram-graph",
+ "cartoengram-ingest",
  "serde",
  "serde_json",
  "tempfile",

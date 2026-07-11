@@ -50,7 +50,20 @@ fn is_clustering_edge(ty: EdgeType) -> bool {
     )
 }
 
-pub fn detect_communities(graph: &KnowledgeGraph) -> CommunitiesResult {
+/// Grafo de clustering (spec §4): CALLS/EXTENDS/IMPLEMENTS entre símbolos
+/// {Function,Class,Method,Interface} CONECTADOS; em grafos large (>10k
+/// símbolos) só arestas com conf≥0.5 e nós com grau≥2, resolution 2.0.
+/// Público para o teste de equivalência em ESCALA REAL da aceitação (o
+/// mesmo grafo vai para o porte e para o vendored via node).
+pub struct ClusteringGraph {
+    /// NodeIds dos membros, na ordem de iteração do grafo (= índice local).
+    pub members: Vec<NodeId>,
+    /// Arestas em índices locais, dedup por par não-ordenado.
+    pub edges: Vec<(u32, u32)>,
+    pub resolution: f64,
+}
+
+pub fn clustering_graph(graph: &KnowledgeGraph) -> ClusteringGraph {
     // pré-check de large-mode: TODOS os símbolos, conectados ou não
     let symbol_count = graph
         .nodes()
@@ -88,9 +101,6 @@ pub fn detect_communities(graph: &KnowledgeGraph) -> CommunitiesResult {
         local_of.insert(id, members.len() as u32);
         members.push(id);
     }
-    if members.is_empty() {
-        return CommunitiesResult::default();
-    }
 
     // 3º passe (arestas): dedup por par, ambos os lados presentes
     let mut seen: HashSet<(u32, u32)> = HashSet::new();
@@ -111,11 +121,28 @@ pub fn detect_communities(graph: &KnowledgeGraph) -> CommunitiesResult {
         }
     }
 
+    ClusteringGraph {
+        members,
+        edges,
+        resolution: if is_large { 2.0 } else { 1.0 },
+    }
+}
+
+pub fn detect_communities(graph: &KnowledgeGraph) -> CommunitiesResult {
+    let ClusteringGraph {
+        members,
+        edges,
+        resolution,
+    } = clustering_graph(graph);
+    if members.is_empty() {
+        return CommunitiesResult::default();
+    }
+
     let result = leiden(
         members.len(),
         &edges,
         &LeidenOpts {
-            resolution: if is_large { 2.0 } else { 1.0 },
+            resolution,
             seed: LEIDEN_SEED,
         },
     );

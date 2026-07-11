@@ -1,9 +1,14 @@
 //! Detecção de processes (SP6 Task 4) — porte do `process-processor.ts`:
 //! entry points scorados (top 200) → BFS forward sobre CALLS conf≥0.5
 //! (depth 10, branching 4, cap 12 traces/entry, ciclos evitados, minSteps 3,
-//! cap global 150 traces) → dedup por subset (substring do join "->") e por
-//! par entry/terminal (mais longo vence) → top 75 por comprimento →
-//! processType intra/cross pelas communities tocadas.
+//! cap global maxProcesses*2 traces) → dedup por subset (substring do join
+//! "->") e por par entry/terminal (mais longo vence) → top maxProcesses por
+//! comprimento → processType intra/cross pelas communities tocadas.
+//!
+//! `maxProcesses` é DINÂMICO como no caller real do oráculo
+//! (`pipeline-phases/processes.ts`): clamp(round(nós_não_File/10), 20, 300)
+//! — o default fixo 75 do process-processor nunca é usado em produção
+//! (fidelidade conferida na aceitação SP6: GitNexus real → cap 300).
 
 use crate::entry_scoring::{entry_point_score, is_test_file};
 use cartoengram_graph::{EdgeType, KnowledgeGraph, NodeId, NodeLabel};
@@ -11,10 +16,16 @@ use std::collections::{HashMap, VecDeque};
 
 pub const MAX_TRACE_DEPTH: usize = 10;
 pub const MAX_BRANCHING: usize = 4;
-pub const MAX_PROCESSES: usize = 75;
 pub const MIN_STEPS: usize = 3;
 pub const MAX_ENTRY_POINTS: usize = 200;
 const MIN_TRACE_CONFIDENCE: u8 = 50; // 0.5
+
+/// Cap dinâmico do oráculo: `Math.max(20, Math.min(300, round(n/10)))`,
+/// onde `n` conta TODO nó com label != File (Folder incluído — fiel ao
+/// `forEachNode` do caller).
+pub fn max_processes(non_file_nodes: usize) -> usize {
+    ((non_file_nodes as f64 / 10.0).round() as usize).clamp(20, 300)
+}
 
 #[derive(Debug, Clone)]
 pub struct ProcessRow {
@@ -93,10 +104,18 @@ pub fn detect_processes(
         .collect();
     let entry_points_found = candidates.len().min(MAX_ENTRY_POINTS);
 
-    // traces (cap global = MAX_PROCESSES * 2, como no oráculo)
+    // cap dinâmico do caller real (nós não-File do grafo inteiro)
+    let non_file = graph
+        .nodes()
+        .iter()
+        .filter(|n| n.label != NodeLabel::File)
+        .count();
+    let max_processes = max_processes(non_file);
+
+    // traces (cap global = maxProcesses * 2, como no oráculo)
     let mut all_traces: Vec<Vec<NodeId>> = Vec::new();
     for &entry in &entry_points {
-        if all_traces.len() >= MAX_PROCESSES * 2 {
+        if all_traces.len() >= max_processes * 2 {
             break;
         }
         for t in trace_from(entry, &calls) {
@@ -110,7 +129,7 @@ pub fn detect_processes(
     let by_endpoints = dedup_endpoints(unique);
     let mut limited = by_endpoints;
     limited.sort_by(|a, b| b.len().cmp(&a.len()));
-    limited.truncate(MAX_PROCESSES);
+    limited.truncate(max_processes);
 
     // materialização
     let mut processes = Vec::with_capacity(limited.len());

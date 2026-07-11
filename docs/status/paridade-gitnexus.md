@@ -8,6 +8,14 @@
 > `HAS_METHOD` na tabela do `trace` e o risco de interpretação nº 6 (paridade de superfície
 > vs cobertura do grafo). A dimensão de profundidade que este relatório não mede está
 > rastreada em [pontos-abertos-pos-sp5.md](pontos-abertos-pos-sp5.md), documento complementar.
+>
+> **Nota de revisão (2026-07-11, pós-SP6):** SP6 aceito (7/7 —
+> `2026-07-11-sp6-aceitacao.md`): communities (porte fiel do Leiden, equivalência EXATA
+> com o vendored no grafo real) e processes populados; `query.processes[]`,
+> `context.processes[]`, `impact/detect_changes.affected_processes`; resources
+> clusters/processes/cluster/{x}/process/{x}; prompt `generate_map`. As células
+> afetadas foram atualizadas. Route/Tool seguem vazios (SP próprio) — M5 fica
+> PARCIAL até lá.
 
 ## Fontes verificadas
 
@@ -44,7 +52,10 @@ Por isso este relatório passa a separar:
 
 - **M3/SP4 aceito:** núcleo MCP v1 aceito.
 - **M4/SP5 aceito:** busca híbrida aceita, ainda com retorno centrado em `symbols[]`.
-- **Gap principal remanescente:** M5 e a superfície CLI/produto fora do núcleo v1.
+- **M5/SP6 aceito (parcial no milestone):** communities + processes populados e
+  cascateados no MCP; Route/Tool ficam para um SP próprio.
+- **Gap principal remanescente:** Route/Tool, superfície CLI/produto fora do núcleo v1
+  e os débitos de resolução (§1.x dos pontos abertos).
 
 ## Veredito executivo
 
@@ -58,7 +69,7 @@ A paridade se divide em três camadas:
 | CLI direta de tools | 1/7 wrappers GitNexus | Baixa. Só `query` existe como comando direto; `context`, `impact`, `trace`, `cypher`, `detect-changes`, `check` não existem como CLI. |
 | MCP tools públicas | 7/17 tools GitNexus | Média nominal, boa para o núcleo v1. As 7 tools-alvo O4 existem. |
 | MCP núcleo v1 | 7/7 | Alta nominal. O objetivo O4 da spec está coberto por nomes. |
-| Query híbrida | Boa no escopo M4 | BM25 + semantic + RRF aceito; ainda retorna símbolos, não processos. |
+| Query híbrida | Boa no escopo M4/M5 | BM25 + semantic + RRF aceito; desde o SP6 o MCP também agrega `processes[]` (top 5 por soma de scores RRF). |
 | Produto GitNexus completo | Parcial baixo | Faltam setup/uninstall, HTTP server, web UI bridge, status/doctor/clean/remove, wiki, augment, publish, groups, PDG/taint, API impact, route/tool maps, rename. |
 
 ## Paridade CLI top-level
@@ -233,14 +244,17 @@ O ponto relevante é que a spec 001 define o objetivo O4 como as 7 tools núcleo
 |---|---|---|---|
 | Entrada | `search_query`, `kind`, `limit`, `include_content`, `repo`, `task_context`, `goal` | `search_query`, `task_context`, `goal`, `limit`, `max_symbols`, `include_content`, `repo`, `service`, `branch` | Parcial |
 | Ranking | BM25 + semantic + RRF; fallback BM25-only | BM25 + semantic vector + RRF | Boa no mecanismo base; SP5 aceito com 9/10 queries no top-5 |
-| Unidade de resultado | `symbols[]` | `processes`, `process_symbols`, `definitions` | Divergente por design temporário |
-| Process grouping | Não; M5 | Sim | Gap grande |
-| Context ranking | `task_context`/`goal` aceitos e ignorados com nota até M5 | Ajuda ranking | Gap |
+| Unidade de resultado | `symbols[]` + `processes[]` (SP6, MCP; CLI segue só símbolos) | `processes`, `process_symbols`, `definitions` | Parcial — shapes diferem, mas processos existem dos dois lados |
+| Process grouping | Sim (SP6): top 5 por soma de scores RRF, com `matchedSymbols` | Sim | Boa |
+| Context ranking | `task_context`/`goal` aceitos e ignorados com nota (re-ranking por contexto não implementado) | Ajuda ranking | Gap |
 | Group mode | Não | `@groupName`, `@groupName/memberPath` | Gap |
 | Service prefix | Não | Sim em group mode | Gap |
 | Contrato atual | `sources`, `score`, `semanticDistance` | process-centric payload | Parcial |
 
-Conclusão: `query` foi o foco de SP5. A paridade qualitativa não é idêntica por shape de payload: o plano declara merge por `uid` e retorno de símbolos como degrau intermediário, enquanto GitNexus retorna execution flows/processos. O critério SP5 era ranking qualitativo contra GitNexus (alvo no top-5 em ≥7/10 queries anotadas), aceito com 9/10.
+Conclusão: `query` foi o foco de SP5 (ranking, aceito com 9/10) e ganhou o
+agrupamento por processos no SP6 (`processes[]` aditivo — `symbols[]` intacto,
+diferente do payload process-centric do GitNexus, divergência registrada). O wrapper
+CLI `cartoengram query` ainda retorna só símbolos.
 
 ### `context`
 
@@ -248,7 +262,7 @@ Conclusão: `query` foi o foco de SP5. A paridade qualitativa não é idêntica 
 |---|---|---|---|
 | Resolução por nome/uid/file/kind | Sim | Sim | Boa |
 | Incoming/outgoing refs | Sim, categorizadas | Sim, com mais categorias/participação | Parcial |
-| Process participation | Omitida até M5 | Sim | Gap |
+| Process participation | Sim (SP6): `processes[]` com `step` | Sim | Boa |
 | Group mode/service | Não | Sim | Gap |
 | Branch scope | Não | Sim | Gap |
 | Content | `include_content` | `include_content` | Boa |
@@ -261,7 +275,8 @@ Conclusão: `query` foi o foco de SP5. A paridade qualitativa não é idêntica 
 | Direção upstream/downstream | Sim | Sim | Boa |
 | Depth/limit/offset/summaryOnly | Sim | Sim, mais amplo | Parcial |
 | relationTypes/minConfidence | Sim | Sim, com mais contexto | Boa base |
-| affected_processes/affected_modules | Omitidos até M5 | Sim | Gap |
+| affected_processes | Sim (SP6): com `atDepth` | Sim | Boa |
+| affected_modules | Omitido | Sim | Gap |
 | PDG mode | Não | Sim (`mode: pdg`) | Gap, fora da v1 |
 | Line-anchor PDG | Não | Sim | Gap |
 | crossDepth/group | Não | Sim | Gap |
@@ -287,7 +302,7 @@ Conclusão: `query` foi o foco de SP5. A paridade qualitativa não é idêntica 
 | Raw Cypher read-only | Sim | Sim | Boa |
 | Parâmetros preparados | Não (`statement` apenas) | Sim (`params`) | Gap |
 | Branch scope | Não | Sim | Gap |
-| Schema | Baseline com `CodeRelation` única; Community/Process/Route/Tool vazias até M5; sem PDG | Schema completo com communities/processes/routes/tools e PDG quando indexado | Parcial |
+| Schema | Baseline com `CodeRelation` única; Community/Process POPULADOS (SP6); Route/Tool vazios; sem PDG | Schema completo com communities/processes/routes/tools e PDG quando indexado | Parcial-boa |
 | Output | `{ markdown, row_count }` | `{ markdown, row_count }` | Alta |
 
 ### `detect_changes`
@@ -298,7 +313,7 @@ Conclusão: `query` foi o foco de SP5. A paridade qualitativa não é idêntica 
 | base_ref | Sim | Sim | Boa |
 | Worktree support | Não explícito | Sim via `worktree`/auto-detect | Gap |
 | Branch scope | Não | Sim | Gap |
-| Mapeamento | Hunk → símbolos por overlap + callers diretos | Hunk → símbolos + affected execution flows/processes | Parcial |
+| Mapeamento | Hunk → símbolos por overlap + callers diretos + `affected_processes` (SP6) | Hunk → símbolos + affected execution flows/processes | Boa |
 | Staleness | Sim no payload | Sim | Boa |
 | Risk | Baseado em callers diretos | Mais rico por flows/processes | Parcial |
 
@@ -358,8 +373,12 @@ Esse gap é esperado: a spec 001 declara grupos cross-repo como não-objetivo da
 |---|---|---|
 | `cartoengram://repos` | Presente | Registry com name/path/indexed/commit/stats. |
 | `cartoengram://setup` | Presente | Markdown estilo AGENTS.md com tools/resources por repo. |
-| `cartoengram://repo/{name}/context` | Presente | Stats, staleness, tools disponíveis, resources disponíveis, instrução de reindex. |
+| `cartoengram://repo/{name}/context` | Presente | Stats (com counts de clusters/processes desde o SP6), staleness, tools/resources disponíveis, instrução de reindex. |
 | `cartoengram://repo/{name}/schema` | Presente | Schema do grafo, tipos de relacionamento emitidos hoje, exemplos Cypher. |
+| `cartoengram://repo/{name}/clusters` | Presente (SP6) | Top 20 áreas funcionais por symbolCount, cohesion %. |
+| `cartoengram://repo/{name}/processes` | Presente (SP6) | Top 20 fluxos por stepCount. |
+| `cartoengram://repo/{name}/cluster/{clusterName}` | Presente (SP6) | Detail com membros; lookup por heuristicLabel case-insensitive ou id. |
+| `cartoengram://repo/{name}/process/{processName}` | Presente (SP6) | Detail com trace passo a passo. |
 
 ### GitNexus resources
 
@@ -370,19 +389,19 @@ Esse gap é esperado: a spec 001 declara grupos cross-repo como não-objetivo da
 | `gitnexus://repos` | Sim, como `cartoengram://repos` | Paridade conceitual. |
 | `gitnexus://setup` | Sim, como `cartoengram://setup` | Paridade conceitual, conteúdo menor. |
 | `gitnexus://repo/{name}/context` | Sim | Paridade parcial. |
-| `gitnexus://repo/{name}/clusters` | Não | Communities/clusters chegam em M5. |
-| `gitnexus://repo/{name}/processes` | Não | Processes chegam em M5. |
-| `gitnexus://repo/{name}/schema` | Sim | Paridade parcial; sem PDG/process/route/tool preenchidos. |
-| `gitnexus://repo/{name}/cluster/{clusterName}` | Não | Depende de clusters. |
-| `gitnexus://repo/{name}/process/{processName}` | Não | Depende de processes. |
+| `gitnexus://repo/{name}/clusters` | Sim (SP6) | Mesmo formato YAML (modules/name/symbols/cohesion %). |
+| `gitnexus://repo/{name}/processes` | Sim (SP6) | Mesmo formato YAML (name/type/steps). |
+| `gitnexus://repo/{name}/schema` | Sim | Paridade parcial; Community/Process documentados como populados; sem PDG/route/tool preenchidos. |
+| `gitnexus://repo/{name}/cluster/{clusterName}` | Sim (SP6) | Mesmo formato (module/symbols/cohesion/members). |
+| `gitnexus://repo/{name}/process/{processName}` | Sim (SP6) | Mesmo formato (name/type/step_count/trace). |
 | `gitnexus://group/{name}/contracts` | Não | Groups fora da v1. |
 | `gitnexus://group/{name}/status` | Não | Groups fora da v1. |
 
 Contagem conceitual:
 
 - GitNexus resources/templates principais: 10.
-- Cartoengram resources/templates principais: 4.
-- Paridade nominal aproximada: **4/10 = 40%**.
+- Cartoengram resources/templates principais: 8.
+- Paridade nominal aproximada: **8/10 = 80%** (faltam só os 2 de groups, fora da v1).
 
 ## Paridade de schema e modelo de dados
 
@@ -399,12 +418,12 @@ Contagem conceitual:
 
 | Elemento | Status |
 |---|---|
-| `Community` | Tabela criada, vazia até M5. |
-| `Process` | Tabela criada, vazia até M5. |
-| `Route` | Tabela criada, vazia até M5. |
-| `Tool` | Tabela criada, vazia até M5. |
+| `Community` | **Populada desde o SP6** (Leiden fiel; MEMBER_OF conf 1.0 reason `leiden-algorithm`). |
+| `Process` | **Populada desde o SP6** (STEP_IN_PROCESS com `step` real, reason `trace-detection`). |
+| `Route` | Tabela criada, vazia — SP próprio de routes/tools. |
+| `Tool` | Tabela criada, vazia — SP próprio de routes/tools. |
 | `Section` | Tabela criada, markdown docs não parseados. |
-| `HAS_METHOD` / `HAS_PROPERTY` | Declarados no DDL/schema resource, mas a aceitação SP4 registrou que o ingest ainda não emite linhas. |
+| `HAS_METHOD` / `HAS_PROPERTY` | **Emitidos desde o hotfix de resolução de 2026-07-11** (span-containment + impl_blocks; 1.636/385 no GitNexus atual). |
 | PDG/BasicBlock/CFG/CDG/REACHING_DEF | Ausente; fora da v1. |
 | Taint (`TAINTED`, `TAINT_PATH`, `SANITIZES`) | Ausente; fora da v1. |
 
@@ -458,8 +477,8 @@ Por design, Cartoengram não tenta portar imediatamente:
 | M1 | Store LadybugDB + atomic swap + registry + `list` | Implementado em SP2 | Paridade conceitual com persistência consultável. |
 | M2 | Resolução imports/scope/herança/CALLS cross-file | Implementado em SP3 + hotfixes | Parcial contra oráculo; SP4 registrou lacunas como re-export nomeado. |
 | M3 | MCP server com 7 tools núcleo + staleness | SP4 aceito 5/5; 7/7 tools por protocolo real | Alta para núcleo O4. |
-| M4 | Busca híbrida + embeddings + RRF | SP5 aceito 5/5; critério M4 aprovado com 9/10 no top-5 | Boa no mecanismo base, ainda sem agrupamento por processo. |
-| M5 | Communities/processes/routes/tools básicos | Pendente | Gap grande frente ao GitNexus. |
+| M4 | Busca híbrida + embeddings + RRF | SP5 aceito 5/5; critério M4 aprovado com 9/10 no top-5 | Boa no mecanismo base. |
+| M5 | Communities/processes/routes/tools básicos | SP6 aceito 7/7: communities (equivalência EXATA com o vendored no grafo real) + processes + cascata MCP completa. Routes/tools pendentes (SP próprio). | Parcial-boa: 2 de 4 camadas populadas, as 2 principais. |
 
 ## Priorização sugerida para paridade
 
@@ -488,13 +507,13 @@ Depois dos wrappers acima, priorizar:
 
 ### Se o objetivo é paridade semântica de produto
 
-Priorizar M5:
+Restante do M5 (1-3 feitos no SP6):
 
-1. Emitir `Community`.
-2. Emitir `Process`.
-3. Fazer `query` retornar ou opcionalmente agrupar por processo.
-4. Emitir `Route` e `Tool`.
-5. Depois disso, considerar `route_map`, `tool_map`, `api_impact` e resources de clusters/processes.
+1. ~~Emitir `Community`~~ — SP6.
+2. ~~Emitir `Process`~~ — SP6.
+3. ~~`query` agrupar por processo~~ — SP6 (`processes[]` aditivo).
+4. Emitir `Route` e `Tool` (SP próprio, já decidido no brainstorming SP6).
+5. Depois disso, considerar `route_map`, `tool_map` e `api_impact`.
 
 ### Itens que devem permanecer fora da v1 salvo mudança explícita de escopo
 
@@ -522,9 +541,9 @@ Priorizar M5:
 | Categoria | GitNexus MCP | Cartoengram MCP | Gap |
 |---|---|---|---|
 | Registry | `list_repos` | `list_repos` | Pequeno |
-| Busca | `query` | `query` | Shape e processos pendentes |
-| Estrutural | `cypher`, `context`, `impact`, `trace` | `cypher`, `context`, `impact`, `trace` | Funcionalidade parcial |
-| Diff | `detect_changes` | `detect_changes` | Affected processes/worktree/branch pendentes |
+| Busca | `query` | `query` | Pequeno-médio: processos presentes (SP6); group mode/branch pendentes |
+| Estrutural | `cypher`, `context`, `impact`, `trace` | `cypher`, `context`, `impact`, `trace` | Funcionalidade parcial (participação/affected_processes presentes desde o SP6) |
+| Diff | `detect_changes` | `detect_changes` | Affected processes OK (SP6); worktree/branch pendentes |
 | Checks | `check` | Nenhum | Ausente |
 | Mutação assistida | `rename` | Nenhum | Ausente |
 | PDG/taint | `explain`, `pdg_query` | Nenhum | Fora da v1 |
@@ -535,9 +554,9 @@ Priorizar M5:
 
 1. **Contar MCP como CLI.** `context`, `impact`, `trace`, `cypher` e `detect_changes` existem em Cartoengram via MCP, mas não como comandos CLI.
 2. **Contar nomes como paridade funcional.** As 7 tools núcleo existem, mas GitNexus tem payloads mais ricos, especialmente processos, branch scope, group mode e PDG.
-3. **Subir de 7/7 tools para paridade funcional completa.** SP5 fechou o ranking híbrido, mas o payload de `query` ainda é `symbols[]`, sem processos, group mode ou contexto de branch como no GitNexus.
+3. **Subir de 7/7 tools para paridade funcional completa.** SP5 fechou o ranking híbrido e SP6 os processos, mas ainda faltam group mode, branch scope e PDG nos payloads do GitNexus.
 4. **Ignorar o posicionamento de produto.** A spec declara sucessor independente, então divergências podem ser corretas se registradas.
-5. **Assumir que tabelas vazias equivalem a feature.** `Community`, `Process`, `Route`, `Tool` existem no DDL, mas o produto ainda não popula essas camadas.
+5. **Assumir que tabelas vazias equivalem a feature.** Vale hoje para `Route` e `Tool` (DDL sem população); `Community` e `Process` deixaram esta lista no SP6.
 6. **Confundir paridade de superfície com cobertura do grafo.** Duas tools com o mesmo nome e o mesmo shape de payload podem divergir na cobertura do grafo subjacente. Caso concreto: o `impact` do Cartoengram tem contrato equivalente, mas o re-export NOMEADO não resolvido (aceitação SP4) faz símbolos como `checkStaleness` aparecerem com zero callers — um falso-negativo silencioso que nenhuma matriz de superfície captura. Essa dimensão de profundidade está rastreada em [pontos-abertos-pos-sp5.md](pontos-abertos-pos-sp5.md) §1, documento complementar a este relatório.
 
 ## Resumo final
@@ -549,6 +568,7 @@ A leitura mais precisa é:
 - **Não é drop-in replacement do GitNexus.**
 - **É um sucessor independente com paridade intencional por milestones.**
 - **SP5/M4 foi atingido:** busca híbrida qualitativamente comparável ao GitNexus, com critério aceito em 9/10 queries.
-- **O maior gap funcional restante é M5:** communities, processes, routes e tools básicos.
+- **SP6 (núcleo do M5) foi atingido:** communities com equivalência EXATA ao vendored no grafo real, processes com cap dinâmico fiel, cascata completa no MCP (tools + 8/10 resources + generate_map).
+- **O maior gap funcional restante:** Route/Tool (SP próprio) e a densidade de resolução de CALLS (que limita o tamanho dos clusters — ver aceitação SP6 §4).
 - **O maior gap ergonômico é CLI wrappers:** comandos diretos para as tools MCP já existentes.
 - **A dimensão de profundidade** (cobertura de resolução do grafo — risco nº 6) está rastreada em [pontos-abertos-pos-sp5.md](pontos-abertos-pos-sp5.md).

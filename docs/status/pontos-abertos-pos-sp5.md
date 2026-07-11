@@ -31,7 +31,23 @@ Estes afetam a QUALIDADE de `context`/`impact`/`trace`/`detect_changes` em qualq
 
 ## 3. M5 (roadmap — o maior gap funcional, já planejado)
 
-Communities (Leiden) + Processes + Route/Tool. **Destrava em cascata:** `query` agrupado por processos (a maior divergência de payload vs oráculo), `affected_processes` no `impact`/`detect_changes`, resources `clusters`/`processes`/`cluster/{x}`/`process/{x}`, prompt `generate_map`, arestas MEMBER_OF/STEP_IN_PROCESS, e — depois dele — `route_map`/`tool_map`/`api_impact`. As tabelas já existem vazias no DDL desde o SP2. É um ciclo SP completo (brainstorming→spec→plano).
+> **Atualização SP6 (2026-07-11):** o núcleo do M5 FOI ENTREGUE — communities
+> (porte fiel do Leiden, equivalência EXATA com o vendored no grafo real do
+> GitNexus) + processes (cap dinâmico fiel ao caller do oráculo), toda a cascata
+> MCP (`query.processes[]`, `context.processes[]`, `affected_processes`,
+> resources 8/10, `generate_map`), MEMBER_OF/STEP_IN_PROCESS persistidos.
+> Aceito 7/7 — ver [aceitação](../superpowers/specs/2026-07-11-sp6-aceitacao.md).
+> **Resta do M5:** Route/Tool (SP próprio, decidido no brainstorming SP6) e,
+> depois, `route_map`/`tool_map`/`api_impact`.
+
+### 3.1 Granularidade dos clusters vs oráculo (novo, da aceitação SP6)
+
+Os labels top batem com o oráculo (Visitors, Configs, Typescript, Taint,
+Storage, Impact-pdg), mas nossos clusters são menores e mais fragmentados
+(maior cluster: 53 símbolos vs 901; "Visitors" aparece 7× no top 20). O Leiden
+é comprovadamente idêntico — a causa é o grafo de clustering mais ESPARSO
+(nosso resolvedor emite menos CALLS em TS que o do oráculo). Melhora quando os
+débitos de resolução §1.x forem atacados; não é ação de clustering.
 
 ## 4. Ergonomia CLI (priorização do relatório de paridade, endossada)
 
@@ -47,6 +63,7 @@ Wrappers CLI para tools MCP existentes (`context`, `impact`, `trace`, `cypher`, 
 | 5.4 | rustflags OpenSSL sem cobertura aarch64/macOS (portabilidade do build) | SP2 (documentado) |
 | 5.5 | `list` alinha por bytes, não chars | Review SP2 |
 | 5.6 | Marcação de test files no grafo (pré-requisito para `includeTests` no trace/impact — hoje divergência documentada) | Spec SP4 §3 |
+| 5.7 | RSS de RE-analyze excede o pico de análise fresh em ~100 MiB (medido na aceitação SP6: 470→573 MiB no GitNexus): a fase de embeddings do SP5 abre um `ReadHandle` (buffer pool 224 MiB) sobre o índice antigo para preservar vetores por contentHash, mesmo quando o índice não tem vetor nenhum. Fix barato candidato: pular a abertura quando não há `--embeddings` E o índice antigo não tem embeddings (checar barato via metadado), ou abrir com buffer pool reduzido para leitura | Aceitação SP6 §5 |
 
 ## 6. Paridade fina de parâmetros das tools (baixa prioridade, documentada nas descrições)
 
@@ -59,6 +76,8 @@ PDG/taint (`explain`, `pdg_query`, `--pdg`), groups/cross-repo/Contract Registry
 ## Recomendação de sequência
 
 1. ~~**Hotfix-SP de resolução** (itens 1.1 + 1.2)~~ ✅ **FEITO (2026-07-11)** — com um bônus: bug do engine lbug (`r.type IN [...]` corrompe bindings no scan multi-pair) descoberto e contornado em `impact`/`trace`; ver [resultados](../superpowers/specs/2026-07-11-hotfix-resolucao-resultados.md).
-2. **M5** (ciclo completo): maior gap funcional restante; destrava a cascata de paridade (processos no query, resources, route/tool) — agora sobre um grafo 65% mais completo.
-3. **CLI wrappers + check** (ergonomia, custo baixo, pode ser feito junto com qualquer ciclo).
-4. **2.1 (descriptions)** se/quando o ranking precisar subir de 9/10 — ou junto do M5, que também consome descriptions nas communities.
+2. ~~**M5 núcleo** (communities + processes + cascata MCP)~~ ✅ **FEITO (2026-07-11, SP6)** — equivalência exata com o vendored no grafo real; ver [aceitação](../superpowers/specs/2026-07-11-sp6-aceitacao.md).
+3. **SP de Route/Tool** (fecha o M5) — detecção própria de routes/tools + ENTRY_POINT_OF, depois `route_map`/`tool_map`.
+4. **CLI wrappers + check** (ergonomia, custo baixo, pode ser feito junto com qualquer ciclo).
+5. **2.1 (descriptions)** se/quando o ranking precisar subir de 9/10 — também alimenta labels/descrições de communities.
+6. **1.x restantes** (densidade de resolução) — agora com efeito visível dobrado: melhora impact/trace E a granularidade dos clusters (§3.1).
