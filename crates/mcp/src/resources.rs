@@ -1,9 +1,12 @@
-//! Resources MCP `cartoengram://` (spec §7): registry, setup, overview por
-//! repo (com staleness) e schema do grafo — YAML/markdown gerados por linhas,
-//! fiéis ao DDL do SP2 e aos tipos de aresta REALMENTE emitidos pelo ingest.
+//! Resources MCP `cartoengram://` (spec §7 SP4 + §6 SP6): registry, setup,
+//! overview por repo (com staleness), schema do grafo e — desde o SP6 —
+//! clusters/processes (lista e detail, formato YAML do oráculo). Lookup de
+//! detail por heuristicLabel case-insensitive ou id; ambíguo lista candidatos.
 
-use crate::repos::RepoManager;
+use crate::repos::{RepoManager, run_query};
 use crate::staleness;
+use cartoengram_store::cypher_str_escape;
+use std::sync::Arc;
 
 pub const URI_REPOS: &str = "cartoengram://repos";
 pub const URI_SETUP: &str = "cartoengram://setup";
@@ -12,6 +15,10 @@ pub const URI_SETUP: &str = "cartoengram://setup";
 pub enum RepoResourceKind {
     Context,
     Schema,
+    Clusters,
+    Processes,
+    ClusterDetail(String),
+    ProcessDetail(String),
 }
 
 #[derive(Debug)]
@@ -27,7 +34,10 @@ pub enum ParsedUri {
 fn uri_error(uri: &str) -> anyhow::Error {
     anyhow::anyhow!(
         "unknown resource URI '{uri}' — valid: cartoengram://repos, cartoengram://setup, \
-         cartoengram://repo/{{name}}/context, cartoengram://repo/{{name}}/schema"
+         cartoengram://repo/{{name}}/context, cartoengram://repo/{{name}}/schema, \
+         cartoengram://repo/{{name}}/clusters, cartoengram://repo/{{name}}/processes, \
+         cartoengram://repo/{{name}}/cluster/{{clusterName}}, \
+         cartoengram://repo/{{name}}/process/{{processName}}"
     )
 }
 
@@ -41,14 +51,24 @@ pub fn parse_uri(uri: &str) -> anyhow::Result<ParsedUri> {
     let rest = uri
         .strip_prefix("cartoengram://repo/")
         .ok_or_else(|| uri_error(uri))?;
-    let (name, kind) = rest.rsplit_once('/').ok_or_else(|| uri_error(uri))?;
+    let (name, kind_rest) = rest.split_once('/').ok_or_else(|| uri_error(uri))?;
     if name.is_empty() {
         return Err(uri_error(uri));
     }
-    let kind = match kind {
+    let kind = match kind_rest {
         "context" => RepoResourceKind::Context,
         "schema" => RepoResourceKind::Schema,
-        _ => return Err(uri_error(uri)),
+        "clusters" => RepoResourceKind::Clusters,
+        "processes" => RepoResourceKind::Processes,
+        other => match other.split_once('/') {
+            Some(("cluster", detail)) if !detail.is_empty() => {
+                RepoResourceKind::ClusterDetail(detail.to_string())
+            }
+            Some(("process", detail)) if !detail.is_empty() => {
+                RepoResourceKind::ProcessDetail(detail.to_string())
+            }
+            _ => return Err(uri_error(uri)),
+        },
     };
     Ok(ParsedUri::Repo {
         name: name.to_string(),
@@ -61,8 +81,16 @@ pub async fn read(mgr: &RepoManager, uri: &str) -> anyhow::Result<String> {
         ParsedUri::Repos => repos_yaml(mgr),
         ParsedUri::Setup => setup_markdown(mgr),
         ParsedUri::Repo { name, kind } => match kind {
-            RepoResourceKind::Context => context_yaml(mgr, &name),
+            RepoResourceKind::Context => context_yaml(mgr, &name).await,
             RepoResourceKind::Schema => Ok(schema_yaml()),
+            RepoResourceKind::Clusters => clusters_yaml(mgr, &name).await,
+            RepoResourceKind::Processes => processes_yaml(mgr, &name).await,
+            RepoResourceKind::ClusterDetail(detail) => {
+                cluster_detail_yaml(mgr, &name, &detail).await
+            }
+            RepoResourceKind::ProcessDetail(detail) => {
+                process_detail_yaml(mgr, &name, &detail).await
+            }
         },
     }
 }
@@ -70,15 +98,15 @@ pub async fn read(mgr: &RepoManager, uri: &str) -> anyhow::Result<String> {
 const TOOL_LINES: &[(&str, &str)] = &[
     (
         "query",
-        "Symbol search by name (lexical in SP4; hybrid lands in M4)",
+        "Hybrid search (BM25 + semantic via RRF) with process grouping",
     ),
     (
         "context",
-        "360-degree symbol view — categorized in/out references",
+        "360-degree symbol view — categorized in/out references + process participation",
     ),
     (
         "impact",
-        "Blast radius by depth — what breaks if you change a symbol",
+        "Blast radius by depth — what breaks if you change a symbol, with affected processes",
     ),
     (
         "trace",
@@ -86,7 +114,7 @@ const TOOL_LINES: &[(&str, &str)] = &[
     ),
     (
         "detect_changes",
-        "Git-diff impact — changed symbols + their direct callers",
+        "Git-diff impact — changed symbols, their direct callers and affected processes",
     ),
     (
         "cypher",
@@ -127,9 +155,21 @@ fn repos_yaml(mgr: &RepoManager) -> anyhow::Result<String> {
     Ok(lines.join("\n"))
 }
 
-fn context_yaml(mgr: &RepoManager, name: &str) -> anyhow::Result<String> {
+async fn context_yaml(mgr: &RepoManager, name: &str) -> anyhow::Result<String> {
     let repo = mgr.resolve(Some(name))?;
     let stale = staleness::check(&repo.repo_root, repo.meta.last_commit.as_deref());
+
+    // SP6: contagens de clusters/processes direto do índice
+    let count = |cy: &str| run_query(Arc::clone(&repo.handle), cy.to_string());
+    let clusters = count("MATCH (c:Community) RETURN COUNT(*)").await?;
+    let processes = count("MATCH (p:Process) RETURN COUNT(*)").await?;
+    let first = |r: &cartoengram_store::QueryRows| {
+        r.rows
+            .first()
+            .and_then(|row| row.first())
+            .and_then(|v| v.as_u64())
+            .unwrap_or(0)
+    };
 
     let mut lines = vec![format!("project: {}", repo.name)];
     if stale.is_stale {
@@ -143,6 +183,8 @@ fn context_yaml(mgr: &RepoManager, name: &str) -> anyhow::Result<String> {
     lines.push(format!("  files: {}", repo.meta.stats.files));
     lines.push(format!("  symbols: {}", repo.meta.stats.nodes));
     lines.push(format!("  edges: {}", repo.meta.stats.edges));
+    lines.push(format!("  clusters: {}", first(&clusters)));
+    lines.push(format!("  processes: {}", first(&processes)));
     lines.push(String::new());
     lines.push("tools_available:".into());
     for (tool, desc) in TOOL_LINES {
@@ -158,6 +200,219 @@ fn context_yaml(mgr: &RepoManager, name: &str) -> anyhow::Result<String> {
         "  - cartoengram://repo/{}/schema: Graph schema for Cypher",
         repo.name
     ));
+    lines.push(format!(
+        "  - cartoengram://repo/{}/clusters: All functional areas",
+        repo.name
+    ));
+    lines.push(format!(
+        "  - cartoengram://repo/{}/processes: All execution flows",
+        repo.name
+    ));
+    lines.push(format!(
+        "  - cartoengram://repo/{}/cluster/{{name}}: Module details",
+        repo.name
+    ));
+    lines.push(format!(
+        "  - cartoengram://repo/{}/process/{{name}}: Process trace",
+        repo.name
+    ));
+    Ok(lines.join("\n"))
+}
+
+/// `clusters` — todas as áreas funcionais (formato do oráculo: `modules:`,
+/// top 20 por symbolCount DESC, cohesion como percentual quando > 0).
+async fn clusters_yaml(mgr: &RepoManager, name: &str) -> anyhow::Result<String> {
+    let repo = mgr.resolve(Some(name))?;
+    let rows = run_query(
+        Arc::clone(&repo.handle),
+        "MATCH (c:Community) RETURN c.heuristicLabel, c.cohesion, c.symbolCount \
+         ORDER BY c.symbolCount DESC LIMIT 100"
+            .into(),
+    )
+    .await?;
+    if rows.rows.is_empty() {
+        return Ok("modules: []\n# No functional areas detected. Run: cartoengram analyze".into());
+    }
+    const DISPLAY: usize = 20;
+    let mut lines = vec!["modules:".to_string()];
+    for row in rows.rows.iter().take(DISPLAY) {
+        lines.push(format!("  - name: \"{}\"", row[0].as_str().unwrap_or("")));
+        lines.push(format!("    symbols: {}", row[2].as_u64().unwrap_or(0)));
+        let cohesion = row[1].as_f64().unwrap_or(0.0);
+        if cohesion > 0.0 {
+            lines.push(format!("    cohesion: {:.0}%", cohesion * 100.0));
+        }
+    }
+    if rows.rows.len() > DISPLAY {
+        lines.push(format!(
+            "\n# Showing top {DISPLAY} of {} modules. Use the query tool for deeper search.",
+            rows.rows.len()
+        ));
+    }
+    Ok(lines.join("\n"))
+}
+
+/// `processes` — todos os fluxos de execução (formato do oráculo, top 20 por
+/// stepCount DESC de um cap de 50).
+async fn processes_yaml(mgr: &RepoManager, name: &str) -> anyhow::Result<String> {
+    let repo = mgr.resolve(Some(name))?;
+    let rows = run_query(
+        Arc::clone(&repo.handle),
+        "MATCH (p:Process) RETURN p.heuristicLabel, p.processType, p.stepCount \
+         ORDER BY p.stepCount DESC LIMIT 50"
+            .into(),
+    )
+    .await?;
+    if rows.rows.is_empty() {
+        return Ok("processes: []\n# No processes detected. Run: cartoengram analyze".into());
+    }
+    const DISPLAY: usize = 20;
+    let mut lines = vec!["processes:".to_string()];
+    for row in rows.rows.iter().take(DISPLAY) {
+        lines.push(format!("  - name: \"{}\"", row[0].as_str().unwrap_or("")));
+        lines.push(format!(
+            "    type: {}",
+            row[1].as_str().unwrap_or("unknown")
+        ));
+        lines.push(format!("    steps: {}", row[2].as_u64().unwrap_or(0)));
+    }
+    if rows.rows.len() > DISPLAY {
+        lines.push(format!(
+            "\n# Showing top {DISPLAY} of {} processes. Use the query tool for deeper search.",
+            rows.rows.len()
+        ));
+    }
+    Ok(lines.join("\n"))
+}
+
+/// Resolve `wanted` contra (heuristicLabel case-insensitive | id exato) das
+/// rows `(id, heuristicLabel, ...)`. Erros viram TEXTO YAML (paridade com o
+/// oráculo: o agente lê a mensagem acionável, nunca um crash de protocolo).
+fn match_by_label<'r>(
+    rows: &'r [Vec<serde_json::Value>],
+    entity: &str,
+    wanted: &str,
+) -> Result<&'r Vec<serde_json::Value>, String> {
+    let matches: Vec<&Vec<serde_json::Value>> = rows
+        .iter()
+        .filter(|r| {
+            r[1].as_str()
+                .is_some_and(|l| l.eq_ignore_ascii_case(wanted))
+                || r[0].as_str() == Some(wanted)
+        })
+        .collect();
+    match matches.len() {
+        0 => Err(format!("error: {entity} '{wanted}' not found")),
+        1 => Ok(matches[0]),
+        _ => {
+            let candidates: Vec<&str> = matches.iter().filter_map(|r| r[1].as_str()).collect();
+            Err(format!(
+                "error: {entity} '{wanted}' is ambiguous — candidates: {}",
+                candidates.join(", ")
+            ))
+        }
+    }
+}
+
+/// `cluster/{name}` — detail com membros (formato do oráculo; 30 buscados,
+/// 20 exibidos).
+async fn cluster_detail_yaml(
+    mgr: &RepoManager,
+    name: &str,
+    wanted: &str,
+) -> anyhow::Result<String> {
+    let repo = mgr.resolve(Some(name))?;
+    let rows = run_query(
+        Arc::clone(&repo.handle),
+        "MATCH (c:Community) RETURN c.id, c.heuristicLabel, c.cohesion, c.symbolCount".into(),
+    )
+    .await?;
+    let cluster = match match_by_label(&rows.rows, "Cluster", wanted) {
+        Ok(c) => c,
+        Err(msg) => return Ok(msg),
+    };
+    let id = cluster[0].as_str().unwrap_or("");
+    let members = run_query(
+        Arc::clone(&repo.handle),
+        format!(
+            "MATCH (n)-[r:CodeRelation {{type: 'MEMBER_OF'}}]->(c:Community {{id: '{}'}}) \
+             RETURN DISTINCT n.name, n.id, n.filePath LIMIT 30",
+            cypher_str_escape(id)
+        ),
+    )
+    .await?;
+
+    let mut lines = vec![
+        format!("module: \"{}\"", cluster[1].as_str().unwrap_or("")),
+        format!("symbols: {}", cluster[3].as_u64().unwrap_or(0)),
+    ];
+    let cohesion = cluster[2].as_f64().unwrap_or(0.0);
+    if cohesion > 0.0 {
+        lines.push(format!("cohesion: {:.0}%", cohesion * 100.0));
+    }
+    if !members.rows.is_empty() {
+        lines.push(String::new());
+        lines.push("members:".into());
+        for row in members.rows.iter().take(20) {
+            let kind = row[1]
+                .as_str()
+                .and_then(|u| u.split(':').next())
+                .unwrap_or("");
+            lines.push(format!("  - name: {}", row[0].as_str().unwrap_or("")));
+            lines.push(format!("    type: {kind}"));
+            lines.push(format!("    file: {}", row[2].as_str().unwrap_or("")));
+        }
+        if members.rows.len() > 20 {
+            lines.push(format!("  # ... and {} more", members.rows.len() - 20));
+        }
+    }
+    Ok(lines.join("\n"))
+}
+
+/// `process/{name}` — detail com o trace passo a passo (formato do oráculo).
+async fn process_detail_yaml(
+    mgr: &RepoManager,
+    name: &str,
+    wanted: &str,
+) -> anyhow::Result<String> {
+    let repo = mgr.resolve(Some(name))?;
+    let rows = run_query(
+        Arc::clone(&repo.handle),
+        "MATCH (p:Process) RETURN p.id, p.heuristicLabel, p.processType, p.stepCount".into(),
+    )
+    .await?;
+    let proc = match match_by_label(&rows.rows, "Process", wanted) {
+        Ok(p) => p,
+        Err(msg) => return Ok(msg),
+    };
+    let id = proc[0].as_str().unwrap_or("");
+    let steps = run_query(
+        Arc::clone(&repo.handle),
+        format!(
+            "MATCH (n)-[r:CodeRelation {{type: 'STEP_IN_PROCESS'}}]->(p:Process {{id: '{}'}}) \
+             RETURN n.name, n.filePath, r.step ORDER BY r.step",
+            cypher_str_escape(id)
+        ),
+    )
+    .await?;
+
+    let mut lines = vec![
+        format!("name: \"{}\"", proc[1].as_str().unwrap_or("")),
+        format!("type: {}", proc[2].as_str().unwrap_or("unknown")),
+        format!("step_count: {}", proc[3].as_u64().unwrap_or(0)),
+    ];
+    if !steps.rows.is_empty() {
+        lines.push(String::new());
+        lines.push("trace:".into());
+        for row in &steps.rows {
+            lines.push(format!(
+                "  {}: {} ({})",
+                row[2].as_u64().unwrap_or(0),
+                row[0].as_str().unwrap_or(""),
+                row[1].as_str().unwrap_or("")
+            ));
+        }
+    }
     Ok(lines.join("\n"))
 }
 
@@ -195,6 +450,14 @@ fn setup_markdown(mgr: &RepoManager) -> anyhow::Result<String> {
             e.name
         ));
         l.push(format!(
+            "- `cartoengram://repo/{}/clusters` — All functional areas",
+            e.name
+        ));
+        l.push(format!(
+            "- `cartoengram://repo/{}/processes` — All execution flows",
+            e.name
+        ));
+        l.push(format!(
             "- `cartoengram://repo/{}/schema` — Graph schema for Cypher",
             e.name
         ));
@@ -227,10 +490,14 @@ pub fn schema_yaml() -> String {
         ));
     }
     lines.extend([
-        "  - Community: created in the DDL, EMPTY until M5".to_string(),
-        "  - Process: created in the DDL, EMPTY until M5".to_string(),
-        "  - Route: created in the DDL, EMPTY until M5".to_string(),
-        "  - Tool: created in the DDL, EMPTY until M5".to_string(),
+        "  - Community: Auto-detected functional area (Leiden) — heuristicLabel, cohesion, \
+         symbolCount"
+            .to_string(),
+        "  - Process: Execution flow trace — heuristicLabel, processType ('intra_community' \
+         | 'cross_community'), stepCount, communities, entryPointId, terminalId"
+            .to_string(),
+        "  - Route: created in the DDL, EMPTY (routes/tools land in a dedicated SP)".to_string(),
+        "  - Tool: created in the DDL, EMPTY (routes/tools land in a dedicated SP)".to_string(),
         "  - Section: created in the DDL, EMPTY (markdown docs not parsed)".to_string(),
         String::new(),
         "relationship_table: All edges live in a single CodeRelation table — \
@@ -244,12 +511,16 @@ pub fn schema_yaml() -> String {
         "  - IMPORTS: Module imports (path-resolved)".to_string(),
         "  - EXTENDS: Class inheritance".to_string(),
         "  - IMPLEMENTS: Interface implementation".to_string(),
+        "  - HAS_METHOD: Class/Struct/Interface owns a Method (span containment)".to_string(),
+        "  - HAS_PROPERTY: Class/Struct/Interface owns a Property (span containment)".to_string(),
         "  - ACCESSES: Field read/write (reason: 'read' | 'write')".to_string(),
         "  - METHOD_OVERRIDES: MRO metadata (C3 for Python)".to_string(),
         "  - METHOD_IMPLEMENTS: Concrete method implements interface method".to_string(),
-        String::new(),
-        "declared_but_not_emitted_yet: \"HAS_METHOD and HAS_PROPERTY exist in the DDL but \
-         the ingest does not emit them yet — zero rows on any index today\""
+        "  - MEMBER_OF: Symbol belongs to a Community (confidence 1.0, reason \
+         'leiden-algorithm')"
+            .to_string(),
+        "  - STEP_IN_PROCESS: Symbol is step N in a Process (r.step is 1-indexed, reason \
+         'trace-detection')"
             .to_string(),
         String::new(),
         "example_queries:".to_string(),
@@ -262,9 +533,18 @@ pub fn schema_yaml() -> String {
         "  file_imports: |".to_string(),
         "    MATCH (a:File)-[r:CodeRelation {type: 'IMPORTS'}]->(b:File)".to_string(),
         "    RETURN a.filePath, b.filePath".to_string(),
+        "  find_community_members: |".to_string(),
+        "    MATCH (s)-[:CodeRelation {type: 'MEMBER_OF'}]->(c:Community)".to_string(),
+        "    WHERE c.heuristicLabel = \"Auth\"".to_string(),
+        "    RETURN s.name".to_string(),
+        "  trace_process: |".to_string(),
+        "    MATCH (s)-[r:CodeRelation {type: 'STEP_IN_PROCESS'}]->(p:Process)".to_string(),
+        "    WHERE p.heuristicLabel = \"LoginFlow\"".to_string(),
+        "    RETURN s.name, r.step ORDER BY r.step".to_string(),
         String::new(),
-        "notes: \"No PDG layers in this index. Community/Process/Route/Tool populate with M5; \
-         hybrid search (FTS+vector) with M4.\""
+        "notes: \"No PDG layers in this index. Route/Tool populate in a dedicated SP. \
+         IMPORTANT for raw Cypher: filter relationship type with an inline pattern \
+         ({type: 'X'}) — never `r.type IN [...]` in WHERE (engine bug corrupts bindings).\""
             .to_string(),
     ]);
     lines.join("\n")

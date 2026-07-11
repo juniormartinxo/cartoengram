@@ -9,6 +9,53 @@ use std::path::{Path, PathBuf};
 
 pub const FIXTURE_FILES: &[&str] = &["a.py", "lib.ts", "comp.tsx", "app.js", "main.rs"];
 
+/// Fase de insight dos índices de teste — espelho da conversão NodeId→uid da
+/// fase do CLI (SP6 T5), para que a fixture tenha Community/Process reais.
+pub fn insight_rows(graph: &cartoengram_graph::KnowledgeGraph) -> cartoengram_store::InsightRows {
+    let result = cartoengram_insight::detect(graph);
+    let strings = graph.strings();
+    let uid_of = |id: cartoengram_graph::NodeId| strings.get(graph.node(id).uid).to_string();
+    cartoengram_store::InsightRows {
+        communities: result
+            .communities
+            .communities
+            .iter()
+            .map(|c| cartoengram_store::CommunityNodeRow {
+                id: c.id.clone(),
+                heuristic_label: c.heuristic_label.clone(),
+                cohesion: c.cohesion,
+                symbol_count: c.symbol_count,
+            })
+            .collect(),
+        processes: result
+            .processes
+            .processes
+            .iter()
+            .map(|p| cartoengram_store::ProcessNodeRow {
+                id: p.id.clone(),
+                heuristic_label: p.heuristic_label.clone(),
+                process_type: p.process_type.to_string(),
+                step_count: p.step_count,
+                communities: p.communities.clone(),
+                entry_point_id: p.entry_point_uid.clone(),
+                terminal_id: p.terminal_uid.clone(),
+            })
+            .collect(),
+        member_of: result
+            .communities
+            .memberships
+            .iter()
+            .map(|(id, comm)| (uid_of(*id), comm.clone()))
+            .collect(),
+        steps: result
+            .processes
+            .steps
+            .iter()
+            .map(|s| (uid_of(s.node), s.process_id.clone(), s.step))
+            .collect(),
+    }
+}
+
 pub fn fixture() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../ingest/tests/fixture")
 }
@@ -21,6 +68,7 @@ pub fn index_repo(root: &Path, registry: &Path, name: &str) {
         std::fs::copy(fixture().join(f), root.join(f)).unwrap();
     }
     let (graph, _) = analyze(root, &AnalyzeOptions::default()).unwrap();
+    let insight = insight_rows(&graph);
     persist(
         &graph,
         &PersistContext {
@@ -30,7 +78,7 @@ pub fn index_repo(root: &Path, registry: &Path, name: &str) {
             last_commit: cartoengram_store::git_head(root),
             registry_dir: registry.to_path_buf(),
             embeddings: vec![],
-            insight: None,
+            insight: Some(insight),
             fail_before_swap: false,
         },
     )

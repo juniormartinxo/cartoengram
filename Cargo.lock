@@ -384,7 +384,9 @@ name = "cartoengram-mcp"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "cartoengram-graph",
  "cartoengram-ingest",
+ "cartoengram-insight",
  "cartoengram-search",
  "cartoengram-store",
  "rmcp",

@@ -16,6 +16,8 @@ tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
 
 [dev-dependencies]
 cartoengram-ingest = { workspace = true }
+cartoengram-insight = { workspace = true }
+cartoengram-graph = { workspace = true }
 rmcp = { version = "=2.2.0", features = ["transport-io", "client"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "io-util"] }
 tempfile = { workspace = true }

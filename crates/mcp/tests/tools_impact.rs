@@ -44,8 +44,10 @@ async fn impact_bydepth_risk_summary_and_validation() {
     assert_eq!(p["byDepth"]["1"][0]["via"]["type"], "CALLS");
     assert_eq!(p["byDepth"]["1"][0]["via"]["confidence"], 0.85);
     assert_eq!(p["byDepth"]["2"][0]["name"], "greet");
-    // campos de M5 são OMITIDOS, não enviados vazios
-    assert!(p.get("affected_processes").is_none());
+    // SP6: affected_processes deixa de ser omitido (helper é step de um
+    // processo da fixture → upstream d1 [top] o toca); affected_modules
+    // continua fora de escopo e OMITIDO
+    assert!(p["affected_processes"].is_array(), "{p}");
     assert!(p.get("affected_modules").is_none());
 
     // summaryOnly omite byDepth mas mantém byDepthCounts
@@ -158,8 +160,8 @@ async fn detect_changes_maps_diff_to_symbols_with_callers() {
     );
     assert!(p["summary"]["symbols"].as_u64().unwrap() >= 1);
     assert_eq!(p["summary"]["risk"], "LOW");
-    // affected_processes é OMITIDO (M5)
-    assert!(p.get("affected_processes").is_none());
+    // SP6: affected_processes sempre presente (contrato em tools_insight.rs)
+    assert!(p["affected_processes"].is_array(), "{p}");
 
     // compare sem base_ref → erro
     let (err, _) = call(

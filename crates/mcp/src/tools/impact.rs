@@ -1,6 +1,7 @@
 //! `impact`: blast radius de um símbolo — BFS por níveis sobre CodeRelation
-//! (spec §5), modo callgraph apenas (sem PDG). `affected_processes`/
-//! `affected_modules` chegam com M5 e são OMITIDOS (não enviados vazios).
+//! (spec §5), modo callgraph apenas (sem PDG). SP6: `affected_processes`
+//! (processos com algum step no byDepth, com o menor `atDepth`); só
+//! `affected_modules` permanece fora de escopo e omitido.
 
 use super::resolve::{Resolved, SymbolRow, resolve_symbol, unresolved_payload};
 use crate::repos::{RepoManager, run_query};
@@ -261,6 +262,35 @@ pub async fn run(mgr: &RepoManager, args: ImpactArgs) -> anyhow::Result<serde_js
         .collect::<serde_json::Map<_, _>>()
         .into();
 
+    // SP6: processos com algum step entre os símbolos alcançados — atDepth é
+    // a MENOR profundidade em que o processo foi tocado
+    let pmap = mgr.process_map(&repo).await?;
+    let mut at_depth: HashMap<usize, usize> = HashMap::new();
+    for (i, level) in by_depth.iter().enumerate() {
+        for r in level {
+            for (proc_idx, _step) in pmap.steps_of(&r.symbol.uid) {
+                at_depth.entry(*proc_idx).or_insert(i + 1);
+            }
+        }
+    }
+    let mut affected: Vec<(usize, usize)> = at_depth.into_iter().collect();
+    affected.sort_by(|a, b| {
+        a.1.cmp(&b.1)
+            .then_with(|| pmap.processes[a.0].id.cmp(&pmap.processes[b.0].id))
+    });
+    let affected_processes: Vec<serde_json::Value> = affected
+        .into_iter()
+        .map(|(idx, depth)| {
+            let p = &pmap.processes[idx];
+            json!({
+                "id": p.id,
+                "label": p.label,
+                "processType": p.process_type,
+                "atDepth": depth,
+            })
+        })
+        .collect();
+
     let mut out = json!({
         "target": target.to_json(),
         "risk": risk(direct_count),
@@ -270,6 +300,7 @@ pub async fn run(mgr: &RepoManager, args: ImpactArgs) -> anyhow::Result<serde_js
             "maxDepthReached": max_depth_reached,
         },
         "byDepthCounts": by_depth_counts,
+        "affected_processes": affected_processes,
     });
 
     if !summary_only {

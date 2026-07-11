@@ -34,8 +34,8 @@ pub struct CartoServer {
     prompt_router: PromptRouter<Self>,
 }
 
-/// Hints de próximo passo (padrão do oráculo, adaptados: nada de
-/// processes/clusters até M5).
+/// Hints de próximo passo (padrão do oráculo; SP6 destravou
+/// processes/clusters nos payloads e resources).
 fn next_step_hint(tool: &str, repo: Option<&str>) -> String {
     let repo_param = repo.map(|r| format!(", repo: \"{r}\"")).unwrap_or_default();
     let body = match tool {
@@ -111,8 +111,8 @@ impl CartoServer {
         or 'downstream' (what this depends on). Returns risk (LOW ≤3 direct / MEDIUM 4-9 / \
         HIGH ≥10), summary, byDepthCounts and byDepth (per-depth pages of symbols with the \
         edge they were reached via; omitted with summaryOnly:true). relationTypes defaults \
-        to CALLS,IMPORTS,EXTENDS,IMPLEMENTS. Callgraph mode only (no PDG); \
-        affected_processes/affected_modules arrive with M5 and are omitted. \
+        to CALLS,IMPORTS,EXTENDS,IMPLEMENTS. Callgraph mode only (no PDG). Also returns \
+        affected_processes (execution flows touched, with the shallowest atDepth). \
         AFTER THIS: review depth-1 items first (WILL BREAK)."
     )]
     async fn impact(
@@ -132,8 +132,8 @@ impl CartoServer {
         diff hunks (scope: unstaged default | staged | all | compare + base_ref) to indexed \
         symbols by span overlap, then attaches each symbol's direct CALLS callers. The \
         payload ALWAYS carries staleness (index commit vs HEAD) — with a stale index the \
-        hunk→symbol mapping is approximate; re-run `cartoengram analyze`. \
-        DEGRADED CONTRACT (SP4): affected execution flows (processes) arrive with M5. \
+        hunk→symbol mapping is approximate; re-run `cartoengram analyze`. Also returns \
+        affected_processes (execution flows touched by the changed symbols). \
         AFTER THIS: use context() on high-risk changed symbols."
     )]
     async fn detect_changes(
@@ -173,8 +173,10 @@ impl CartoServer {
         ('bm25'/'semantic'), RRF `score` and `semanticDistance`. If the index has no \
         embeddings, degrades to BM25-only with an actionable note (run `cartoengram \
         analyze --embeddings`). The FIRST hybrid query of the process loads the \
-        embedding model (~1-2s). Symbols only — process grouping arrives with M5; \
-        task_context/goal are accepted for schema parity and ignored until then. \
+        embedding model (~1-2s). Also returns processes[] — execution flows whose \
+        steps intersect the hits, ranked by summed RRF score (top 5, with \
+        matchedSymbols); task_context/goal are accepted for schema parity and \
+        currently ignored (no context re-ranking). \
         AFTER THIS: use context() on a symbol for its 360-degree view."
     )]
     async fn query(
@@ -192,10 +194,11 @@ impl CartoServer {
     #[tool(
         description = "360-degree view of a single code symbol: categorized incoming/outgoing \
         references (calls, imports, extends, implements, has_method, has_property, accesses, \
-        method_overrides, method_implements, other) with confidence, plus counts. \
+        method_overrides, method_implements, other) with confidence, plus counts and \
+        processes[] (execution flows the symbol participates in, with its step). \
         Ambiguous names return ranked candidates (never a silent pick) — use `uid` for \
         zero-ambiguity lookup, or narrow with `file_path`/`kind`. Unknown names return \
-        found:false with suggestions. Process participation arrives with M5. \
+        found:false with suggestions. \
         AFTER THIS: use impact() if planning changes."
     )]
     async fn context(
@@ -234,10 +237,12 @@ impl CartoServer {
         description = "Execute a raw Cypher query against the code knowledge graph. \
         READ cartoengram://repo/{name}/schema first for tables/relationships. \
         All edges live in a single CodeRelation table with a `type` property \
-        (CALLS, IMPORTS, EXTENDS, IMPLEMENTS, HAS_METHOD, ...); node tables carry \
-        id/name/filePath/startLine/endLine/content. Community/Process/Route/Tool \
-        tables exist in the DDL but are EMPTY until M5. The connection is read-only: \
-        writes are rejected. OUTPUT: {markdown, row_count}."
+        (CALLS, IMPORTS, EXTENDS, IMPLEMENTS, HAS_METHOD, MEMBER_OF, STEP_IN_PROCESS, \
+        ...); node tables carry id/name/filePath/startLine/endLine/content. \
+        Community/Process are populated (Leiden clusters + execution flows); Route/Tool \
+        tables exist in the DDL but are EMPTY (dedicated SP later). Filter relationship \
+        type with an inline pattern ({type: 'X'}), never `r.type IN [...]` in WHERE. \
+        The connection is read-only: writes are rejected. OUTPUT: {markdown, row_count}."
     )]
     async fn cypher(
         &self,
@@ -260,6 +265,13 @@ pub struct DetectImpactPromptArgs {
     /// Branch/commit for compare scope (e.g. 'main').
     #[serde(default)]
     pub base_ref: Option<String>,
+}
+
+#[derive(serde::Deserialize, schemars::JsonSchema)]
+pub struct GenerateMapPromptArgs {
+    /// Repository name (omit if only one indexed).
+    #[serde(default)]
+    pub repo: Option<String>,
 }
 
 #[prompt_router]
@@ -291,6 +303,34 @@ impl CartoServer {
                  direction: \"upstream\"}})` for the full blast radius\n\
                  4. Summarize: changes, affected symbols, risk level, recommended actions\n\n\
                  Present the analysis as a clear risk report."
+            ),
+        )]
+    }
+
+    #[prompt(
+        description = "Generate architecture documentation from the knowledge graph. Creates \
+        a codebase overview with execution flows and mermaid diagrams."
+    )]
+    async fn generate_map(
+        &self,
+        Parameters(args): Parameters<GenerateMapPromptArgs>,
+    ) -> Vec<PromptMessage> {
+        let repo = args.repo.as_deref().unwrap_or("{name}");
+        vec![PromptMessage::new_text(
+            Role::User,
+            format!(
+                "Generate architecture documentation for this codebase using the knowledge \
+                 graph.\n\n\
+                 Follow these steps:\n\
+                 1. READ `cartoengram://repo/{repo}/context` for codebase stats\n\
+                 2. READ `cartoengram://repo/{repo}/clusters` to see all functional areas\n\
+                 3. READ `cartoengram://repo/{repo}/processes` to see all execution flows\n\
+                 4. For the top 5 most important processes, READ \
+                 `cartoengram://repo/{repo}/process/{{name}}` for step-by-step traces\n\
+                 5. Generate a mermaid architecture diagram showing the major areas and \
+                 their connections\n\
+                 6. Write an ARCHITECTURE.md file with: overview, functional areas, key \
+                 execution flows, and the mermaid diagram"
             ),
         )]
     }
@@ -337,6 +377,38 @@ impl ServerHandler for CartoServer {
                 let mut t =
                     ResourceTemplate::new("cartoengram://repo/{name}/schema", "Graph Schema");
                 t.description = Some("Node/edge schema for Cypher queries".into());
+                t.mime_type = Some("text/yaml".into());
+                t
+            },
+            {
+                let mut t =
+                    ResourceTemplate::new("cartoengram://repo/{name}/clusters", "Functional Areas");
+                t.description = Some("All auto-detected functional areas (Leiden clusters)".into());
+                t.mime_type = Some("text/yaml".into());
+                t
+            },
+            {
+                let mut t =
+                    ResourceTemplate::new("cartoengram://repo/{name}/processes", "Execution Flows");
+                t.description = Some("All detected execution flows (processes)".into());
+                t.mime_type = Some("text/yaml".into());
+                t
+            },
+            {
+                let mut t = ResourceTemplate::new(
+                    "cartoengram://repo/{name}/cluster/{clusterName}",
+                    "Cluster Detail",
+                );
+                t.description = Some("Module details with member symbols".into());
+                t.mime_type = Some("text/yaml".into());
+                t
+            },
+            {
+                let mut t = ResourceTemplate::new(
+                    "cartoengram://repo/{name}/process/{processName}",
+                    "Process Detail",
+                );
+                t.description = Some("Step-by-step execution flow trace".into());
                 t.mime_type = Some("text/yaml".into());
                 t
             },

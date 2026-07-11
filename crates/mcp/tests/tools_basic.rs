@@ -116,10 +116,8 @@ async fn query_bm25_only_contract_without_vectors() {
     .await;
     assert!(!err, "{text}");
     assert!(
-        payload(&text)["note"]
-            .as_str()
-            .unwrap()
-            .contains("ignored until M5")
+        payload(&text)["note"].as_str().unwrap().contains("ignored"),
+        "{text}"
     );
 
     // aspas simples na entrada não quebram nada (tokenizer + escape)

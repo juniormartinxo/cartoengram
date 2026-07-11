@@ -1,5 +1,6 @@
 //! `detect_changes`: git diff → símbolos indexados afetados + callers diretos
-//! via CALLS (spec §5, degradado: sem `affected_processes` até M5).
+//! via CALLS (spec §5) + `affected_processes` (SP6: processos com algum step
+//! entre os changed_symbols, com os uids que casaram).
 //!
 //! O mapeamento hunk→símbolo é por sobreposição de span NO ÍNDICE ATUAL —
 //! por isso `staleness` acompanha TODO payload: com índice velho o mapeamento
@@ -276,6 +277,32 @@ pub async fn run(mgr: &RepoManager, args: DetectChangesArgs) -> anyhow::Result<s
         })
         .collect();
 
+    // SP6: processos tocados pelos changed_symbols (menor conjunto útil para
+    // "o que meu diff afeta em termos de fluxos de execução")
+    let pmap = mgr.process_map(&repo).await?;
+    let mut by_proc: std::collections::BTreeMap<usize, Vec<String>> =
+        std::collections::BTreeMap::new();
+    for (symbol, _) in &changed {
+        for (proc_idx, _step) in pmap.steps_of(&symbol.uid) {
+            by_proc
+                .entry(*proc_idx)
+                .or_default()
+                .push(symbol.uid.clone());
+        }
+    }
+    let affected_processes: Vec<serde_json::Value> = by_proc
+        .into_iter()
+        .map(|(idx, matched)| {
+            let p = &pmap.processes[idx];
+            json!({
+                "id": p.id,
+                "label": p.label,
+                "processType": p.process_type,
+                "matchedSymbols": matched,
+            })
+        })
+        .collect();
+
     Ok(json!({
         "staleness": stale,
         "changed_files": files
@@ -283,6 +310,7 @@ pub async fn run(mgr: &RepoManager, args: DetectChangesArgs) -> anyhow::Result<s
             .map(|f| json!({"path": f.path, "status": f.status.as_str()}))
             .collect::<Vec<_>>(),
         "changed_symbols": changed_symbols,
+        "affected_processes": affected_processes,
         "summary": {
             "files": files.len(),
             "symbols": changed.len(),

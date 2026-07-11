@@ -1,6 +1,6 @@
 //! `context`: visão 360° de um símbolo — referências incoming/outgoing
-//! categorizadas por tipo de aresta, com counts (spec §5). Sem participação
-//! em processes (M5, campo omitido).
+//! categorizadas por tipo de aresta, com counts (spec §5) + participação em
+//! processes (SP6: `processes[]` com o step do símbolo em cada um).
 
 use super::resolve::{Resolved, resolve_symbol, unresolved_payload};
 use crate::repos::{RepoManager, run_query};
@@ -142,10 +142,27 @@ pub async fn run(mgr: &RepoManager, args: ContextArgs) -> anyhow::Result<serde_j
         }
     }
 
+    // SP6: participação em processes — [{id, label, processType, step}]
+    let pmap = mgr.process_map(&repo).await?;
+    let processes: Vec<serde_json::Value> = pmap
+        .steps_of(&symbol.uid)
+        .iter()
+        .map(|(idx, step)| {
+            let p = &pmap.processes[*idx];
+            json!({
+                "id": p.id,
+                "label": p.label,
+                "processType": p.process_type,
+                "step": step,
+            })
+        })
+        .collect();
+
     Ok(json!({
         "symbol": symbol_json,
         "incoming": in_refs,
         "outgoing": out_refs,
         "counts": { "incoming": in_counts, "outgoing": out_counts },
+        "processes": processes,
     }))
 }

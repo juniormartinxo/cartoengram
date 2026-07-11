@@ -112,14 +112,52 @@ pub async fn run(mgr: &RepoManager, args: QueryArgs) -> anyhow::Result<serde_jso
         symbols.push(s);
     }
 
+    // SP6: processos cujos steps intersectam os hits, rankeados pela SOMA
+    // dos scores RRF dos hits contidos (top 5) — sempre presente (aditivo).
+    let pmap = mgr.process_map(&repo).await?;
+    let mut by_proc: std::collections::HashMap<usize, (f64, Vec<String>)> =
+        std::collections::HashMap::new();
+    for h in &hits {
+        for (proc_idx, _step) in pmap.steps_of(&h.uid) {
+            let e = by_proc.entry(*proc_idx).or_default();
+            e.0 += h.score;
+            e.1.push(h.uid.clone());
+        }
+    }
+    let mut ranked: Vec<(usize, (f64, Vec<String>))> = by_proc.into_iter().collect();
+    ranked.sort_by(|a, b| {
+        b.1.0
+            .partial_cmp(&a.1.0)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then_with(|| pmap.processes[a.0].id.cmp(&pmap.processes[b.0].id))
+    });
+    let processes: Vec<serde_json::Value> = ranked
+        .into_iter()
+        .take(5)
+        .map(|(idx, (score, matched))| {
+            let p = &pmap.processes[idx];
+            json!({
+                "id": p.id,
+                "label": p.label,
+                "processType": p.process_type,
+                "stepCount": p.step_count,
+                "matchedSymbols": matched,
+                "score": score,
+            })
+        })
+        .collect();
+
     let mut note = if engine.has_vectors() {
         "hybrid BM25+semantic via RRF".to_string()
     } else {
         "BM25-only — run `cartoengram analyze --embeddings` for semantic search".to_string()
     };
     if args.task_context.is_some() || args.goal.is_some() {
-        note.push_str("; task_context/goal are accepted for schema parity and ignored until M5");
+        note.push_str(
+            "; task_context/goal are accepted for schema parity and currently ignored \
+             (no context re-ranking)",
+        );
     }
 
-    Ok(json!({ "symbols": symbols, "note": note }))
+    Ok(json!({ "symbols": symbols, "processes": processes, "note": note }))
 }

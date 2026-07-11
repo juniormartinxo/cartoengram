@@ -33,6 +33,94 @@ struct OpenRepo {
     /// primeiro `query` e derrubado junto com o handle no reopen-on-swap
     /// (o OpenRepo inteiro é substituído — invalidação de graça).
     engine: Option<Arc<cartoengram_search::HybridEngine>>,
+    /// SP6: mapa uid→processes do repo, mesmo ciclo de vida do engine.
+    process_map: Option<Arc<ProcessMap>>,
+}
+
+/// Metadados de um Process do índice (colunas do DDL SP2).
+#[derive(Debug, Clone)]
+pub struct ProcessMeta {
+    pub id: String,
+    /// `heuristicLabel` (o oráculo usa label==heuristicLabel).
+    pub label: String,
+    pub process_type: String,
+    pub step_count: u64,
+    pub entry_point_id: String,
+    pub terminal_id: String,
+    pub communities: Vec<String>,
+}
+
+/// Índice em memória dos processes de um repo: metadados + steps por uid de
+/// símbolo — alimenta query.processes[], context.processes[] e os
+/// affected_processes de impact/detect_changes (spec SP6 §6).
+#[derive(Debug, Default)]
+pub struct ProcessMap {
+    pub processes: Vec<ProcessMeta>,
+    /// uid do símbolo → [(índice em `processes`, step 1-indexed)].
+    pub steps_by_uid: HashMap<String, Vec<(usize, u32)>>,
+}
+
+impl ProcessMap {
+    /// Participações de um símbolo (vazio se não é step de nada).
+    pub fn steps_of(&self, uid: &str) -> &[(usize, u32)] {
+        self.steps_by_uid
+            .get(uid)
+            .map(|v| v.as_slice())
+            .unwrap_or(&[])
+    }
+}
+
+/// Carrega o mapa de processes do índice (2 queries; REGRA lbug: pattern
+/// inline `{type: ...}`, nunca `r.type IN` em WHERE).
+fn load_process_map(handle: &ReadHandle) -> Result<ProcessMap> {
+    let rows = handle.query(
+        "MATCH (p:Process) RETURN p.id, p.heuristicLabel, p.processType, p.stepCount, \
+         p.entryPointId, p.terminalId, p.communities ORDER BY p.id",
+    )?;
+    let mut processes = Vec::with_capacity(rows.rows.len());
+    let mut idx_by_id: HashMap<String, usize> = HashMap::new();
+    for row in &rows.rows {
+        let id = row[0].as_str().unwrap_or("").to_string();
+        idx_by_id.insert(id.clone(), processes.len());
+        processes.push(ProcessMeta {
+            id,
+            label: row[1].as_str().unwrap_or("").to_string(),
+            process_type: row[2].as_str().unwrap_or("").to_string(),
+            step_count: row[3].as_u64().unwrap_or(0),
+            entry_point_id: row[4].as_str().unwrap_or("").to_string(),
+            terminal_id: row[5].as_str().unwrap_or("").to_string(),
+            communities: row[6]
+                .as_array()
+                .map(|a| {
+                    a.iter()
+                        .filter_map(|v| v.as_str().map(|s| s.to_string()))
+                        .collect()
+                })
+                .unwrap_or_default(),
+        });
+    }
+    let mut steps_by_uid: HashMap<String, Vec<(usize, u32)>> = HashMap::new();
+    if !processes.is_empty() {
+        let rows = handle.query(
+            "MATCH (s)-[r:CodeRelation {type: 'STEP_IN_PROCESS'}]->(p:Process) \
+             RETURN s.id, p.id, r.step",
+        )?;
+        for row in &rows.rows {
+            let uid = row[0].as_str().unwrap_or("").to_string();
+            let Some(&idx) = idx_by_id.get(row[1].as_str().unwrap_or("")) else {
+                continue;
+            };
+            let step = row[2].as_u64().unwrap_or(0) as u32;
+            steps_by_uid.entry(uid).or_default().push((idx, step));
+        }
+        for v in steps_by_uid.values_mut() {
+            v.sort();
+        }
+    }
+    Ok(ProcessMap {
+        processes,
+        steps_by_uid,
+    })
 }
 
 pub struct RepoManager {
@@ -99,6 +187,34 @@ impl RepoManager {
             }
         }
         Ok(engine)
+    }
+
+    /// Mapa uid→processes do repo, cacheado por geração de handle — mesmo
+    /// padrão do `engine()`: o reopen-on-swap substitui o OpenRepo e o mapa
+    /// morre junto (invalidação de graça).
+    pub async fn process_map(&self, repo: &RepoRef) -> Result<Arc<ProcessMap>> {
+        {
+            let open = self.open.lock().expect("mutex do cache de repos");
+            if let Some(o) = open.get(&repo.name) {
+                if Arc::ptr_eq(&o.handle, &repo.handle) {
+                    if let Some(m) = &o.process_map {
+                        return Ok(Arc::clone(m));
+                    }
+                }
+            }
+        }
+        let handle = Arc::clone(&repo.handle);
+        let map = tokio::task::spawn_blocking(move || load_process_map(&handle))
+            .await
+            .context("join do spawn_blocking (process_map)")??;
+        let map = Arc::new(map);
+        let mut open = self.open.lock().expect("mutex do cache de repos");
+        if let Some(o) = open.get_mut(&repo.name) {
+            if Arc::ptr_eq(&o.handle, &repo.handle) {
+                o.process_map = Some(Arc::clone(&map));
+            }
+        }
+        Ok(map)
     }
 
     /// Embeda a query com o modelo global lazy (1º uso carrega/baixa o modelo
@@ -215,6 +331,7 @@ impl RepoManager {
                         dev,
                         ino,
                         engine: None,
+                        process_map: None,
                     },
                 );
                 handle

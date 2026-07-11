@@ -36,10 +36,28 @@ fn parse_uri_accepts_valid_and_rejects_unknown() {
         } => assert_eq!(name, "fixa"),
         other => panic!("{other:?}"),
     }
+    // SP6: clusters/processes/cluster/{x}/process/{x} agora são válidos
+    match resources::parse_uri("cartoengram://repo/fixa/clusters").unwrap() {
+        ParsedUri::Repo {
+            name,
+            kind: RepoResourceKind::Clusters,
+        } => assert_eq!(name, "fixa"),
+        other => panic!("{other:?}"),
+    }
+    match resources::parse_uri("cartoengram://repo/fixa/process/Login Flow").unwrap() {
+        ParsedUri::Repo {
+            name,
+            kind: RepoResourceKind::ProcessDetail(detail),
+        } => {
+            assert_eq!(name, "fixa");
+            assert_eq!(detail, "Login Flow");
+        }
+        other => panic!("{other:?}"),
+    }
     for bad in [
         "cartoengram://nope",
         "cartoengram://repo/fixa",
-        "cartoengram://repo/fixa/clusters", // M5, não existe na SP4
+        "cartoengram://repo/fixa/cluster/", // detail vazio
         "gitnexus://repos",
         "not a uri",
     ] {
@@ -172,7 +190,13 @@ fn schema_resource_is_consistent_with_the_real_ddl() {
     for absent in ["CFG", "TAINTED", "BasicBlock", "REACHING_DEF"] {
         assert!(!schema.contains(absent), "{absent} não existe na SP4");
     }
-    // notas de degradação obrigatórias
-    assert!(schema.contains("M5"), "nota de tabelas vazias até M5");
+    // notas de degradação obrigatórias (SP6: Community/Process populados;
+    // Route/Tool continuam vazios até o SP próprio)
+    assert!(schema.contains("MEMBER_OF"), "{schema}");
+    assert!(schema.contains("STEP_IN_PROCESS"), "{schema}");
+    assert!(
+        schema.contains("Route: created in the DDL, EMPTY"),
+        "{schema}"
+    );
     assert!(schema.contains("CodeRelation"), "{schema}");
 }
