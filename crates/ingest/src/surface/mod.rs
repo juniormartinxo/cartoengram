@@ -4,11 +4,18 @@
 //! viajam por canal paralelo do KnowledgeGraph: Route/Tool têm propriedades
 //! (method, handlerSymbolId, description) que o `Node` compacto não comporta.
 
+mod decorators;
 mod expo;
+mod fastapi;
 mod nextjs;
 mod route_path;
 
+pub use decorators::{DecoratorRoute, ROUTE_DECORATOR_NAMES, add_decorator_routes, decorator_routes};
 pub use expo::{expo_app_paths, expo_file_to_route_url};
+pub use fastapi::{
+    FastapiBindings, RouterConstructorPrefix, RouterImport, RouterInclude, RouterModuleAlias,
+    apply_fastapi_prefixes, extract_fastapi_router_bindings,
+};
 pub use nextjs::{nextjs_file_to_route_url, normalize_fetch_url};
 pub use route_path::{normalize_extracted_route_path, normalize_route_method, route_node_key};
 
@@ -88,5 +95,60 @@ pub struct SurfaceResult {
 impl SurfaceResult {
     pub fn is_empty(&self) -> bool {
         self.routes.is_empty() && self.tools.is_empty()
+    }
+}
+
+/// Registry de rotas keyed pela identidade `(method, url)` — porte do
+/// `routeRegistry`/`addRoute` do oráculo (routes.ts): first-writer-wins;
+/// duplicata de identidade em `add` conta em `duplicate_routes` (rotas
+/// framework/decorator), enquanto o caminho filesystem checa/insere SEM
+/// contar (comportamento do loop de filesystem routes do oráculo).
+#[derive(Debug, Default)]
+pub struct RouteRegistry {
+    rows: Vec<RouteRow>,
+    keys: hashbrown::HashSet<String>,
+    pub duplicate_routes: u32,
+}
+
+impl RouteRegistry {
+    /// `routeRegistry.has(key)` — a chave de filesystem routes é a própria
+    /// URL (method None ⇒ `route_node_key` degrada p/ URL).
+    pub fn contains_key(&self, key: &str) -> bool {
+        self.keys.contains(key)
+    }
+
+    /// `addRoute` do oráculo: duplicata de identidade descartada e CONTADA.
+    pub fn add(&mut self, row: RouteRow) {
+        if !self.keys.insert(row.key()) {
+            self.duplicate_routes += 1;
+            return;
+        }
+        self.rows.push(row);
+    }
+
+    /// Inserção do caminho filesystem: descarte silencioso (o oráculo só
+    /// pula, sem contador). Retorna se inseriu.
+    pub fn add_filesystem(&mut self, row: RouteRow) -> bool {
+        if !self.keys.insert(row.key()) {
+            return false;
+        }
+        self.rows.push(row);
+        true
+    }
+
+    pub fn rows(&self) -> &[RouteRow] {
+        &self.rows
+    }
+
+    pub fn into_rows(self) -> Vec<RouteRow> {
+        self.rows
+    }
+
+    pub fn len(&self) -> usize {
+        self.rows.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.rows.is_empty()
     }
 }
