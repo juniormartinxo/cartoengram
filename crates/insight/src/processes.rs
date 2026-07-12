@@ -53,6 +53,121 @@ pub struct ProcessesResult {
     pub entry_points_found: usize,
 }
 
+/// Entradas de superfície (SP7) p/ o link ENTRY_POINT_OF — tipo NEUTRO:
+/// o crate insight não depende do ingest; o chamador converte o
+/// `SurfaceResult` para cá (rota → key = route_node_key; tool → key = nome).
+#[derive(Debug, Clone, Default)]
+pub struct SurfaceInputs {
+    pub routes: Vec<SurfaceEntry>,
+    pub tools: Vec<SurfaceEntry>,
+}
+
+#[derive(Debug, Clone)]
+pub struct SurfaceEntry {
+    /// Identidade do node de origem (Route key / nome da Tool).
+    pub key: String,
+    /// uid do símbolo handler quando resolvido (tier EXATO do two-tier).
+    pub handler_uid: Option<String>,
+    /// Arquivo do handler (tier fallback per-file).
+    pub file_path: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EntryKind {
+    Route,
+    Tool,
+}
+
+/// Uma aresta ENTRY_POINT_OF (Route/Tool → Process, conf 0.85 no persist).
+#[derive(Debug, Clone, PartialEq)]
+pub struct EntryPointRow {
+    pub kind: EntryKind,
+    /// Route key ou nome da Tool.
+    pub source_key: String,
+    pub process_id: String,
+}
+
+pub const REASON_ROUTE_ENTRY: &str = "route-handler-entry-point";
+pub const REASON_TOOL_ENTRY: &str = "tool-handler-entry-point";
+
+/// Porte do two-tier de `pipeline-phases/processes.ts:108-199`: para cada
+/// process, o match EXATO por handler uid (routesByHandlerId) VENCE o
+/// fallback por arquivo do entry point (routesWithoutHandlerByFile) —
+/// mesma regra p/ tools. Emite na ordem dos processes (rotas antes de
+/// tools por process, como o oráculo).
+pub fn link_entry_points(
+    graph: &KnowledgeGraph,
+    processes: &ProcessesResult,
+    surface: &SurfaceInputs,
+) -> Vec<EntryPointRow> {
+    if surface.routes.is_empty() && surface.tools.is_empty() {
+        return Vec::new();
+    }
+
+    fn bucket_maps(
+        entries: &[SurfaceEntry],
+    ) -> (HashMap<&str, Vec<&str>>, HashMap<&str, Vec<&str>>) {
+        let mut by_handler: HashMap<&str, Vec<&str>> = HashMap::new();
+        let mut by_file: HashMap<&str, Vec<&str>> = HashMap::new();
+        for e in entries {
+            match &e.handler_uid {
+                Some(uid) => by_handler.entry(uid).or_default().push(&e.key),
+                None => by_file.entry(&e.file_path).or_default().push(&e.key),
+            }
+        }
+        (by_handler, by_file)
+    }
+    let (routes_by_handler, routes_by_file) = bucket_maps(&surface.routes);
+    let (tools_by_handler, tools_by_file) = bucket_maps(&surface.tools);
+
+    // uid → file do entry point (o oráculo consulta o node do grafo).
+    let strings = graph.strings();
+    let mut file_of_uid: HashMap<&str, &str> = HashMap::new();
+    for node in graph.nodes() {
+        file_of_uid.insert(strings.get(node.uid), strings.get(node.file));
+    }
+
+    let mut out = Vec::new();
+    for proc in &processes.processes {
+        if proc.entry_point_uid.is_empty() {
+            continue;
+        }
+        let Some(entry_file) = file_of_uid.get(proc.entry_point_uid.as_str()) else {
+            continue;
+        };
+        if entry_file.is_empty() {
+            continue;
+        }
+
+        // Two-tier: match EXATO por handler uid VENCE o bucket por arquivo.
+        let route_keys = routes_by_handler
+            .get(proc.entry_point_uid.as_str())
+            .or_else(|| routes_by_file.get(entry_file));
+        if let Some(keys) = route_keys {
+            for key in keys {
+                out.push(EntryPointRow {
+                    kind: EntryKind::Route,
+                    source_key: (*key).to_string(),
+                    process_id: proc.id.clone(),
+                });
+            }
+        }
+        let tool_keys = tools_by_handler
+            .get(proc.entry_point_uid.as_str())
+            .or_else(|| tools_by_file.get(entry_file));
+        if let Some(keys) = tool_keys {
+            for key in keys {
+                out.push(EntryPointRow {
+                    kind: EntryKind::Tool,
+                    source_key: (*key).to_string(),
+                    process_id: proc.id.clone(),
+                });
+            }
+        }
+    }
+    out
+}
+
 pub fn detect_processes(
     graph: &KnowledgeGraph,
     memberships: &[(NodeId, String)],
@@ -326,6 +441,87 @@ mod tests {
         let t2 = add(&mut g, "helperTest", "src/__tests__/u.ts", false);
         call(&mut g, t1, t2, 85);
         g
+    }
+
+    fn entry(key: &str, handler_uid: Option<&str>, file: &str) -> SurfaceEntry {
+        SurfaceEntry {
+            key: key.to_string(),
+            handler_uid: handler_uid.map(str::to_string),
+            file_path: file.to_string(),
+        }
+    }
+
+    #[test]
+    fn entry_points_exact_handler_wins_over_file_fallback() {
+        // O process da fixture tem entry handleRequest
+        // (uid Function:src/api/handler.ts:handleRequest). Rota com handler
+        // EXATO nesse uid vence — a rota per-file do MESMO arquivo não
+        // linka (exact ?? fallback do oráculo). Tools sem handler usam o
+        // fallback por arquivo.
+        let g = fixture();
+        let r = detect_processes(&g, &[]);
+        assert_eq!(r.processes.len(), 1);
+        let proc_id = r.processes[0].id.clone();
+
+        let surface = SurfaceInputs {
+            routes: vec![
+                entry(
+                    "GET /users",
+                    Some("Function:src/api/handler.ts:handleRequest"),
+                    "outro/arquivo.ts",
+                ),
+                entry("/plain", None, "src/api/handler.ts"),
+            ],
+            tools: vec![entry("query_codebase", None, "src/api/handler.ts")],
+        };
+        let rows = link_entry_points(&g, &r, &surface);
+        assert_eq!(
+            rows,
+            vec![
+                EntryPointRow {
+                    kind: EntryKind::Route,
+                    source_key: "GET /users".to_string(),
+                    process_id: proc_id.clone(),
+                },
+                EntryPointRow {
+                    kind: EntryKind::Tool,
+                    source_key: "query_codebase".to_string(),
+                    process_id: proc_id.clone(),
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn entry_points_fall_back_to_file_bucket_without_exact_handler() {
+        let g = fixture();
+        let r = detect_processes(&g, &[]);
+        let proc_id = r.processes[0].id.clone();
+
+        let surface = SurfaceInputs {
+            routes: vec![
+                entry("/plain", None, "src/api/handler.ts"),
+                entry("POST /plain", None, "src/api/handler.ts"),
+                entry("/de-outro-arquivo", None, "src/db/save.ts"),
+            ],
+            tools: Vec::new(),
+        };
+        let rows = link_entry_points(&g, &r, &surface);
+        // As duas rotas do arquivo do entry linkam; a do arquivo de um
+        // step INTERMEDIÁRIO (save.ts) não — o bucket é o arquivo do
+        // ENTRY POINT, não de qualquer step.
+        assert_eq!(
+            rows.iter().map(|e| e.source_key.as_str()).collect::<Vec<_>>(),
+            vec!["/plain", "POST /plain"]
+        );
+        assert_eq!(rows[0].process_id, proc_id);
+    }
+
+    #[test]
+    fn entry_points_empty_surface_short_circuits() {
+        let g = fixture();
+        let r = detect_processes(&g, &[]);
+        assert!(link_entry_points(&g, &r, &SurfaceInputs::default()).is_empty());
     }
 
     #[test]

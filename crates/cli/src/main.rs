@@ -157,7 +157,9 @@ struct InsightSummary {
 fn insight_phase(
     graph: &cartoengram_graph::KnowledgeGraph,
 ) -> (cartoengram_store::InsightRows, InsightSummary) {
-    let result = cartoengram_insight::detect(graph);
+    // Surface vazio até o T6 do SP7 ligar detect_surface na fase do CLI
+    // (sem surface ⇒ nenhum ENTRY_POINT_OF, comportamento SP6 preservado).
+    let result = cartoengram_insight::detect(graph, &Default::default());
     let strings = graph.strings();
     let uid_of = |id: cartoengram_graph::NodeId| strings.get(graph.node(id).uid).to_string();
     let summary = InsightSummary {

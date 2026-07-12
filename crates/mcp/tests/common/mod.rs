@@ -12,7 +12,8 @@ pub const FIXTURE_FILES: &[&str] = &["a.py", "lib.ts", "comp.tsx", "app.js", "ma
 /// Fase de insight dos índices de teste — espelho da conversão NodeId→uid da
 /// fase do CLI (SP6 T5), para que a fixture tenha Community/Process reais.
 pub fn insight_rows(graph: &cartoengram_graph::KnowledgeGraph) -> cartoengram_store::InsightRows {
-    let result = cartoengram_insight::detect(graph);
+    // Surface vazio até o T7 do SP7 indexar as fixtures com surface real.
+    let result = cartoengram_insight::detect(graph, &Default::default());
     let strings = graph.strings();
     let uid_of = |id: cartoengram_graph::NodeId| strings.get(graph.node(id).uid).to_string();
     cartoengram_store::InsightRows {
