@@ -16,10 +16,12 @@ pub use imports::finalize::{ImportGraphOutput, finalize_imports};
 pub use imports::paths::{FileSetIndex, PathResolution, resolve_import_path};
 pub use languages::{Lang, LangBundle};
 pub use parse::{
-    DefFact, FileFacts, ImplBlock, ImportFact, ImportKind, ImportedName, ParseOutput, RefKind,
-    RefSite, ScopeFact, extract_facts, parse_files,
+    DecoratorCapture, DefFact, FetchCapture, FileFacts, ImplBlock, ImportFact, ImportKind,
+    ImportedName, ParseOutput, RefKind, RefSite, ScopeFact, extract_facts, parse_files,
 };
-pub use pipeline::{AnalyzeOptions, AnalyzeReport, PhaseMs, analyze};
+pub use pipeline::{
+    AnalyzeOptions, AnalyzeReport, FileSurface, PhaseMs, SurfaceArtifacts, analyze, analyze_full,
+};
 pub use resolve::dispatch::{ArityCompat, DispatchIndex, MemberLookup};
 pub use resolve::free_calls::{
     FreeCallEdge, FreeCallsOutput, REASON_LOCAL_CALL, resolve_free_calls,

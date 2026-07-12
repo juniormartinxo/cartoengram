@@ -162,6 +162,41 @@ pub struct DefFact {
     pub heritage: Vec<String>,
 }
 
+/// Capture crua de decorator/attribute (side-channel do SP7 T2, aditiva) —
+/// sem interpretação nenhuma aqui; a camada `surface` (T3/T4) associa às
+/// definições por linha e interpreta rotas/tools. Nunca entra no grafo.
+#[derive(Clone, Debug, PartialEq)]
+pub struct DecoratorCapture {
+    /// Nome do decorator: `Get` (TS `@Get('/x')`), `route` (Python
+    /// `@app.route('/x')`), `tool` (Rust `#[tool(...)]`).
+    pub name: String,
+    /// TS/Python: conteúdo da primeira string literal dos argumentos (sem
+    /// aspas). Rust: texto CRU do token_tree inteiro, com parênteses
+    /// (`(description = "...")`) — quem extrai description é o T4.
+    pub arg: Option<String>,
+    /// Receiver (`app` em `@app.route`) — só existe na forma Python; a
+    /// query TS do oráculo captura apenas decorator de identifier puro e
+    /// atributo Rust não tem receiver.
+    pub receiver: Option<String>,
+    /// Linha (1-based) de início do decorator.
+    pub line: u32,
+    /// Linha (1-based) de FIM — a associação decorator→definição compara a
+    /// linha final com o início do def (oráculo: endPosition.row, gap ≤5).
+    pub end_line: u32,
+}
+
+/// Capture crua de `fetch('literal')` / fetch(template) em JS/TS
+/// (side-channel do SP7 T2) — consumers de rota. Só o global `fetch`;
+/// wrappers ficaram fora do escopo (decisão 2 do SP7).
+#[derive(Clone, Debug, PartialEq)]
+pub struct FetchCapture {
+    /// Texto CRU do argumento: string sem aspas (string_fragment) ou
+    /// template COM backticks (`normalize_fetch_url` remove depois).
+    pub url: String,
+    /// Linha (1-based) da chamada.
+    pub line: u32,
+}
+
 #[derive(Clone, Debug)]
 pub struct FileFacts {
     pub rel_path: String,
@@ -185,6 +220,12 @@ pub struct FileFacts {
     /// `scopes`), sem sobreposição entre blocos (nodes irmãos no nível do
     /// módulo, nunca aninhados).
     pub impl_blocks: Vec<ImplBlock>,
+    /// Side-channel SP7: decorators/attributes crus (TS/Python/Rust-`tool`),
+    /// ordenados por linha. Não afetam defs/refs/grafo.
+    pub decorators: Vec<DecoratorCapture>,
+    /// Side-channel SP7: chamadas `fetch('...')` cruas (TS/JS), ordenadas
+    /// por linha. Não afetam defs/refs/grafo.
+    pub fetch_calls: Vec<FetchCapture>,
     pub syntax_errors: bool,
 }
 
@@ -963,6 +1004,8 @@ pub fn extract_facts(parser: &mut Parser, lang: Lang, rel_path: &str, source: &s
     // Um `ImplBlock` por `impl_item` (Rust, com ou sem trait) — ver
     // docstring de `ImplBlock` (SP3 Task 8, correção pós-review).
     let mut impl_blocks: Vec<ImplBlock> = Vec::new();
+    let mut decorators: Vec<DecoratorCapture> = Vec::new();
+    let mut fetch_calls: Vec<FetchCapture> = Vec::new();
     let Some(tree) = parser.parse(source.as_bytes(), None) else {
         return FileFacts {
             rel_path: rel_path.to_string(),
@@ -973,6 +1016,8 @@ pub fn extract_facts(parser: &mut Parser, lang: Lang, rel_path: &str, source: &s
             imports: Vec::new(),
             scopes,
             impl_blocks,
+            decorators,
+            fetch_calls,
             syntax_errors: true,
         };
     };
@@ -987,6 +1032,13 @@ pub fn extract_facts(parser: &mut Parser, lang: Lang, rel_path: &str, source: &s
         let mut impl_trait_node: Option<TsNode> = None;
         let mut impl_self_node: Option<TsNode> = None;
         let mut scope_node: Option<TsNode> = None;
+        let mut decorator_node: Option<TsNode> = None;
+        let mut decorator_name_node: Option<TsNode> = None;
+        let mut decorator_arg_node: Option<TsNode> = None;
+        let mut decorator_receiver_node: Option<TsNode> = None;
+        let mut fetch_node: Option<TsNode> = None;
+        let mut fetch_url_node: Option<TsNode> = None;
+        let mut fetch_template_node: Option<TsNode> = None;
         for cap in m.captures {
             if let Some(&(_, label)) = bundle.def_caps.iter().find(|&&(idx, _)| idx == cap.index) {
                 def = Some((label, cap.node));
@@ -1004,6 +1056,20 @@ pub fn extract_facts(parser: &mut Parser, lang: Lang, rel_path: &str, source: &s
                 impl_self_node = Some(cap.node);
             } else if Some(cap.index) == bundle.cap_scope {
                 scope_node = Some(cap.node);
+            } else if Some(cap.index) == bundle.cap_decorator {
+                decorator_node = Some(cap.node);
+            } else if Some(cap.index) == bundle.cap_decorator_name {
+                decorator_name_node = Some(cap.node);
+            } else if Some(cap.index) == bundle.cap_decorator_arg {
+                decorator_arg_node = Some(cap.node);
+            } else if Some(cap.index) == bundle.cap_decorator_receiver {
+                decorator_receiver_node = Some(cap.node);
+            } else if Some(cap.index) == bundle.cap_fetch {
+                fetch_node = Some(cap.node);
+            } else if Some(cap.index) == bundle.cap_fetch_url {
+                fetch_url_node = Some(cap.node);
+            } else if Some(cap.index) == bundle.cap_fetch_template {
+                fetch_template_node = Some(cap.node);
             }
         }
         if let (Some((label, dnode)), Some(nnode)) = (def, name_node) {
@@ -1104,6 +1170,25 @@ pub fn extract_facts(parser: &mut Parser, lang: Lang, rel_path: &str, source: &s
                     self_name: source[self_node.byte_range()].to_string(),
                 });
             }
+        } else if let (Some(dnode), Some(dname)) = (decorator_node, decorator_name_node) {
+            // Side-channel SP7 T2: capture crua, sem interpretação (T3/T4
+            // associam a defs por linha e interpretam rotas/tools).
+            decorators.push(DecoratorCapture {
+                name: source[dname.byte_range()].to_string(),
+                arg: decorator_arg_node.map(|n| source[n.byte_range()].to_string()),
+                receiver: decorator_receiver_node.map(|n| source[n.byte_range()].to_string()),
+                line: dnode.start_position().row as u32 + 1,
+                end_line: dnode.end_position().row as u32 + 1,
+            });
+        } else if let Some(fnode) = fetch_node {
+            // Side-channel SP7 T2: fetch('literal') / fetch(`template`) —
+            // string sem aspas, template COM backticks (query do oráculo).
+            if let Some(url_node) = fetch_url_node.or(fetch_template_node) {
+                fetch_calls.push(FetchCapture {
+                    url: source[url_node.byte_range()].to_string(),
+                    line: fnode.start_position().row as u32 + 1,
+                });
+            }
         }
     }
     for (self_name, trait_name) in pending_impl_heritage {
@@ -1123,6 +1208,8 @@ pub fn extract_facts(parser: &mut Parser, lang: Lang, rel_path: &str, source: &s
             .then(b.end_byte.cmp(&a.end_byte))
     });
     impl_blocks.sort_by_key(|b| b.start_byte);
+    decorators.sort_by_key(|d| d.line);
+    fetch_calls.sort_by_key(|f| f.line);
     FileFacts {
         rel_path: rel_path.to_string(),
         lang,
@@ -1132,6 +1219,8 @@ pub fn extract_facts(parser: &mut Parser, lang: Lang, rel_path: &str, source: &s
         imports,
         scopes,
         impl_blocks,
+        decorators,
+        fetch_calls,
         syntax_errors: tree.root_node().has_error(),
     }
 }
@@ -1231,6 +1320,119 @@ mod tests {
         assert_eq!(c, vec![("helper", 2), ("top", 6)]);
         assert!(!f.syntax_errors);
         assert_eq!(f.loc, 9);
+    }
+
+    /// Projeção compacta de um `DecoratorCapture` p/ os asserts abaixo.
+    fn dec_view(f: &FileFacts) -> Vec<(&str, Option<&str>, Option<&str>, u32, u32)> {
+        f.decorators
+            .iter()
+            .map(|d| {
+                (
+                    d.name.as_str(),
+                    d.arg.as_deref(),
+                    d.receiver.as_deref(),
+                    d.line,
+                    d.end_line,
+                )
+            })
+            .collect()
+    }
+
+    #[test]
+    fn typescript_decorator_captures_side_channel() {
+        // Forma do oráculo (TS): decorator de identifier-call, arg = primeira
+        // string literal (sem aspas), sem receiver. @Post() sem arg → None.
+        let f = facts(
+            Lang::TypeScript,
+            "@Controller('api')\nclass UserController {\n  @Get('users')\n  findAll() { return []; }\n\n  @Post()\n  create() { return null; }\n}\n",
+        );
+        assert_eq!(
+            dec_view(&f),
+            vec![
+                ("Controller", Some("api"), None, 1, 1),
+                ("Get", Some("users"), None, 3, 3),
+                ("Post", None, None, 6, 6),
+            ]
+        );
+        assert!(f.fetch_calls.is_empty());
+    }
+
+    #[test]
+    fn python_decorator_captures_side_channel() {
+        // Forma do oráculo (Python): decorator attribute-call com receiver
+        // (@app.route). Bare decorators (@staticmethod) NÃO são capturados.
+        let f = facts(
+            Lang::Python,
+            "@app.route('/users')\ndef users():\n    return []\n\n@mcp.tool()\ndef do_thing():\n    pass\n\n@router.get('/items')\nasync def items():\n    return []\n\n@staticmethod\ndef plain():\n    pass\n",
+        );
+        assert_eq!(
+            dec_view(&f),
+            vec![
+                ("route", Some("/users"), Some("app"), 1, 1),
+                ("tool", None, Some("mcp"), 5, 5),
+                ("get", Some("/items"), Some("router"), 9, 9),
+            ]
+        );
+    }
+
+    #[test]
+    fn rust_tool_attribute_captures_side_channel() {
+        // Extensão aditiva SP7 (decisão 4): só `#[tool(...)]` é capturado
+        // (#eq? filtra #[derive]/#[serde]/...); arg = token_tree CRU com
+        // parênteses (T4 extrai description por regex). Multi-linha (forma
+        // do rmcp no nosso server.rs): end_line = linha do `)]`.
+        let f = facts(
+            Lang::Rust,
+            "#[derive(Debug)]\nstruct S;\n\n#[tool(description = \"faz x\")]\nfn my_tool() {}\n\n#[tool(\n    name = \"outra\",\n    description = \"multi\"\n)]\nfn other_tool() {}\n",
+        );
+        assert_eq!(
+            dec_view(&f),
+            vec![
+                ("tool", Some("(description = \"faz x\")"), None, 4, 4),
+                (
+                    "tool",
+                    Some("(\n    name = \"outra\",\n    description = \"multi\"\n)"),
+                    None,
+                    7,
+                    10,
+                ),
+            ]
+        );
+    }
+
+    #[test]
+    fn ts_and_js_fetch_captures_side_channel() {
+        // Só o global fetch() com string literal (sem aspas) ou template
+        // (COM backticks, `normalize_fetch_url` remove depois). Wrappers
+        // (myFetch) e receivers (axios.get) ficam fora (decisão 2 do SP7);
+        // fetch(variável) não tem URL estática.
+        let f = facts(
+            Lang::TypeScript,
+            "const id = 1;\nfetch('/api/users');\nfetch(`/api/items/${id}`);\nmyFetch('/nope');\naxios.get('/nope');\nfetch(dynamicUrl);\n",
+        );
+        assert_eq!(
+            f.fetch_calls,
+            vec![
+                FetchCapture {
+                    url: "/api/users".to_string(),
+                    line: 2,
+                },
+                FetchCapture {
+                    url: "`/api/items/${id}`".to_string(),
+                    line: 3,
+                },
+            ]
+        );
+        assert!(f.decorators.is_empty());
+
+        let g = facts(Lang::JavaScript, "fetch('/api/x');\n");
+        assert_eq!(
+            g.fetch_calls,
+            vec![FetchCapture {
+                url: "/api/x".to_string(),
+                line: 1,
+            }]
+        );
     }
 
     #[test]

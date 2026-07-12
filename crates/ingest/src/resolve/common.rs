@@ -180,6 +180,8 @@ mod tests {
             imports: Vec::new(),
             scopes: Vec::new(),
             impl_blocks: Vec::new(),
+            decorators: Vec::new(),
+            fetch_calls: Vec::new(),
             syntax_errors: false,
         }
     }

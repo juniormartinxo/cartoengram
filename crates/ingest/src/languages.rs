@@ -42,6 +42,22 @@ pub struct LangBundle {
     /// padrão existente (`@impl.trait`/`@impl.self` só casa `impl Trait for
     /// S`) — ver Task 4 SP3.
     pub cap_scope: Option<u32>,
+    /// `@decorator.node`/`.name`/`.arg`/`.receiver` (SP7 T2, side-channel):
+    /// decorator TS identifier-call, decorator Python attribute-call (com
+    /// receiver) e attribute Rust `#[tool(...)]` (arg = token_tree cru,
+    /// filtrado por `#eq?` a "tool"). Padrões ADITIVOS — não tocam a
+    /// emissão de defs/refs/imports existente (goldens byte-idênticos).
+    pub cap_decorator: Option<u32>,
+    pub cap_decorator_name: Option<u32>,
+    pub cap_decorator_arg: Option<u32>,
+    pub cap_decorator_receiver: Option<u32>,
+    /// `@fetch.node`/`.url`/`.template_url` (SP7 T2, side-channel): chamada
+    /// do global `fetch` em TS/JS com string literal (url = string_fragment
+    /// sem aspas) ou template literal (COM backticks — porte da query do
+    /// oráculo; `normalize_fetch_url` remove).
+    pub cap_fetch: Option<u32>,
+    pub cap_fetch_url: Option<u32>,
+    pub cap_fetch_template: Option<u32>,
     pub def_caps: Vec<(u32, NodeLabel)>,
 }
 
@@ -60,6 +76,13 @@ const PY_QUERY: &str = r#"
  (#eq? @_dyn_obj "importlib")
  (#eq? @_dyn_attr "import_module"))
 (attribute) @access.node
+(decorator
+  (call
+    function: (attribute
+      object: (identifier) @decorator.receiver
+      attribute: (identifier) @decorator.name)
+    arguments: (argument_list
+      (string (string_content) @decorator.arg)?))) @decorator.node
 "#;
 
 // `(new_expression constructor: (identifier) @call.name)` (SP3 Task 10,
@@ -92,6 +115,15 @@ const TS_QUERY: &str = r#"
 (export_statement) @import.stmt
 (call_expression function: (import)) @import.stmt
 (member_expression) @access.node
+(decorator
+  (call_expression
+    function: (identifier) @decorator.name
+    arguments: (arguments (string (string_fragment) @decorator.arg)?))) @decorator.node
+(call_expression
+  function: (identifier) @_fetch_fn (#eq? @_fetch_fn "fetch")
+  arguments: (arguments
+    [(string (string_fragment) @fetch.url)
+     (template_string) @fetch.template_url])) @fetch.node
 "#;
 
 const JS_QUERY: &str = r#"
@@ -107,6 +139,11 @@ const JS_QUERY: &str = r#"
 (export_statement) @import.stmt
 (call_expression function: (import)) @import.stmt
 (member_expression) @access.node
+(call_expression
+  function: (identifier) @_fetch_fn (#eq? @_fetch_fn "fetch")
+  arguments: (arguments
+    [(string (string_fragment) @fetch.url)
+     (template_string) @fetch.template_url])) @fetch.node
 "#;
 
 // `(struct_expression name: (type_identifier) @call.name)` (HOTFIX,
@@ -142,6 +179,11 @@ const RS_QUERY: &str = r#"
 (field_expression) @access.node
 (impl_item trait: (type_identifier) @impl.trait type: (type_identifier) @impl.self)
 (impl_item) @scope.node
+((attribute_item
+   (attribute
+     (identifier) @decorator.name
+     arguments: (token_tree) @decorator.arg)) @decorator.node
+ (#eq? @decorator.name "tool"))
 "#;
 
 fn build_bundle(language: Language, query_src: &str, lang_name: &str) -> LangBundle {
@@ -154,6 +196,13 @@ fn build_bundle(language: Language, query_src: &str, lang_name: &str) -> LangBun
     let mut cap_impl_trait = None;
     let mut cap_impl_self = None;
     let mut cap_scope = None;
+    let mut cap_decorator = None;
+    let mut cap_decorator_name = None;
+    let mut cap_decorator_arg = None;
+    let mut cap_decorator_receiver = None;
+    let mut cap_fetch = None;
+    let mut cap_fetch_url = None;
+    let mut cap_fetch_template = None;
     let mut def_caps = Vec::new();
     for (i, cname) in query.capture_names().iter().enumerate() {
         let i = i as u32;
@@ -165,6 +214,13 @@ fn build_bundle(language: Language, query_src: &str, lang_name: &str) -> LangBun
             "impl.trait" => cap_impl_trait = Some(i),
             "impl.self" => cap_impl_self = Some(i),
             "scope.node" => cap_scope = Some(i),
+            "decorator.node" => cap_decorator = Some(i),
+            "decorator.name" => cap_decorator_name = Some(i),
+            "decorator.arg" => cap_decorator_arg = Some(i),
+            "decorator.receiver" => cap_decorator_receiver = Some(i),
+            "fetch.node" => cap_fetch = Some(i),
+            "fetch.url" => cap_fetch_url = Some(i),
+            "fetch.template_url" => cap_fetch_template = Some(i),
             other => {
                 if other.starts_with('_') {
                     // Captura auxiliar usada só em predicado (#eq?/#match?),
@@ -198,6 +254,13 @@ fn build_bundle(language: Language, query_src: &str, lang_name: &str) -> LangBun
         cap_impl_trait,
         cap_impl_self,
         cap_scope,
+        cap_decorator,
+        cap_decorator_name,
+        cap_decorator_arg,
+        cap_decorator_receiver,
+        cap_fetch,
+        cap_fetch_url,
+        cap_fetch_template,
         def_caps,
     }
 }

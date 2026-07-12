@@ -484,6 +484,8 @@ mod tests {
             imports,
             scopes: Vec::new(),
             impl_blocks: Vec::new(),
+            decorators: Vec::new(),
+            fetch_calls: Vec::new(),
             syntax_errors: false,
         }
     }

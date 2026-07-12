@@ -2,7 +2,7 @@ use crate::build::build_graph;
 use crate::imports::finalize::finalize_imports;
 use crate::imports::paths::{FileSetIndex, PathResolution, resolve_import_path};
 use crate::languages::Lang;
-use crate::parse::{FileFacts, ImportFact, ImportKind, parse_files};
+use crate::parse::{DecoratorCapture, FetchCapture, FileFacts, ImportFact, ImportKind, parse_files};
 use crate::resolve::dispatch::DispatchIndex;
 use crate::resolve::free_calls::resolve_free_calls;
 use crate::resolve::heritage::resolve_heritage;
@@ -38,6 +38,27 @@ pub struct PhaseMs {
     pub structure: u64,
     pub parse: u64,
     pub build: u64,
+}
+
+/// Um arquivo com captures de superfície (side-channel SP7 T2).
+#[derive(Clone, Debug)]
+pub struct FileSurface {
+    pub rel_path: String,
+    pub lang: Lang,
+    pub decorators: Vec<DecoratorCapture>,
+    pub fetch_calls: Vec<FetchCapture>,
+}
+
+/// Artefatos do parse p/ a detecção de superfície (SP7): captures cruas por
+/// arquivo (só arquivos que TÊM captures) + todos os rel_paths escaneados
+/// (o oráculo usa `allPaths` p/ filesystem routes e heurística de tools;
+/// aqui são só os das 5 linguagens suportadas — .php/.html ficaram fora do
+/// escopo, decisão 1 do SP7). Compacto de propósito: os `FileFacts`
+/// inteiros (defs/refs/scopes) NÃO viajam junto (RSS).
+#[derive(Clone, Debug, Default)]
+pub struct SurfaceArtifacts {
+    pub files: Vec<FileSurface>,
+    pub all_paths: Vec<String>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -243,6 +264,17 @@ pub fn analyze(
     root: &Path,
     opts: &AnalyzeOptions,
 ) -> anyhow::Result<(KnowledgeGraph, AnalyzeReport)> {
+    let (graph, report, _surface) = analyze_full(root, opts)?;
+    Ok((graph, report))
+}
+
+/// `analyze` + os artefatos de superfície do SP7 (`SurfaceArtifacts`) —
+/// entrada de `surface::detect_surface` (T5). Aditivo: chamadores que não
+/// precisam da superfície continuam em `analyze`.
+pub fn analyze_full(
+    root: &Path,
+    opts: &AnalyzeOptions,
+) -> anyhow::Result<(KnowledgeGraph, AnalyzeReport, SurfaceArtifacts)> {
     let t = Instant::now();
     let scanned = scan(root, opts.max_file_size)?;
     let scan_ms = t.elapsed().as_millis() as u64;
@@ -253,8 +285,27 @@ pub fn analyze(
     let structure_ms = t.elapsed().as_millis() as u64;
 
     let t = Instant::now();
-    let parsed = parse_files(&scanned.files, opts.threads);
+    let mut parsed = parse_files(&scanned.files, opts.threads);
     let parse_ms = t.elapsed().as_millis() as u64;
+
+    // Side-channel SP7: drena as captures de superfície ANTES das fases de
+    // resolução — os FileFacts seguem adiante sem elas (mem::take), e o
+    // restante do pipeline permanece intocado.
+    let mut surface = SurfaceArtifacts {
+        files: Vec::new(),
+        all_paths: scanned.files.iter().map(|f| f.rel_path.clone()).collect(),
+    };
+    for f in &mut parsed.facts {
+        if f.decorators.is_empty() && f.fetch_calls.is_empty() {
+            continue;
+        }
+        surface.files.push(FileSurface {
+            rel_path: f.rel_path.clone(),
+            lang: f.lang,
+            decorators: std::mem::take(&mut f.decorators),
+            fetch_calls: std::mem::take(&mut f.fetch_calls),
+        });
+    }
 
     let t = Instant::now();
     let facts = &parsed.facts;
@@ -476,7 +527,7 @@ pub fn analyze(
         },
         mem: graph.mem_stats(),
     };
-    Ok((graph, report))
+    Ok((graph, report, surface))
 }
 
 #[cfg(test)]
@@ -553,9 +604,60 @@ mod tests {
             ],
             scopes: Vec::new(),
             impl_blocks: Vec::new(),
+            decorators: Vec::new(),
+            fetch_calls: Vec::new(),
             syntax_errors: false,
         };
         assert_eq!(total_import_binding_attempts(&[f]), 4);
+    }
+
+    #[test]
+    fn analyze_full_exposes_surface_artifacts() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(
+            dir.path().join("api.ts"),
+            "@Controller('api')\nclass C {\n  @Get('users')\n  findAll() { return fetch('/api/users'); }\n}\n",
+        )
+        .unwrap();
+        std::fs::write(
+            dir.path().join("tools.py"),
+            "@mcp.tool()\ndef do_thing():\n    pass\n",
+        )
+        .unwrap();
+        std::fs::write(dir.path().join("lib.rs"), "fn plain() {}\n").unwrap();
+
+        let (_graph, _report, surface) =
+            analyze_full(dir.path(), &AnalyzeOptions::default()).unwrap();
+
+        // all_paths cobre TODOS os arquivos escaneados (o oráculo usa
+        // allPaths p/ filesystem routes + heurística de tools).
+        let mut paths = surface.all_paths.clone();
+        paths.sort();
+        assert_eq!(paths, vec!["api.ts", "lib.rs", "tools.py"]);
+
+        // Só arquivos COM captures entram em `files`.
+        let mut files: Vec<&str> = surface.files.iter().map(|f| f.rel_path.as_str()).collect();
+        files.sort();
+        assert_eq!(files, vec!["api.ts", "tools.py"]);
+
+        let ts = surface
+            .files
+            .iter()
+            .find(|f| f.rel_path == "api.ts")
+            .unwrap();
+        let dec_names: Vec<&str> = ts.decorators.iter().map(|d| d.name.as_str()).collect();
+        assert_eq!(dec_names, vec!["Controller", "Get"]);
+        assert_eq!(ts.fetch_calls.len(), 1);
+        assert_eq!(ts.fetch_calls[0].url, "/api/users");
+
+        let py = surface
+            .files
+            .iter()
+            .find(|f| f.rel_path == "tools.py")
+            .unwrap();
+        assert_eq!(py.decorators.len(), 1);
+        assert_eq!(py.decorators[0].name, "tool");
+        assert_eq!(py.decorators[0].receiver.as_deref(), Some("mcp"));
     }
 
     #[test]
