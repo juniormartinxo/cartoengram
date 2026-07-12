@@ -9,6 +9,8 @@ pub mod impact;
 pub mod list_repos;
 pub mod query;
 pub mod resolve;
+pub mod route_map;
+pub mod tool_map;
 pub mod trace;
 
 /// Valida um inteiro num range fechado — REJEITA fora do range (não clampa),

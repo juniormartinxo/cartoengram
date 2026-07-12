@@ -191,12 +191,19 @@ fn schema_resource_is_consistent_with_the_real_ddl() {
         assert!(!schema.contains(absent), "{absent} não existe na SP4");
     }
     // notas de degradação obrigatórias (SP6: Community/Process populados;
-    // Route/Tool continuam vazios até o SP próprio)
+    // SP7: Route/Tool populados também — só Section segue vazia)
     assert!(schema.contains("MEMBER_OF"), "{schema}");
     assert!(schema.contains("STEP_IN_PROCESS"), "{schema}");
+    for emitted in ["HANDLES_ROUTE", "HANDLES_TOOL", "FETCHES", "ENTRY_POINT_OF"] {
+        assert!(schema.contains(emitted), "falta {emitted}: {schema}");
+    }
     assert!(
-        schema.contains("Route: created in the DDL, EMPTY"),
-        "{schema}"
+        !schema.contains("Route: created in the DDL, EMPTY"),
+        "Route deixou de estar vazia no SP7: {schema}"
+    );
+    assert!(
+        schema.contains("Section: created in the DDL, EMPTY"),
+        "Section continua vazia (markdown não parseado): {schema}"
     );
     assert!(schema.contains("CodeRelation"), "{schema}");
 }

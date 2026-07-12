@@ -24,10 +24,13 @@ const EXPECTED_TOOLS: &[&str] = &[
     "trace",
     "list_repos",
     "detect_changes",
+    // SP7: superfície de API (routes/tools MCP)
+    "route_map",
+    "tool_map",
 ];
 
 #[test]
-fn mcp_stdio_is_pure_jsonrpc_with_all_seven_tools() {
+fn mcp_stdio_is_pure_jsonrpc_with_all_nine_tools() {
     let repo = tempfile::tempdir().unwrap();
     for f in ["a.py", "lib.ts", "comp.tsx", "app.js", "main.rs"] {
         std::fs::copy(fixture().join(f), repo.path().join(f)).unwrap();

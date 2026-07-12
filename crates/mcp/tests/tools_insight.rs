@@ -260,7 +260,7 @@ async fn insight_resources_list_and_detail() {
         .unwrap();
     assert!(missing.contains("not found"), "{missing}");
 
-    // schema atualizado: Community/Process populados, Route/Tool ainda vazios
+    // schema atualizado: Community/Process/Route/Tool populados (SP6+SP7)
     let schema = resources::schema_yaml();
     assert!(schema.contains("MEMBER_OF"), "{schema}");
     assert!(schema.contains("STEP_IN_PROCESS"), "{schema}");
@@ -273,11 +273,11 @@ async fn insight_resources_list_and_detail() {
         "{schema}"
     );
     assert!(
-        schema.contains("Route: created in the DDL, EMPTY"),
+        !schema.contains("Route: created in the DDL, EMPTY"),
         "{schema}"
     );
     assert!(
-        schema.contains("Tool: created in the DDL, EMPTY"),
+        !schema.contains("Tool: created in the DDL, EMPTY"),
         "{schema}"
     );
     // HAS_METHOD/HAS_PROPERTY são emitidos desde o hotfix de resolução

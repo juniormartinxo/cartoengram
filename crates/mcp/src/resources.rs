@@ -117,6 +117,14 @@ const TOOL_LINES: &[(&str, &str)] = &[
         "Git-diff impact — changed symbols, their direct callers and affected processes",
     ),
     (
+        "route_map",
+        "API routes — handlers, fetch() consumers and the processes they enter",
+    ),
+    (
+        "tool_map",
+        "MCP/RPC tool definitions — descriptions, handlers and their processes",
+    ),
+    (
         "cypher",
         "Raw graph queries — read the schema resource first",
     ),
@@ -496,8 +504,13 @@ pub fn schema_yaml() -> String {
         "  - Process: Execution flow trace — heuristicLabel, processType ('intra_community' \
          | 'cross_community'), stepCount, communities, entryPointId, terminalId"
             .to_string(),
-        "  - Route: created in the DDL, EMPTY (routes/tools land in a dedicated SP)".to_string(),
-        "  - Tool: created in the DDL, EMPTY (routes/tools land in a dedicated SP)".to_string(),
+        "  - Route: API route — id is the '(method, url)' identity ('GET /x' or just the \
+         URL for filesystem/method-agnostic routes), name is the URL; + method ('GET'..., \
+         '*' or null), handlerSymbolId"
+            .to_string(),
+        "  - Tool: MCP/RPC tool definition — id = name (globally deduped), description \
+         (≤200 chars)"
+            .to_string(),
         "  - Section: created in the DDL, EMPTY (markdown docs not parsed)".to_string(),
         String::new(),
         "relationship_table: All edges live in a single CodeRelation table — \
@@ -522,6 +535,19 @@ pub fn schema_yaml() -> String {
         "  - STEP_IN_PROCESS: Symbol is step N in a Process (r.step is 1-indexed, reason \
          'trace-detection')"
             .to_string(),
+        "  - HANDLES_ROUTE: File serves a Route (confidence 1.0, reason = detection source: \
+         'nextjs-filesystem-route' | 'expo-filesystem-route' | 'framework-route' | \
+         'decorator-<name>')"
+            .to_string(),
+        "  - HANDLES_TOOL: Handler symbol (or File) implements a Tool (confidence 1.0, \
+         reason 'tool-definition')"
+            .to_string(),
+        "  - FETCHES: File consumes a Route via fetch() (confidence 0.9, reason \
+         'fetch-url-match', '|fetches:N' appended when the file hits N>1 routes)"
+            .to_string(),
+        "  - ENTRY_POINT_OF: Route/Tool enters a Process (confidence 0.85, reason \
+         'route-handler-entry-point' | 'tool-handler-entry-point')"
+            .to_string(),
         String::new(),
         "example_queries:".to_string(),
         "  find_callers: |".to_string(),
@@ -541,8 +567,12 @@ pub fn schema_yaml() -> String {
         "    MATCH (s)-[r:CodeRelation {type: 'STEP_IN_PROCESS'}]->(p:Process)".to_string(),
         "    WHERE p.heuristicLabel = \"LoginFlow\"".to_string(),
         "    RETURN s.name, r.step ORDER BY r.step".to_string(),
+        "  route_consumers: |".to_string(),
+        "    MATCH (f:File)-[r:CodeRelation {type: 'FETCHES'}]->(rt:Route)".to_string(),
+        "    RETURN f.filePath, rt.name, rt.method".to_string(),
         String::new(),
-        "notes: \"No PDG layers in this index. Route/Tool populate in a dedicated SP. \
+        "notes: \"No PDG layers in this index. Response shapes/middleware are not \
+         extracted (route_map documents the omission). \
          IMPORTANT for raw Cypher: filter relationship type with an inline pattern \
          ({type: 'X'}) — never `r.type IN [...]` in WHERE (engine bug corrupts bindings).\""
             .to_string(),

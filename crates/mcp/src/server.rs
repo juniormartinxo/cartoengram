@@ -64,6 +64,14 @@ fn next_step_hint(tool: &str, repo: Option<&str>) -> String {
             "Use context({{uid: \"<uid>\"{repo_param}}}) on the changed symbols with most \
              callers; if staleness.isStale, re-run `cartoengram analyze` first."
         ),
+        "route_map" => format!(
+            "Use impact({{target: \"<handler symbol>\", direction: \"upstream\"{repo_param}}}) \
+             on a route handler to see its full blast radius."
+        ),
+        "tool_map" => format!(
+            "Use context({{name: \"<handler>\"{repo_param}}}) on a tool handler to see its \
+             categorized references."
+        ),
         _ => String::new(),
     };
     if body.is_empty() {
@@ -234,13 +242,57 @@ impl CartoServer {
     }
 
     #[tool(
+        description = "Show API route mappings: which files fetch which endpoints and which \
+        handler files serve them. Returns route entries {id, url, method (HTTP verb, '*' for \
+        method-agnostic, or null for filesystem routes), filePath, consumers (files with \
+        FETCHES edges, fetchCount when >1) and processes (execution flows entered via this \
+        route)}. A single match collapses to the object itself; multiple return \
+        {routes, total}. Response shapes and middleware chains are NOT extracted (out of \
+        scope in this version). Filter with `route` (URL substring). \
+        AFTER THIS: use impact() on a route handler for the blast radius."
+    )]
+    async fn route_map(
+        &self,
+        Parameters(args): Parameters<tools::route_map::RouteMapArgs>,
+    ) -> Result<CallToolResult, rmcp::ErrorData> {
+        let repo = args.repo.clone();
+        to_result(
+            "route_map",
+            repo.as_deref(),
+            tools::route_map::run(&self.mgr, args).await,
+        )
+    }
+
+    #[tool(
+        description = "Show MCP/RPC tool definitions: which tools are defined, where they \
+        are handled, and their descriptions. Detects @mcp.tool/@app.tool/@server.tool \
+        (Python), #[tool(description = ...)] rmcp attributes (Rust) and *tool* TS files \
+        with inputSchema. Returns {tools: [{name, description, filePath, handler? (symbol \
+        that implements it), processes (execution flows entered via this tool)}], total}. \
+        Filter with `tool` (name substring). \
+        AFTER THIS: use context() on a tool handler for its references."
+    )]
+    async fn tool_map(
+        &self,
+        Parameters(args): Parameters<tools::tool_map::ToolMapArgs>,
+    ) -> Result<CallToolResult, rmcp::ErrorData> {
+        let repo = args.repo.clone();
+        to_result(
+            "tool_map",
+            repo.as_deref(),
+            tools::tool_map::run(&self.mgr, args).await,
+        )
+    }
+
+    #[tool(
         description = "Execute a raw Cypher query against the code knowledge graph. \
         READ cartoengram://repo/{name}/schema first for tables/relationships. \
         All edges live in a single CodeRelation table with a `type` property \
         (CALLS, IMPORTS, EXTENDS, IMPLEMENTS, HAS_METHOD, MEMBER_OF, STEP_IN_PROCESS, \
-        ...); node tables carry id/name/filePath/startLine/endLine/content. \
-        Community/Process are populated (Leiden clusters + execution flows); Route/Tool \
-        tables exist in the DDL but are EMPTY (dedicated SP later). Filter relationship \
+        HANDLES_ROUTE, HANDLES_TOOL, FETCHES, ENTRY_POINT_OF, ...); node tables carry \
+        id/name/filePath/startLine/endLine/content. Community/Process are populated \
+        (Leiden clusters + execution flows) and Route/Tool too (API surface: routes, \
+        MCP tools, consumers). Filter relationship \
         type with an inline pattern ({type: 'X'}), never `r.type IN [...]` in WHERE. \
         The connection is read-only: writes are rejected. OUTPUT: {markdown, row_count}."
     )]
