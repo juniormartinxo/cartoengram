@@ -37,8 +37,18 @@ Estes afetam a QUALIDADE de `context`/`impact`/`trace`/`detect_changes` em qualq
 > MCP (`query.processes[]`, `context.processes[]`, `affected_processes`,
 > resources 8/10, `generate_map`), MEMBER_OF/STEP_IN_PROCESS persistidos.
 > Aceito 7/7 — ver [aceitação](../superpowers/specs/2026-07-11-sp6-aceitacao.md).
-> **Resta do M5:** Route/Tool (SP próprio, decidido no brainstorming SP6) e,
-> depois, `route_map`/`tool_map`/`api_impact`.
+>
+> **Atualização SP7 (2026-07-12):** M5 fica COMPLETO no núcleo — Route/Tool
+> populados (filesystem Next.js/Expo + decorators TS/Python/Django + Tools
+> TS/Python/Rust `#[tool]`), 4 arestas novas (HANDLES_ROUTE/HANDLES_TOOL/
+> FETCHES/ENTRY_POINT_OF), `route_map`/`tool_map` no MCP (9/17 tools nominal).
+> Aceito 5/5 — ver [aceitação](../superpowers/specs/2026-07-12-sp7-aceitacao.md).
+> **Débitos deixados explicitamente de fora do SP7** (registrados na spec §2 e
+> na aceitação): middleware chains, response shapes (`responseKeys`/
+> `errorKeys`), `accessedKeys` em consumers, fetch wrappers/templates/
+> auto-detecção/Expo-nav (só `fetch('/literal')` cru é coberto), `shape_check`/
+> `api_impact` (dependem de PDG/taint, fora da v1), PHP/Laravel/Spring/Blade
+> (linguagens não parseadas por cartoengram).
 
 ### 3.1 Granularidade dos clusters vs oráculo (novo, da aceitação SP6)
 
@@ -77,7 +87,10 @@ PDG/taint (`explain`, `pdg_query`, `--pdg`), groups/cross-repo/Contract Registry
 
 1. ~~**Hotfix-SP de resolução** (itens 1.1 + 1.2)~~ ✅ **FEITO (2026-07-11)** — com um bônus: bug do engine lbug (`r.type IN [...]` corrompe bindings no scan multi-pair) descoberto e contornado em `impact`/`trace`; ver [resultados](../superpowers/specs/2026-07-11-hotfix-resolucao-resultados.md).
 2. ~~**M5 núcleo** (communities + processes + cascata MCP)~~ ✅ **FEITO (2026-07-11, SP6)** — equivalência exata com o vendored no grafo real; ver [aceitação](../superpowers/specs/2026-07-11-sp6-aceitacao.md).
-3. **SP de Route/Tool** (fecha o M5) — detecção própria de routes/tools + ENTRY_POINT_OF, depois `route_map`/`tool_map`.
+3. ~~**SP de Route/Tool** (fecha o M5)~~ ✅ **FEITO (2026-07-12, SP7)** — routes/tools + ENTRY_POINT_OF + `route_map`/`tool_map`; ver [aceitação](../superpowers/specs/2026-07-12-sp7-aceitacao.md).
 4. **CLI wrappers + check** (ergonomia, custo baixo, pode ser feito junto com qualquer ciclo).
 5. **2.1 (descriptions)** se/quando o ranking precisar subir de 9/10 — também alimenta labels/descrições de communities.
 6. **1.x restantes** (densidade de resolução) — agora com efeito visível dobrado: melhora impact/trace E a granularidade dos clusters (§3.1).
+7. **Débitos de superfície do SP7** (§3, novo) — middleware/response shapes/
+   fetch wrappers/templates/`shape_check`/`api_impact` — só se algum caso de
+   uso real exigir.

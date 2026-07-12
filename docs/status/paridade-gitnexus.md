@@ -16,6 +16,15 @@
 > clusters/processes/cluster/{x}/process/{x}; prompt `generate_map`. As células
 > afetadas foram atualizadas. Route/Tool seguem vazios (SP próprio) — M5 fica
 > PARCIAL até lá.
+>
+> **Nota de revisão (2026-07-12, pós-SP7):** SP7 aceito (5/5 —
+> `2026-07-12-sp7-aceitacao.md`): Route/Tool populados (detecção
+> filesystem Next.js/Expo + decorators TS/Python/Django + Tools
+> TS/Python/Rust `#[tool]`), arestas HANDLES_ROUTE/HANDLES_TOOL/
+> FETCHES/ENTRY_POINT_OF, tools MCP `route_map`/`tool_map` (9 tools
+> públicas no total, 9/17 nominal). M5 fica COMPLETO no núcleo
+> (communities+processes+routes+tools). As células afetadas foram
+> atualizadas.
 
 ## Fontes verificadas
 
@@ -53,8 +62,12 @@ Por isso este relatório passa a separar:
 - **M3/SP4 aceito:** núcleo MCP v1 aceito.
 - **M4/SP5 aceito:** busca híbrida aceita, ainda com retorno centrado em `symbols[]`.
 - **M5/SP6 aceito (parcial no milestone):** communities + processes populados e
-  cascateados no MCP; Route/Tool ficam para um SP próprio.
-- **Gap principal remanescente:** Route/Tool, superfície CLI/produto fora do núcleo v1
+  cascateados no MCP.
+- **M5/SP7 aceito (completa o núcleo do milestone):** Route/Tool populados
+  (filesystem + decorators + Django + Tools TS/Python/Rust), 4 arestas novas
+  (HANDLES_ROUTE/HANDLES_TOOL/FETCHES/ENTRY_POINT_OF), `route_map`/`tool_map`
+  no MCP.
+- **Gap principal remanescente:** superfície CLI/produto fora do núcleo v1
   e os débitos de resolução (§1.x dos pontos abertos).
 
 ## Veredito executivo
@@ -67,10 +80,10 @@ A paridade se divide em três camadas:
 |---|---:|---|
 | CLI top-level | 4/23 comandos GitNexus, excluindo `help` | Baixa. Cartoengram tem CLI mínima: `analyze`, `query`, `list`, `mcp`. |
 | CLI direta de tools | 1/7 wrappers GitNexus | Baixa. Só `query` existe como comando direto; `context`, `impact`, `trace`, `cypher`, `detect-changes`, `check` não existem como CLI. |
-| MCP tools públicas | 7/17 tools GitNexus | Média nominal, boa para o núcleo v1. As 7 tools-alvo O4 existem. |
+| MCP tools públicas | 9/17 tools GitNexus | Média-boa nominal. As 7 tools-alvo O4 + `route_map`/`tool_map` (SP7) existem. |
 | MCP núcleo v1 | 7/7 | Alta nominal. O objetivo O4 da spec está coberto por nomes. |
 | Query híbrida | Boa no escopo M4/M5 | BM25 + semantic + RRF aceito; desde o SP6 o MCP também agrega `processes[]` (top 5 por soma de scores RRF). |
-| Produto GitNexus completo | Parcial baixo | Faltam setup/uninstall, HTTP server, web UI bridge, status/doctor/clean/remove, wiki, augment, publish, groups, PDG/taint, API impact, route/tool maps, rename. |
+| Produto GitNexus completo | Parcial baixo | Faltam setup/uninstall, HTTP server, web UI bridge, status/doctor/clean/remove, wiki, augment, publish, groups, PDG/taint, API impact (`shape_check`/`api_impact` seguem ausentes), rename. |
 
 ## Paridade CLI top-level
 
@@ -192,6 +205,8 @@ Registradas em `crates/mcp/src/server.rs`:
 | `context` | Visão 360 de símbolo: incoming/outgoing refs categorizadas. |
 | `trace` | Menor caminho entre dois símbolos sobre `CALLS` + `HAS_METHOD`. |
 | `cypher` | Query Cypher crua read-only, retorno `{ markdown, row_count }`. |
+| `route_map` | (SP7) Rotas HTTP com consumers (fetch literal) e processes; filtro por url/method; colapsa objeto único, mensagem em zero-match. |
+| `tool_map` | (SP7) Tools MCP detectadas (decorator/heurística/`#[tool]` Rust) com handler e processes; mesmo contrato de filtro/colapso do `route_map`. |
 
 Também existe prompt MCP `detect_impact`, mas isso não é tool pública.
 
@@ -211,8 +226,8 @@ Registradas em `gitnexus/src/mcp/tools.ts`:
 | `impact` | Sim | Parcial |
 | `explain` | Não | Ausente / PDG/taint fora da v1 |
 | `pdg_query` | Não | Ausente / PDG fora da v1 |
-| `route_map` | Não | Ausente / routes básicos ficam para M5 |
-| `tool_map` | Não | Ausente / tools básicos ficam para M5 |
+| `route_map` | Sim (SP7) | Boa — sem middleware/response shapes (degradação documentada) |
+| `tool_map` | Sim (SP7) | Boa — handler exato só no caminho decorator (heurística TS fica com fallback File) |
 | `shape_check` | Não | Ausente |
 | `api_impact` | Não | Ausente |
 | `group_list` | Não | Ausente / groups fora da v1 |
@@ -222,9 +237,11 @@ Registradas em `gitnexus/src/mcp/tools.ts`:
 Contagem:
 
 - GitNexus MCP: 17 tools.
-- Cartoengram MCP: 7 tools.
-- Paridade nominal: **7/17 = 41,2%**.
+- Cartoengram MCP: 9 tools.
+- Paridade nominal: **9/17 = 52,9%**.
 - Paridade do núcleo O4 da spec 001: **7/7 = 100% nominal**.
+- Comparação nominal validada em índice real (`gitnexus/` como corpus) na
+  aceitação SP7 — ver [2026-07-12-sp7-aceitacao.md](../superpowers/specs/2026-07-12-sp7-aceitacao.md) §1.
 
 O ponto relevante é que a spec 001 define o objetivo O4 como as 7 tools núcleo: `query`, `context`, `impact`, `cypher`, `trace`, `list_repos`, `detect_changes`. Esse objetivo foi aceito na SP4 em protocolo MCP real contra o índice do GitNexus.
 
@@ -302,7 +319,7 @@ CLI `cartoengram query` ainda retorna só símbolos.
 | Raw Cypher read-only | Sim | Sim | Boa |
 | Parâmetros preparados | Não (`statement` apenas) | Sim (`params`) | Gap |
 | Branch scope | Não | Sim | Gap |
-| Schema | Baseline com `CodeRelation` única; Community/Process POPULADOS (SP6); Route/Tool vazios; sem PDG | Schema completo com communities/processes/routes/tools e PDG quando indexado | Parcial-boa |
+| Schema | Baseline com `CodeRelation` única; Community/Process (SP6) e Route/Tool (SP7) POPULADOS; sem PDG | Schema completo com communities/processes/routes/tools e PDG quando indexado | Parcial-boa |
 | Output | `{ markdown, row_count }` | `{ markdown, row_count }` | Alta |
 
 ### `detect_changes`
@@ -325,8 +342,8 @@ CLI `cartoengram query` ainda retorna só símbolos.
 | `rename` | MCP | Ausente | Rename assistido está listado como não-objetivo v1. |
 | `explain` | MCP | Ausente | Depende de taint/PDG; fora da v1. |
 | `pdg_query` | MCP | Ausente | Depende de PDG; fora da v1. |
-| `route_map` | MCP | Ausente | Routes básicos chegam em M5, mas não necessariamente com a mesma tool. |
-| `tool_map` | MCP | Ausente | Tool detection básico chega em M5. |
+| `route_map` | MCP | Presente (SP7) | Sem middleware/response shapes (degradação documentada na descrição da tool). |
+| `tool_map` | MCP | Presente (SP7) | Handler exato só no caminho decorator; heurística TS usa fallback File. |
 | `shape_check` | MCP | Ausente | API consumer/response shape drift, não previsto na v1. |
 | `api_impact` | MCP | Ausente | Combina routes, shape_check e impact; depende de Route/consumer graph. |
 | `group_list` | MCP | Ausente | Groups cross-repo fora da v1. |
@@ -420,8 +437,8 @@ Contagem conceitual:
 |---|---|
 | `Community` | **Populada desde o SP6** (Leiden fiel; MEMBER_OF conf 1.0 reason `leiden-algorithm`). |
 | `Process` | **Populada desde o SP6** (STEP_IN_PROCESS com `step` real, reason `trace-detection`). |
-| `Route` | Tabela criada, vazia — SP próprio de routes/tools. |
-| `Tool` | Tabela criada, vazia — SP próprio de routes/tools. |
+| `Route` | **Populada desde o SP7** (filesystem Next.js/Expo + decorators TS/Python + Django; HANDLES_ROUTE conf 1.0, FETCHES conf 0.9, ENTRY_POINT_OF conf 0.85). |
+| `Tool` | **Populada desde o SP7** (decorators TS/Python + heurística TS-regex + `#[tool]` Rust; HANDLES_TOOL conf 1.0). |
 | `Section` | Tabela criada, markdown docs não parseados. |
 | `HAS_METHOD` / `HAS_PROPERTY` | **Emitidos desde o hotfix de resolução de 2026-07-11** (span-containment + impl_blocks; 1.636/385 no GitNexus atual). |
 | PDG/BasicBlock/CFG/CDG/REACHING_DEF | Ausente; fora da v1. |
@@ -440,7 +457,8 @@ GitNexus é produto completo com:
 - Indexação com injeção de contexto em arquivos do repo.
 - Busca agrupada por processos.
 - Communities/clusters/processes.
-- Routes/tools/API impact.
+- Routes/tools básicos.
+- API impact (`shape_check`/`api_impact`).
 - PDG/taint.
 - Groups/cross-repo/Contract Registry.
 - Wiki, publish, augment e eval server.
@@ -478,7 +496,7 @@ Por design, Cartoengram não tenta portar imediatamente:
 | M2 | Resolução imports/scope/herança/CALLS cross-file | Implementado em SP3 + hotfixes | Parcial contra oráculo; SP4 registrou lacunas como re-export nomeado. |
 | M3 | MCP server com 7 tools núcleo + staleness | SP4 aceito 5/5; 7/7 tools por protocolo real | Alta para núcleo O4. |
 | M4 | Busca híbrida + embeddings + RRF | SP5 aceito 5/5; critério M4 aprovado com 9/10 no top-5 | Boa no mecanismo base. |
-| M5 | Communities/processes/routes/tools básicos | SP6 aceito 7/7: communities (equivalência EXATA com o vendored no grafo real) + processes + cascata MCP completa. Routes/tools pendentes (SP próprio). | Parcial-boa: 2 de 4 camadas populadas, as 2 principais. |
+| M5 | Communities/processes/routes/tools básicos | SP6 aceito 7/7 (communities + processes + cascata MCP) e SP7 aceito 5/5 (routes/tools + 4 arestas + `route_map`/`tool_map`) — [2026-07-12-sp7-aceitacao.md](../superpowers/specs/2026-07-12-sp7-aceitacao.md). | Boa: as 4 camadas do milestone populadas. |
 
 ## Priorização sugerida para paridade
 
@@ -507,13 +525,14 @@ Depois dos wrappers acima, priorizar:
 
 ### Se o objetivo é paridade semântica de produto
 
-Restante do M5 (1-3 feitos no SP6):
+M5 completo no núcleo (1-5 feitos no SP6/SP7):
 
 1. ~~Emitir `Community`~~ — SP6.
 2. ~~Emitir `Process`~~ — SP6.
 3. ~~`query` agrupar por processo~~ — SP6 (`processes[]` aditivo).
-4. Emitir `Route` e `Tool` (SP próprio, já decidido no brainstorming SP6).
-5. Depois disso, considerar `route_map`, `tool_map` e `api_impact`.
+4. ~~Emitir `Route` e `Tool`~~ — SP7.
+5. ~~`route_map`, `tool_map`~~ — SP7. `api_impact`/`shape_check` seguem fora
+   (dependem de PDG/taint, fora da v1 — ver §Itens fora da v1).
 
 ### Itens que devem permanecer fora da v1 salvo mudança explícita de escopo
 
@@ -547,7 +566,8 @@ Restante do M5 (1-3 feitos no SP6):
 | Checks | `check` | Nenhum | Ausente |
 | Mutação assistida | `rename` | Nenhum | Ausente |
 | PDG/taint | `explain`, `pdg_query` | Nenhum | Fora da v1 |
-| API/routes/tools | `route_map`, `tool_map`, `shape_check`, `api_impact` | Nenhum | M5 ou futuro |
+| Routes/tools | `route_map`, `tool_map` | `route_map`, `tool_map` (SP7) | Pequeno: sem middleware/response shapes |
+| API impact | `shape_check`, `api_impact` | Nenhum | Fora da v1 (depende de PDG/taint) |
 | Groups | `group_list`, `group_sync` | Nenhum | Fora da v1 |
 
 ## Riscos de interpretar a paridade errado
@@ -556,7 +576,7 @@ Restante do M5 (1-3 feitos no SP6):
 2. **Contar nomes como paridade funcional.** As 7 tools núcleo existem, mas GitNexus tem payloads mais ricos, especialmente processos, branch scope, group mode e PDG.
 3. **Subir de 7/7 tools para paridade funcional completa.** SP5 fechou o ranking híbrido e SP6 os processos, mas ainda faltam group mode, branch scope e PDG nos payloads do GitNexus.
 4. **Ignorar o posicionamento de produto.** A spec declara sucessor independente, então divergências podem ser corretas se registradas.
-5. **Assumir que tabelas vazias equivalem a feature.** Vale hoje para `Route` e `Tool` (DDL sem população); `Community` e `Process` deixaram esta lista no SP6.
+5. **Assumir que tabelas vazias equivalem a feature.** `Community`/`Process` (SP6) e `Route`/`Tool` (SP7) deixaram esta lista; só `Section` (markdown) segue vazia hoje.
 6. **Confundir paridade de superfície com cobertura do grafo.** Duas tools com o mesmo nome e o mesmo shape de payload podem divergir na cobertura do grafo subjacente. Caso concreto: o `impact` do Cartoengram tem contrato equivalente, mas o re-export NOMEADO não resolvido (aceitação SP4) faz símbolos como `checkStaleness` aparecerem com zero callers — um falso-negativo silencioso que nenhuma matriz de superfície captura. Essa dimensão de profundidade está rastreada em [pontos-abertos-pos-sp5.md](pontos-abertos-pos-sp5.md) §1, documento complementar a este relatório.
 
 ## Resumo final
@@ -568,7 +588,8 @@ A leitura mais precisa é:
 - **Não é drop-in replacement do GitNexus.**
 - **É um sucessor independente com paridade intencional por milestones.**
 - **SP5/M4 foi atingido:** busca híbrida qualitativamente comparável ao GitNexus, com critério aceito em 9/10 queries.
-- **SP6 (núcleo do M5) foi atingido:** communities com equivalência EXATA ao vendored no grafo real, processes com cap dinâmico fiel, cascata completa no MCP (tools + 8/10 resources + generate_map).
-- **O maior gap funcional restante:** Route/Tool (SP próprio) e a densidade de resolução de CALLS (que limita o tamanho dos clusters — ver aceitação SP6 §4).
+- **SP6 (núcleo do M5, parte 1) foi atingido:** communities com equivalência EXATA ao vendored no grafo real, processes com cap dinâmico fiel, cascata completa no MCP (tools + 8/10 resources + generate_map).
+- **SP7 (núcleo do M5, parte 2) foi atingido:** Route/Tool populados (filesystem + decorators + Django + Tools TS/Python/Rust), 4 arestas novas de superfície, `route_map`/`tool_map` validados em protocolo MCP real e em índice real do GitNexus — ver [aceitação SP7](../superpowers/specs/2026-07-12-sp7-aceitacao.md).
+- **O maior gap funcional restante:** a densidade de resolução de CALLS (que limita o tamanho dos clusters — ver aceitação SP6 §4) e os débitos de superfície registrados em [pontos-abertos-pos-sp5.md](pontos-abertos-pos-sp5.md) §3 (middleware, response shapes, fetch wrappers/templates).
 - **O maior gap ergonômico é CLI wrappers:** comandos diretos para as tools MCP já existentes.
 - **A dimensão de profundidade** (cobertura de resolução do grafo — risco nº 6) está rastreada em [pontos-abertos-pos-sp5.md](pontos-abertos-pos-sp5.md).
