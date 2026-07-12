@@ -357,6 +357,7 @@ dependencies = [
  "hashbrown 0.15.5",
  "ignore",
  "rayon",
+ "regex",
  "serde",
  "serde_json",
  "streaming-iterator",

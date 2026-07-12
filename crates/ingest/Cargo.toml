@@ -11,6 +11,7 @@ cartoengram-graph = { workspace = true }
 anyhow = { workspace = true }
 hashbrown = { workspace = true }
 ignore = { workspace = true }
+regex = { workspace = true }
 rayon = { workspace = true }
 serde = { workspace = true }
 tree-sitter = { workspace = true }

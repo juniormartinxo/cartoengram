@@ -9,6 +9,7 @@ mod resolve;
 mod scan;
 mod scopes;
 mod structure;
+pub mod surface;
 
 pub use build::build_graph;
 pub use imports::finalize::{ImportGraphOutput, finalize_imports};
