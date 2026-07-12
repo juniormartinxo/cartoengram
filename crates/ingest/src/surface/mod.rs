@@ -5,12 +5,15 @@
 //! (method, handlerSymbolId, description) que o `Node` compacto não comporta.
 
 mod decorators;
+mod django;
 mod expo;
 mod fastapi;
 mod nextjs;
 mod route_path;
+mod tools_defs;
 
 pub use decorators::{DecoratorRoute, ROUTE_DECORATOR_NAMES, add_decorator_routes, decorator_routes};
+pub use django::{DjangoRoute, FileReader, discover_django_root_urls, extract_django_routes};
 pub use expo::{expo_app_paths, expo_file_to_route_url};
 pub use fastapi::{
     FastapiBindings, RouterConstructorPrefix, RouterImport, RouterInclude, RouterModuleAlias,
@@ -18,6 +21,7 @@ pub use fastapi::{
 };
 pub use nextjs::{nextjs_file_to_route_url, normalize_fetch_url};
 pub use route_path::{normalize_extracted_route_path, normalize_route_method, route_node_key};
+pub use tools_defs::{HandlerDef, decorator_tool_defs, detect_tools, ts_heuristic_tool_defs};
 
 /// Uma rota detectada. Identidade = `route_node_key(method, url)` (#2289 do
 /// oráculo): `GET /x` e `POST /x` são DOIS nodes; rota duplicada (mesma
