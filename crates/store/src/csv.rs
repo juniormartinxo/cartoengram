@@ -172,6 +172,118 @@ pub(crate) fn write_insight_csvs(
     Ok((node_csvs, rel_csvs))
 }
 
+/// CSVs da superfície (SP7): Route.csv/Tool.csv + rel CSVs de
+/// HANDLES_ROUTE/HANDLES_TOOL/FETCHES/ENTRY_POINT_OF agrupados por par
+/// (tabela do source, tabela do target) — mesmo formato do insight.
+/// startLine/endLine/content ficam vazios (Route/Tool não têm span).
+pub(crate) fn write_surface_csvs(
+    rows: &crate::surface::SurfaceRows,
+    out_dir: &Path,
+) -> anyhow::Result<(
+    Vec<(String, PathBuf, u64)>,
+    Vec<(String, String, PathBuf, u64)>,
+)> {
+    let mut node_csvs = Vec::new();
+    let mut rel_csvs = Vec::new();
+
+    if !rows.routes.is_empty() {
+        let path = out_dir.join("Route.csv");
+        let mut w = BufWriter::new(File::create(&path)?);
+        for r in &rows.routes {
+            // DDL: id, name, filePath, startLine, endLine, content,
+            // description, method, handlerSymbolId
+            writeln!(
+                w,
+                "{},{},{},{},{},{},{},{},{}",
+                csv_field(&r.id),
+                csv_field(&r.url),
+                csv_field(&r.file_path),
+                "",
+                "",
+                csv_field(""),
+                csv_field(""),
+                csv_field(r.method.as_deref().unwrap_or("")),
+                csv_field(r.handler_symbol_id.as_deref().unwrap_or("")),
+            )?;
+        }
+        w.flush()?;
+        node_csvs.push(("Route".to_string(), path, rows.routes.len() as u64));
+    }
+
+    if !rows.tools.is_empty() {
+        let path = out_dir.join("Tool.csv");
+        let mut w = BufWriter::new(File::create(&path)?);
+        for t in &rows.tools {
+            // DDL: id, name, filePath, startLine, endLine, content, description
+            writeln!(
+                w,
+                "{},{},{},{},{},{},{}",
+                csv_field(&t.name),
+                csv_field(&t.name),
+                csv_field(&t.file_path),
+                "",
+                "",
+                csv_field(""),
+                csv_field(&t.description),
+            )?;
+        }
+        w.flush()?;
+        node_csvs.push(("Tool".to_string(), path, rows.tools.len() as u64));
+    }
+
+    // rels agrupados por (tabela do source, tabela do target); a tabela do
+    // source de HANDLES_TOOL sai do prefixo do uid (File ou símbolo).
+    let table_of = |uid: &str| uid.split(':').next().unwrap_or("").to_string();
+    let mut groups: HashMap<(String, &'static str), Vec<String>> = HashMap::new();
+    let push = |groups: &mut HashMap<(String, &'static str), Vec<String>>,
+                    from_table: String,
+                    to_table: &'static str,
+                    e: &crate::surface::SurfaceEdgeRow,
+                    ty: &str,
+                    conf: &str| {
+        let line = format!(
+            "{},{},{},{},{},{}",
+            csv_field(&e.from_uid),
+            csv_field(&e.to_id),
+            csv_field(ty),
+            csv_field(conf),
+            csv_field(&e.reason),
+            csv_field(""),
+        );
+        groups.entry((from_table, to_table)).or_default().push(line);
+    };
+    for e in &rows.handles_route {
+        push(&mut groups, "File".to_string(), "Route", e, "HANDLES_ROUTE", "1.00");
+    }
+    for e in &rows.handles_tool {
+        push(&mut groups, table_of(&e.from_uid), "Tool", e, "HANDLES_TOOL", "1.00");
+    }
+    for e in &rows.fetches {
+        push(&mut groups, "File".to_string(), "Route", e, "FETCHES", "0.90");
+    }
+    for e in &rows.entry_points_route {
+        push(&mut groups, "Route".to_string(), "Process", e, "ENTRY_POINT_OF", "0.85");
+    }
+    for e in &rows.entry_points_tool {
+        push(&mut groups, "Tool".to_string(), "Process", e, "ENTRY_POINT_OF", "0.85");
+    }
+    let mut keys: Vec<_> = groups.keys().cloned().collect();
+    keys.sort(); // determinismo dos CSVs
+    for key in keys {
+        let lines = &groups[&key];
+        let (from, to) = &key;
+        let path = out_dir.join(format!("rel_surface_{from}_{to}.csv"));
+        let mut w = BufWriter::new(File::create(&path)?);
+        for line in lines {
+            writeln!(w, "{line}")?;
+        }
+        w.flush()?;
+        rel_csvs.push((from.clone(), (*to).to_string(), path, lines.len() as u64));
+    }
+
+    Ok((node_csvs, rel_csvs))
+}
+
 /// Span 1-based inclusivo `[start, end]`; sempre sem `\n` final (satura em
 /// `end` além da última linha). Pública desde o SP5 — a fase de embeddings do
 /// CLI fatia os mesmos spans dos símbolos.

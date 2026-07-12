@@ -59,6 +59,7 @@ fn persist_carries_insight_through_the_swap() {
             registry_dir: home.path().to_path_buf(),
             embeddings: vec![],
             insight: Some(insight),
+            surface: None,
             fail_before_swap: false,
         },
     )

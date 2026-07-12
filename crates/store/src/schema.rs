@@ -124,7 +124,16 @@ pub static NODE_TABLE_DDL: LazyLock<Vec<(&'static str, String)>> = LazyLock::new
              stepCount INT32, communities STRING[], entryPointId STRING, \
              terminalId STRING, PRIMARY KEY (id)",
         ),
-        t("Route", CODE_ELEMENT_COLS),
+        // SP7: Route ganha as colunas próprias do oráculo (method da
+        // identidade #2289 e handlerSymbolId do resolvedor de handler);
+        // Tool usa as colunas base (description já existe em
+        // CODE_ELEMENT_COLS).
+        t(
+            "Route",
+            "id STRING, name STRING, filePath STRING, startLine INT64, endLine INT64, \
+             content STRING, description STRING, method STRING, handlerSymbolId STRING, \
+             PRIMARY KEY (id)",
+        ),
         t("Tool", CODE_ELEMENT_COLS),
         t("Section", CODE_ELEMENT_COLS),
         // SP5: vetores da busca semântica (espelha o CodeEmbedding do oráculo).
@@ -167,6 +176,13 @@ static REL_PAIRS: LazyLock<Vec<(&'static str, &'static str)>> = LazyLock::new(||
         pairs.push((s, "Route"));
         pairs.push((s, "Tool"));
     }
+    // SP7 (surface): HANDLES_ROUTE/FETCHES (File→Route), HANDLES_TOOL
+    // File→Tool (a variante símbolo→Tool já existe acima) e ENTRY_POINT_OF
+    // (Route/Tool→Process).
+    pairs.push(("File", "Route"));
+    pairs.push(("File", "Tool"));
+    pairs.push(("Route", "Process"));
+    pairs.push(("Tool", "Process"));
     pairs
 });
 

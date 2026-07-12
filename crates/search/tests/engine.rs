@@ -26,6 +26,7 @@ fn persist_fixture(embeddings: Vec<EmbeddingRow>) -> (tempfile::TempDir, PathBuf
             registry_dir: home.path().to_path_buf(),
             embeddings,
             insight: None,
+            surface: None,
             fail_before_swap: false,
         },
     )

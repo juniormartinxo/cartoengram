@@ -1,6 +1,6 @@
 use anyhow::Context;
 use cartoengram_graph::write_jsonl;
-use cartoengram_ingest::{AnalyzeOptions, AnalyzeReport, analyze};
+use cartoengram_ingest::{AnalyzeOptions, AnalyzeReport, analyze_full};
 use cartoengram_store::{
     PersistContext, PersistStats, RegistryEntry, git_head, list_repos, persist, registry_dir,
 };
@@ -154,12 +154,117 @@ struct InsightSummary {
 /// Fase de insight (SP6, default ON): communities (Leiden) + processes sobre
 /// o grafo em memória, com conversão NodeId→uid para as rows do persist —
 /// que as grava no mesmo atomic swap.
+/// Converte o SurfaceResult do ingest nas entradas neutras do insight
+/// (rota → key da identidade; tool → nome) p/ o two-tier do ENTRY_POINT_OF.
+fn surface_inputs(
+    surface: &cartoengram_ingest::surface::SurfaceResult,
+) -> cartoengram_insight::SurfaceInputs {
+    cartoengram_insight::SurfaceInputs {
+        routes: surface
+            .routes
+            .iter()
+            .map(|r| cartoengram_insight::SurfaceEntry {
+                key: r.key(),
+                handler_uid: r.handler_symbol_id.clone(),
+                file_path: r.file_path.clone(),
+            })
+            .collect(),
+        tools: surface
+            .tools
+            .iter()
+            .map(|t| cartoengram_insight::SurfaceEntry {
+                key: t.name.clone(),
+                handler_uid: t.handler_uid.clone(),
+                file_path: t.file_path.clone(),
+            })
+            .collect(),
+    }
+}
+
+/// Converte SurfaceResult + ENTRY_POINT_OF do insight nas rows do persist
+/// (reasons prontos: source da rota, tool-definition,
+/// fetch-url-match[|fetches:N], *-handler-entry-point).
+fn surface_rows(
+    surface: &cartoengram_ingest::surface::SurfaceResult,
+    entry_points: &[cartoengram_insight::EntryPointRow],
+) -> cartoengram_store::SurfaceRows {
+    let edge = |from: &str, to: &str, reason: &str| cartoengram_store::SurfaceEdgeRow {
+        from_uid: from.to_string(),
+        to_id: to.to_string(),
+        reason: reason.to_string(),
+    };
+    let mut rows = cartoengram_store::SurfaceRows {
+        routes: surface
+            .routes
+            .iter()
+            .map(|r| cartoengram_store::RouteNodeRow {
+                id: r.key(),
+                url: r.url.clone(),
+                file_path: r.file_path.clone(),
+                method: r.method.clone(),
+                handler_symbol_id: r.handler_symbol_id.clone(),
+            })
+            .collect(),
+        tools: surface
+            .tools
+            .iter()
+            .map(|t| cartoengram_store::ToolNodeRow {
+                name: t.name.clone(),
+                file_path: t.file_path.clone(),
+                description: t.description.clone(),
+            })
+            .collect(),
+        handles_route: surface
+            .handles_route
+            .iter()
+            .map(|e| edge(&e.from_uid, &e.to_key, &e.reason))
+            .collect(),
+        handles_tool: surface
+            .handles_tool
+            .iter()
+            .map(|e| edge(&e.from_uid, &e.to_key, &e.reason))
+            .collect(),
+        fetches: surface
+            .fetches
+            .iter()
+            .map(|f| {
+                let reason = if f.fetch_count > 1 {
+                    format!("fetch-url-match|fetches:{}", f.fetch_count)
+                } else {
+                    "fetch-url-match".to_string()
+                };
+                edge(&format!("File:{}", f.file_path), &f.route_key, &reason)
+            })
+            .collect(),
+        entry_points_route: Vec::new(),
+        entry_points_tool: Vec::new(),
+    };
+    for ep in entry_points {
+        match ep.kind {
+            cartoengram_insight::EntryKind::Route => rows.entry_points_route.push(edge(
+                &ep.source_key,
+                &ep.process_id,
+                cartoengram_insight::REASON_ROUTE_ENTRY,
+            )),
+            cartoengram_insight::EntryKind::Tool => rows.entry_points_tool.push(edge(
+                &ep.source_key,
+                &ep.process_id,
+                cartoengram_insight::REASON_TOOL_ENTRY,
+            )),
+        }
+    }
+    rows
+}
+
 fn insight_phase(
     graph: &cartoengram_graph::KnowledgeGraph,
-) -> (cartoengram_store::InsightRows, InsightSummary) {
-    // Surface vazio até o T6 do SP7 ligar detect_surface na fase do CLI
-    // (sem surface ⇒ nenhum ENTRY_POINT_OF, comportamento SP6 preservado).
-    let result = cartoengram_insight::detect(graph, &Default::default());
+    surface: &cartoengram_ingest::surface::SurfaceResult,
+) -> (
+    cartoengram_store::InsightRows,
+    cartoengram_store::SurfaceRows,
+    InsightSummary,
+) {
+    let result = cartoengram_insight::detect(graph, &surface_inputs(surface));
     let strings = graph.strings();
     let uid_of = |id: cartoengram_graph::NodeId| strings.get(graph.node(id).uid).to_string();
     let summary = InsightSummary {
@@ -207,7 +312,8 @@ fn insight_phase(
             .map(|s| (uid_of(s.node), s.process_id.clone(), s.step))
             .collect(),
     };
-    (rows, summary)
+    let srows = surface_rows(surface, &result.entry_points);
+    (rows, srows, summary)
 }
 
 /// Resultado da fase de embeddings do analyze (spec SP5 §5.2).
@@ -437,7 +543,7 @@ fn run() -> anyhow::Result<()> {
                 max_file_size,
                 threads,
             };
-            let (graph, report) = analyze(&path, &opts)?;
+            let (graph, report, artifacts) = analyze_full(&path, &opts)?;
             if let Some(dir) = &out {
                 std::fs::create_dir_all(dir)
                     .with_context(|| format!("criando --out {}", dir.display()))?;
@@ -471,8 +577,16 @@ fn run() -> anyhow::Result<()> {
             )
             .context("fase de embeddings")?;
 
+            // Fase surface (SP7, default ON): routes/tools/consumers a
+            // partir dos artefatos do parse + leitura sob demanda (Django/
+            // FastAPI/heurística TS).
             let t = Instant::now();
-            let (insight_rows, insight) = insight_phase(&graph);
+            let read = |p: &str| std::fs::read_to_string(repo_root.join(p)).ok();
+            let surface = cartoengram_ingest::surface::detect_surface(&artifacts, &graph, &read);
+            let surface_ms = t.elapsed().as_millis() as u64;
+
+            let t = Instant::now();
+            let (insight_rows, surface_rows, insight) = insight_phase(&graph, &surface);
             let insight_ms = t.elapsed().as_millis() as u64;
 
             let ctx = PersistContext {
@@ -482,6 +596,7 @@ fn run() -> anyhow::Result<()> {
                 registry_dir: registry_dir(),
                 embeddings: embed.rows,
                 insight: Some(insight_rows),
+                surface: Some(surface_rows),
                 fail_before_swap: false,
                 repo_root,
             };
@@ -511,6 +626,12 @@ fn run() -> anyhow::Result<()> {
                         "modularity": insight.modularity,
                     },
                     "insight_ms": insight_ms,
+                    "surface": {
+                        "routes": surface.routes.len(),
+                        "tools": surface.tools.len(),
+                        "fetch_edges": surface.fetches.len(),
+                    },
+                    "surface_ms": surface_ms,
                 });
                 if embed.model_used {
                     payload["model"] = serde_json::json!("snowflake-arctic-embed-xs");
@@ -534,6 +655,13 @@ fn run() -> anyhow::Result<()> {
                     insight.entry_points,
                     insight.modularity,
                     insight_ms
+                );
+                println!(
+                    "surface: routes={} tools={} fetch_edges={} surface_ms={}",
+                    surface.routes.len(),
+                    surface.tools.len(),
+                    surface.fetches.len(),
+                    surface_ms
                 );
             }
         }

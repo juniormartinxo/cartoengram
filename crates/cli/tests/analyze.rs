@@ -124,6 +124,71 @@ fn analyze_reports_insight_and_persists_it() {
 }
 
 #[test]
+fn analyze_reports_surface_and_persists_it() {
+    // SP7 T6: a fase de surface roda por padrão e o report traz o bloco
+    // `surface {routes, tools, fetch_edges}` + `surface_ms`; as rows
+    // atravessam o persist (contadores surface_* do PersistStats).
+    let repo = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(repo.path().join("app/api/users")).unwrap();
+    std::fs::write(
+        repo.path().join("app/api/users/route.ts"),
+        "export function GET() { return Response.json([]); }\n",
+    )
+    .unwrap();
+    std::fs::write(
+        repo.path().join("consumer.ts"),
+        "export function load() { return fetch('/api/users'); }\n",
+    )
+    .unwrap();
+    std::fs::write(
+        repo.path().join("backend_app.py"),
+        "@app.route('/hello')\ndef hello():\n    return 'hi'\n",
+    )
+    .unwrap();
+    std::fs::create_dir_all(repo.path().join("src/mcp")).unwrap();
+    std::fs::write(
+        repo.path().join("src/mcp/tools.ts"),
+        "export const TOOLS = [{ name: 'query_codebase', description: 'Busca', inputSchema: {} }];\n",
+    )
+    .unwrap();
+
+    let home = tempfile::tempdir().unwrap();
+    let out = bin()
+        .env("CARTOENGRAM_HOME", home.path())
+        .arg("analyze")
+        .arg(repo.path())
+        .arg("--json")
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let v: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    let surface = &v["surface"];
+    assert_eq!(surface["routes"].as_u64(), Some(2), "{v}");
+    assert_eq!(surface["tools"].as_u64(), Some(1), "{v}");
+    assert_eq!(surface["fetch_edges"].as_u64(), Some(1), "{v}");
+    v["surface_ms"].as_u64().expect("surface_ms presente");
+    assert_eq!(v["db"]["surface_nodes_copied"].as_u64(), Some(3), "{v}");
+    // 2 HANDLES_ROUTE + 1 HANDLES_TOOL + 1 FETCHES (ENTRY_POINT_OF depende
+    // de processo real — este repo mínimo não tem cadeia de 3 calls).
+    assert_eq!(v["db"]["surface_edges_copied"].as_u64(), Some(4), "{v}");
+
+    // report texto também menciona o bloco
+    let out = bin()
+        .env("CARTOENGRAM_HOME", home.path())
+        .arg("analyze")
+        .arg(repo.path())
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(text.contains("surface: routes=2 tools=1 fetch_edges=1"), "{text}");
+}
+
+#[test]
 fn out_dir_is_deterministic_across_runs_and_threads() {
     let repo = copy_fixture();
     let home = tempfile::tempdir().unwrap();

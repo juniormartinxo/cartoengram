@@ -7,9 +7,11 @@ mod meta; // Task 4
 mod read; // SP4 Task 2
 mod registry; // Task 4
 mod schema; // Task 2
+mod surface; // SP7
 
 pub use csv::{CsvOutput, slice_lines, write_all_csvs};
 pub use insight::{CommunityNodeRow, InsightRows, ProcessNodeRow};
+pub use surface::{RouteNodeRow, SurfaceEdgeRow, SurfaceRows, ToolNodeRow};
 pub use lbug_store::{
     BUFFER_POOL_SIZE_BYTES, GraphStore, LbugStore, MAX_NUM_THREADS, PersistContext, PersistStats,
     persist,

@@ -33,6 +33,9 @@ pub struct PersistContext {
     /// SP6: Community/Process + MEMBER_OF/STEP_IN_PROCESS (canal paralelo,
     /// mesmo padrão dos embeddings). `None` = tabelas ficam vazias.
     pub insight: Option<crate::insight::InsightRows>,
+    /// SP7: Route/Tool + HANDLES_ROUTE/HANDLES_TOOL/FETCHES/ENTRY_POINT_OF
+    /// (canal paralelo, mesmo padrão do insight). `None` = tabelas vazias.
+    pub surface: Option<crate::surface::SurfaceRows>,
     /// Gancho de teste: força a falha logo após o close explícito do DB e
     /// ANTES do swap, para provar que um erro tardio nunca corrompe o índice
     /// anterior (spec §7). Não é destinado a uso em produção.
@@ -51,6 +54,10 @@ pub struct PersistStats {
     /// SP6: nós Community+Process e arestas MEMBER_OF+STEP_IN_PROCESS.
     pub insight_nodes_copied: u64,
     pub insight_edges_copied: u64,
+    /// SP7: nós Route+Tool e arestas HANDLES_ROUTE/HANDLES_TOOL/FETCHES/
+    /// ENTRY_POINT_OF.
+    pub surface_nodes_copied: u64,
+    pub surface_edges_copied: u64,
     pub db_bytes: u64,
     pub csv_bytes: u64,
 }
@@ -290,6 +297,34 @@ pub fn persist(graph: &KnowledgeGraph, ctx: &PersistContext) -> Result<PersistSt
         }
     }
 
+    // SP7: Route/Tool + arestas de superfície no mesmo fluxo.
+    let mut surface_nodes_copied = 0u64;
+    let mut surface_edges_copied = 0u64;
+    if let Some(rows) = ctx.surface.as_ref().filter(|r| !r.is_empty()) {
+        let (node_csvs, rel_csvs) = crate::csv::write_surface_csvs(rows, &csv_dir)?;
+        for (table, path, n) in &node_csvs {
+            conn.query(&format!(
+                "COPY `{table}` FROM '{}' (PARALLEL=FALSE)",
+                escape_cypher_path(path)
+            ))
+            .with_context(|| format!("COPY `{table}` (surface) FROM '{}'", path.display()))?;
+            surface_nodes_copied += n;
+        }
+        for (from, to, path, n) in &rel_csvs {
+            conn.query(&format!(
+                "COPY `CodeRelation` FROM '{}' (FROM='{from}', TO='{to}', PARALLEL=FALSE)",
+                escape_cypher_path(path)
+            ))
+            .with_context(|| {
+                format!(
+                    "COPY CodeRelation surface ({from}->{to}) FROM '{}'",
+                    path.display()
+                )
+            })?;
+            surface_edges_copied += n;
+        }
+    }
+
     // SP5: vetores da busca semântica no mesmo fluxo (CSV → COPY → swap).
     let mut embeddings_copied = 0u64;
     if !ctx.embeddings.is_empty() {
@@ -376,6 +411,8 @@ pub fn persist(graph: &KnowledgeGraph, ctx: &PersistContext) -> Result<PersistSt
         embeddings_copied,
         insight_nodes_copied,
         insight_edges_copied,
+        surface_nodes_copied,
+        surface_edges_copied,
         edges_copied,
         db_bytes,
         csv_bytes: csv_out.csv_bytes,
@@ -442,6 +479,7 @@ mod buffer_pool_regression_tests {
             registry_dir: home.path().to_path_buf(),
             embeddings: vec![],
             insight: None,
+            surface: None,
             fail_before_swap: false,
         };
         let stats = persist(&graph, &ctx).expect(

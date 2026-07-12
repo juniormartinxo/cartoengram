@@ -80,6 +80,7 @@ pub fn index_repo(root: &Path, registry: &Path, name: &str) {
             registry_dir: registry.to_path_buf(),
             embeddings: vec![],
             insight: Some(insight),
+            surface: None,
             fail_before_swap: false,
         },
     )
@@ -142,6 +143,7 @@ pub fn index_repo_embedded(root: &Path, registry: &Path, name: &str) {
             registry_dir: registry.to_path_buf(),
             embeddings: rows,
             insight: None,
+            surface: None,
             fail_before_swap: false,
         },
     )

@@ -251,6 +251,7 @@ async fn impact_with_multiple_distinct_callers_counts_all() {
             registry_dir: registry.clone(),
             embeddings: vec![],
             insight: None,
+            surface: None,
             fail_before_swap: false,
         },
     )

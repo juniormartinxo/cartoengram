@@ -28,6 +28,7 @@ fn persisted_index() -> (tempfile::TempDir, PathBuf) {
             registry_dir: home.path().to_path_buf(),
             embeddings: vec![],
             insight: None,
+            surface: None,
             fail_before_swap: false,
         },
     )
@@ -149,6 +150,7 @@ fn persist_carries_embeddings_through_the_swap() {
             registry_dir: home.path().to_path_buf(),
             embeddings: rows,
             insight: None,
+            surface: None,
             fail_before_swap: false,
         },
     )
