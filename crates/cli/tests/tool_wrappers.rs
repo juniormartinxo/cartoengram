@@ -6,6 +6,7 @@
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
+use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 fn fixture() -> PathBuf {
@@ -374,6 +375,37 @@ fn mcp_payload(home: &Path, cwd: &Path, tool: &str, args: serde_json::Value) -> 
         .unwrap();
     let mut stdin = child.stdin.take().unwrap();
     let stdout = child.stdout.take().unwrap();
+    let stderr = child.stderr.take().unwrap();
+
+    // thread de leitura + canal (mesmo padrão de mcp_cli.rs): rx.recv_timeout
+    // de fato interrompe uma espera bloqueada, ao contrário de checar o
+    // deadline dentro do corpo de um `for line in BufReader::lines()` — essa
+    // checagem só rodaria DEPOIS que a chamada de `read` já tivesse
+    // desbloqueado, o que nunca acontece se o servidor trava.
+    let (tx, rx) = mpsc::channel::<String>();
+    let stdout_reader = std::thread::spawn(move || {
+        for line in BufReader::new(stdout).lines() {
+            let Ok(line) = line else { break };
+            if line.trim().is_empty() {
+                continue;
+            }
+            let _ = tx.send(line);
+        }
+    });
+
+    // drena o stderr numa thread própria: sem isso, um filho que escreva mais
+    // que o buffer do pipe (ex.: backtrace de panic) trava no `write` e o
+    // cleanup nunca termina.
+    let stderr_reader = std::thread::spawn(move || -> String {
+        BufReader::new(stderr)
+            .lines()
+            .map_while(Result::ok)
+            .fold(String::new(), |mut acc, line| {
+                acc.push_str(&line);
+                acc.push('\n');
+                acc
+            })
+    });
 
     let send = |stdin: &mut std::process::ChildStdin, msg: serde_json::Value| {
         let mut s = msg.to_string();
@@ -401,27 +433,49 @@ fn mcp_payload(home: &Path, cwd: &Path, tool: &str, args: serde_json::Value) -> 
 
     let deadline = Instant::now() + Duration::from_secs(60);
     let mut payload = None;
-    for line in BufReader::new(stdout).lines() {
-        if Instant::now() > deadline {
-            break;
-        }
-        let Ok(line) = line else { break };
-        if line.trim().is_empty() {
-            continue;
-        }
-        let v: serde_json::Value = serde_json::from_str(&line)
-            .unwrap_or_else(|e| panic!("stdout poluído (não-JSON): {e}\n{line}"));
-        if v["id"].as_u64() == Some(2) {
-            let text = v["result"]["content"][0]["text"]
-                .as_str()
-                .unwrap_or_else(|| panic!("resposta sem texto: {v}"));
-            payload = Some(text.split("\n\n---\n").next().unwrap().to_string());
-            break;
+    while Instant::now() < deadline {
+        match rx.recv_timeout(Duration::from_millis(500)) {
+            Ok(line) => {
+                let v: serde_json::Value = serde_json::from_str(&line)
+                    .unwrap_or_else(|e| panic!("stdout poluído (não-JSON): {e}\n{line}"));
+                if v["id"].as_u64() == Some(2) {
+                    let text = v["result"]["content"][0]["text"]
+                        .as_str()
+                        .unwrap_or_else(|| panic!("resposta sem texto: {v}"));
+                    payload = Some(text.split("\n\n---\n").next().unwrap().to_string());
+                    break;
+                }
+            }
+            Err(mpsc::RecvTimeoutError::Timeout) => continue,
+            Err(mpsc::RecvTimeoutError::Disconnected) => break,
         }
     }
+
+    // cleanup: fecha stdin (o servidor real sai sozinho ao ver EOF, como em
+    // mcp_cli.rs), dá um prazo curto e mata como fallback — nunca fica preso
+    // num `wait()` sem deadline.
     drop(stdin);
-    let _ = child.wait();
-    payload.expect("servidor MCP não respondeu ao tools/call")
+    let shutdown_deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        match child.try_wait() {
+            Ok(Some(_)) => break,
+            Ok(None) if Instant::now() > shutdown_deadline => {
+                let _ = child.kill();
+                let _ = child.wait();
+                break;
+            }
+            Ok(None) => std::thread::sleep(Duration::from_millis(50)),
+            Err(_) => break,
+        }
+    }
+    let _ = stdout_reader.join();
+    let captured_stderr = stderr_reader.join().unwrap_or_default();
+
+    payload.unwrap_or_else(|| {
+        panic!(
+            "servidor MCP não respondeu ao tools/call (id=2) dentro do timeout; stderr:\n{captured_stderr}"
+        )
+    })
 }
 
 #[test]
