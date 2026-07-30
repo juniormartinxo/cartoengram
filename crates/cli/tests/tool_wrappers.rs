@@ -273,3 +273,87 @@ fn trace_finds_the_shortest_path_and_accepts_uid_endpoints() {
     assert!(!out.status.success(), "deveria falhar: {out:?}");
     assert!(stderr(&out).contains("pass `to`"), "{}", stderr(&out));
 }
+
+/// git com o padrão do repo: sem assinatura e sem hooks.
+fn git(root: &Path, args: &[&str]) {
+    let out = Command::new("git")
+        .args(["-c", "commit.gpgsign=false"])
+        .args(args)
+        .current_dir(root)
+        .env("GIT_AUTHOR_NAME", "t")
+        .env("GIT_AUTHOR_EMAIL", "t@t")
+        .env("GIT_COMMITTER_NAME", "t")
+        .env("GIT_COMMITTER_EMAIL", "t@t")
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "git {args:?}: {out:?}");
+}
+
+/// Como `setup`, mas com o repo commitado ANTES do analyze (lastCommit = HEAD).
+fn setup_git(tmp: &Path) -> (PathBuf, PathBuf) {
+    let repo = tmp.join("fixa");
+    copy_fixture(&repo);
+    git(&repo, &["init", "-q"]);
+    git(&repo, &["add", "."]);
+    git(&repo, &["commit", "--no-verify", "-q", "-m", "c1"]);
+    let home = tmp.join("home");
+    let out = bin(&home).arg("analyze").arg(&repo).output().unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    (home, repo)
+}
+
+#[test]
+fn detect_changes_maps_the_worktree_diff_and_guards_compare() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (home, repo) = setup_git(tmp.path());
+
+    // edição não-commitada no corpo de `top`
+    let a_py = std::fs::read_to_string(repo.join("a.py")).unwrap();
+    std::fs::write(
+        repo.join("a.py"),
+        a_py.replace("    return helper(x)", "    return helper(x + 0)"),
+    )
+    .unwrap();
+
+    let v = json_of(&bin(&home).args(["detect-changes"]).output().unwrap());
+    assert_eq!(v["staleness"]["isStale"], false, "{v}");
+    assert_eq!(v["changed_files"][0]["path"], "a.py", "{v}");
+    assert!(
+        v["changed_symbols"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|s| s["name"] == "top"),
+        "{v}"
+    );
+    assert!(v["affected_processes"].is_array(), "{v}");
+
+    // --scope staged: nada staged ainda → zero arquivos, sem erro
+    let v = json_of(
+        &bin(&home)
+            .args(["detect-changes", "--scope", "staged"])
+            .output()
+            .unwrap(),
+    );
+    assert!(v["changed_files"].as_array().unwrap().is_empty(), "{v}");
+
+    // --scope compare SEM --base-ref → clap barra antes de tocar o índice
+    let out = bin(&home)
+        .args(["detect-changes", "--scope", "compare"])
+        .output()
+        .unwrap();
+    assert!(!out.status.success(), "deveria falhar: {out:?}");
+    assert!(stderr(&out).contains("--base-ref"), "{}", stderr(&out));
+
+    // scope desconhecido → erro do tool
+    let out = bin(&home)
+        .args(["detect-changes", "--scope", "nope"])
+        .output()
+        .unwrap();
+    assert!(!out.status.success(), "deveria falhar: {out:?}");
+    assert!(stderr(&out).contains("scope must be"), "{}", stderr(&out));
+}

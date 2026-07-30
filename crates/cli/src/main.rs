@@ -165,6 +165,18 @@ enum Cmd {
         #[arg(long)]
         repo: Option<String>,
     },
+    /// Mudanças git não commitadas → símbolos afetados + callers diretos.
+    DetectChanges {
+        /// O que analisar: unstaged (default), staged, all ou compare.
+        #[arg(long, default_value = "unstaged")]
+        scope: String,
+        /// Branch/commit base do escopo `compare` (ex.: main).
+        #[arg(long, required_if_eq("scope", "compare"))]
+        base_ref: Option<String>,
+        /// Repositório indexado (nome ou path). Omita se houver só um.
+        #[arg(long)]
+        repo: Option<String>,
+    },
     /// Lista os repositórios já indexados (registro global).
     List,
     /// Servidor MCP (stdio) sobre os índices .cartoengram.
@@ -937,6 +949,22 @@ fn run() -> anyhow::Result<()> {
                     to_uid,
                     to_file,
                     max_depth,
+                    repo,
+                },
+            )?;
+            print_json(&v)?;
+        }
+        Cmd::DetectChanges {
+            scope,
+            base_ref,
+            repo,
+        } => {
+            let v = cartoengram_mcp::cli_bridge::detect_changes(
+                registry_dir(),
+                cwd(),
+                cartoengram_mcp::cli_bridge::DetectChangesArgs {
+                    scope: Some(scope),
+                    base_ref,
                     repo,
                 },
             )?;
