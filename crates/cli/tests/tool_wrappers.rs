@@ -3,8 +3,10 @@
 //! CLI→Args e a forma da saída; os contratos profundos de cada tool já estão
 //! cobertos em crates/mcp/tests/.
 
+use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::{Command, Output, Stdio};
+use std::time::{Duration, Instant};
 
 fn fixture() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../ingest/tests/fixture")
@@ -356,4 +358,114 @@ fn detect_changes_maps_the_worktree_diff_and_guards_compare() {
         .unwrap();
     assert!(!out.status.success(), "deveria falhar: {out:?}");
     assert!(stderr(&out).contains("scope must be"), "{}", stderr(&out));
+}
+
+/// Chama uma tool pelo servidor MCP real (JSON-RPC cru por stdin/stdout, como
+/// em mcp_cli.rs — nenhuma dependência nova) e devolve só o payload, sem o
+/// next-step hint que o protocolo anexa.
+fn mcp_payload(home: &Path, cwd: &Path, tool: &str, args: serde_json::Value) -> String {
+    let mut child = bin(home)
+        .current_dir(cwd)
+        .arg("mcp")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut stdin = child.stdin.take().unwrap();
+    let stdout = child.stdout.take().unwrap();
+
+    let send = |stdin: &mut std::process::ChildStdin, msg: serde_json::Value| {
+        let mut s = msg.to_string();
+        s.push('\n');
+        stdin.write_all(s.as_bytes()).unwrap();
+        stdin.flush().unwrap();
+    };
+    send(
+        &mut stdin,
+        serde_json::json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
+            "protocolVersion": "2025-06-18",
+            "capabilities": {},
+            "clientInfo": {"name": "parity-test", "version": "0"}
+        }}),
+    );
+    send(
+        &mut stdin,
+        serde_json::json!({"jsonrpc": "2.0", "method": "notifications/initialized"}),
+    );
+    send(
+        &mut stdin,
+        serde_json::json!({"jsonrpc": "2.0", "id": 2, "method": "tools/call",
+            "params": {"name": tool, "arguments": args}}),
+    );
+
+    let deadline = Instant::now() + Duration::from_secs(60);
+    let mut payload = None;
+    for line in BufReader::new(stdout).lines() {
+        if Instant::now() > deadline {
+            break;
+        }
+        let Ok(line) = line else { break };
+        if line.trim().is_empty() {
+            continue;
+        }
+        let v: serde_json::Value = serde_json::from_str(&line)
+            .unwrap_or_else(|e| panic!("stdout poluído (não-JSON): {e}\n{line}"));
+        if v["id"].as_u64() == Some(2) {
+            let text = v["result"]["content"][0]["text"]
+                .as_str()
+                .unwrap_or_else(|| panic!("resposta sem texto: {v}"));
+            payload = Some(text.split("\n\n---\n").next().unwrap().to_string());
+            break;
+        }
+    }
+    drop(stdin);
+    let _ = child.wait();
+    payload.expect("servidor MCP não respondeu ao tools/call")
+}
+
+#[test]
+fn cli_payload_is_byte_identical_to_the_mcp_payload() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (home, repo) = setup(tmp.path());
+
+    // mesmo cwd nos dois lados: ele participa da resolução de repo
+    let cases: Vec<(&str, Vec<&str>, serde_json::Value)> = vec![
+        (
+            "context",
+            vec!["context", "top"],
+            serde_json::json!({"name": "top"}),
+        ),
+        (
+            "impact",
+            vec!["impact", "helper", "--direction", "upstream"],
+            serde_json::json!({"target": "helper", "direction": "upstream"}),
+        ),
+        (
+            "trace",
+            vec!["trace", "top", "helper"],
+            serde_json::json!({"from": "top", "to": "helper"}),
+        ),
+        (
+            "cypher",
+            vec!["cypher", "MATCH (n:Function) RETURN n.name ORDER BY n.name"],
+            serde_json::json!({"statement": "MATCH (n:Function) RETURN n.name ORDER BY n.name"}),
+        ),
+    ];
+
+    for (tool, cli_args, mcp_args) in cases {
+        let out = bin(&home)
+            .current_dir(&repo)
+            .args(&cli_args)
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{tool}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let via_cli = String::from_utf8_lossy(&out.stdout).trim_end().to_string();
+        let via_mcp = mcp_payload(&home, &repo, tool, mcp_args);
+        assert_eq!(via_cli, via_mcp, "{tool}: CLI e MCP divergiram");
+    }
 }

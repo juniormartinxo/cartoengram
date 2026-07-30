@@ -61,7 +61,7 @@ débitos de resolução §1.x forem atacados; não é ação de clustering.
 
 ## 4. Ergonomia CLI (priorização do relatório de paridade, endossada)
 
-Wrappers CLI para tools MCP existentes (`context`, `impact`, `trace`, `cypher`, `detect-changes`) — custo baixo por reuso direto da lib (o padrão foi estabelecido pelo `query` na SP5); depois `status`/`clean`/`remove`/`doctor`/`index` e `check` (ciclos de import — pequeno e útil em CI, hoje nem MCP nem CLI). Ver [paridade-gitnexus.md §Priorização](paridade-gitnexus.md).
+~~Wrappers CLI para tools MCP existentes (`context`, `impact`, `trace`, `cypher`, `detect-changes`) — custo baixo por reuso direto da lib (o padrão foi estabelecido pelo `query` na SP5)~~ ✅ **FEITO (2026-07-29)**: os 5 subcomandos foram entregues no SP8 sobre uma ponte síncrona (`cli_bridge.rs`), com saída JSON pretty idêntica à tool MCP correspondente — inclusive testado byte-a-byte contra o servidor MCP real (`context`/`impact`/`trace`/`cypher`). Ver [spec SP8](../superpowers/specs/2026-07-12-sp8-cli-wrappers-design.md). Falta `status`/`clean`/`remove`/`doctor`/`index` e `check` (ciclos de import — pequeno e útil em CI, hoje nem MCP nem CLI). Ver [paridade-gitnexus.md §Priorização](paridade-gitnexus.md).
 
 ## 5. Débitos operacionais e robustez (acumulados, nenhum bloqueante)
 
@@ -88,7 +88,7 @@ PDG/taint (`explain`, `pdg_query`, `--pdg`), groups/cross-repo/Contract Registry
 1. ~~**Hotfix-SP de resolução** (itens 1.1 + 1.2)~~ ✅ **FEITO (2026-07-11)** — com um bônus: bug do engine lbug (`r.type IN [...]` corrompe bindings no scan multi-pair) descoberto e contornado em `impact`/`trace`; ver [resultados](../superpowers/specs/2026-07-11-hotfix-resolucao-resultados.md).
 2. ~~**M5 núcleo** (communities + processes + cascata MCP)~~ ✅ **FEITO (2026-07-11, SP6)** — equivalência exata com o vendored no grafo real; ver [aceitação](../superpowers/specs/2026-07-11-sp6-aceitacao.md).
 3. ~~**SP de Route/Tool** (fecha o M5)~~ ✅ **FEITO (2026-07-12, SP7)** — routes/tools + ENTRY_POINT_OF + `route_map`/`tool_map`; ver [aceitação](../superpowers/specs/2026-07-12-sp7-aceitacao.md).
-4. **CLI wrappers + check** (ergonomia, custo baixo, pode ser feito junto com qualquer ciclo).
+4. ~~**CLI wrappers**~~ ✅ **FEITO (2026-07-29, SP8)** — 5 subcomandos (`context`/`impact`/`trace`/`cypher`/`detect-changes`) sobre `cli_bridge.rs`; ver [spec SP8](../superpowers/specs/2026-07-12-sp8-cli-wrappers-design.md). Resta **`check`** (ciclos de import) + os subcomandos de gestão (`status`/`clean`/`remove`/`doctor`/`index`) — ergonomia, custo baixo, pode ser feito junto com qualquer ciclo.
 5. **2.1 (descriptions)** se/quando o ranking precisar subir de 9/10 — também alimenta labels/descrições de communities.
 6. **1.x restantes** (densidade de resolução) — agora com efeito visível dobrado: melhora impact/trace E a granularidade dos clusters (§3.1).
 7. **Débitos de superfície do SP7** (§3, novo) — middleware/response shapes/

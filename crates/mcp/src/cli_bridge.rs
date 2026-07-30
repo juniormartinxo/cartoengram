@@ -20,11 +20,7 @@ pub use crate::tools::impact::ImpactArgs;
 pub use crate::tools::trace::TraceArgs;
 
 /// Runtime efêmero + `RepoManager` novo, e roda o future do tool até o fim.
-fn run_sync<F, Fut>(
-    registry_dir: PathBuf,
-    cwd: PathBuf,
-    f: F,
-) -> anyhow::Result<serde_json::Value>
+fn run_sync<F, Fut>(registry_dir: PathBuf, cwd: PathBuf, f: F) -> anyhow::Result<serde_json::Value>
 where
     F: FnOnce(Arc<RepoManager>) -> Fut,
     Fut: Future<Output = anyhow::Result<serde_json::Value>>,
