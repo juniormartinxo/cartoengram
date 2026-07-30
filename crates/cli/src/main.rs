@@ -68,6 +68,34 @@ enum Cmd {
         #[arg(long)]
         json: bool,
     },
+    /// Visão 360° de um símbolo (mesmo payload da tool MCP `context`).
+    Context {
+        /// Nome do símbolo (ex.: "validateUser"). Omita se usar --uid.
+        name: Option<String>,
+        /// UID do símbolo vindo de outra saída (lookup sem ambiguidade).
+        #[arg(long)]
+        uid: Option<String>,
+        /// Sufixo de path para desambiguar nomes comuns.
+        #[arg(long)]
+        file_path: Option<String>,
+        /// Filtra por kind (ex.: Function, Class, Method).
+        #[arg(long)]
+        kind: Option<String>,
+        /// Inclui o código-fonte completo do símbolo.
+        #[arg(long)]
+        content: bool,
+        /// Repositório indexado (nome ou path). Omita se houver só um.
+        #[arg(long)]
+        repo: Option<String>,
+    },
+    /// Executa uma query Cypher crua contra o índice (conexão read-only).
+    Cypher {
+        /// Statement Cypher.
+        statement: String,
+        /// Repositório indexado (nome ou path). Omita se houver só um.
+        #[arg(long)]
+        repo: Option<String>,
+    },
     /// Lista os repositórios já indexados (registro global).
     List,
     /// Servidor MCP (stdio) sobre os índices .cartoengram.
@@ -526,6 +554,17 @@ fn print_list(entries: &[RegistryEntry]) {
     }
 }
 
+/// Diretório corrente (participa da resolução de repo); fallback ".".
+fn cwd() -> PathBuf {
+    std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."))
+}
+
+/// Saída canônica dos wrappers de tool: o MESMO `Value` do MCP, pretty.
+fn print_json(v: &serde_json::Value) -> anyhow::Result<()> {
+    println!("{}", serde_json::to_string_pretty(v)?);
+    Ok(())
+}
+
 fn run() -> anyhow::Result<()> {
     let cli = Cli::parse();
     match cli.cmd {
@@ -672,7 +711,7 @@ fn run() -> anyhow::Result<()> {
             kind,
             json,
         } => {
-            let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+            let cwd = cwd();
             let mgr = cartoengram_mcp::repos::RepoManager::new(registry_dir(), cwd);
             let r = mgr.resolve(repo.as_deref())?;
             let engine =
@@ -733,6 +772,36 @@ fn run() -> anyhow::Result<()> {
                 }
                 println!("# {note}");
             }
+        }
+        Cmd::Context {
+            name,
+            uid,
+            file_path,
+            kind,
+            content,
+            repo,
+        } => {
+            let v = cartoengram_mcp::cli_bridge::context(
+                registry_dir(),
+                cwd(),
+                cartoengram_mcp::cli_bridge::ContextArgs {
+                    name,
+                    uid,
+                    file_path,
+                    kind,
+                    include_content: Some(content),
+                    repo,
+                },
+            )?;
+            print_json(&v)?;
+        }
+        Cmd::Cypher { statement, repo } => {
+            let v = cartoengram_mcp::cli_bridge::cypher(
+                registry_dir(),
+                cwd(),
+                cartoengram_mcp::cli_bridge::CypherArgs { statement, repo },
+            )?;
+            print_json(&v)?;
         }
         Cmd::List => {
             let entries = list_repos(&registry_dir()).context("lendo registro global")?;
