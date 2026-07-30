@@ -116,14 +116,25 @@ pub async fn run(mgr: &RepoManager, args: ContextArgs) -> anyhow::Result<serde_j
     let table = &symbol.kind;
     const REF_COLS: &str = "r.type, r.confidence, r.reason, m.id, m.name, m.filePath, m.startLine";
 
+    // ORDER BY m.id, r.type: ordem total e estável — m.id sozinho já desempata
+    // a maioria dos casos, mas não garante nada se houver mais de uma aresta
+    // entre o mesmo par de nós com tipos diferentes (m.id repetiria); r.type
+    // como desempate secundário fecha a ordem total sem depender da ordem de
+    // chegada do engine (hotfix SP8: bug de não-determinismo do SP4).
     let outgoing = run_query(
         Arc::clone(&repo.handle),
-        format!("MATCH (n:`{table}` {{id: '{uid_esc}'}})-[r:CodeRelation]->(m) RETURN {REF_COLS}"),
+        format!(
+            "MATCH (n:`{table}` {{id: '{uid_esc}'}})-[r:CodeRelation]->(m) \
+             RETURN {REF_COLS} ORDER BY m.id, r.type"
+        ),
     )
     .await?;
     let incoming = run_query(
         Arc::clone(&repo.handle),
-        format!("MATCH (n:`{table}` {{id: '{uid_esc}'}})<-[r:CodeRelation]-(m) RETURN {REF_COLS}"),
+        format!(
+            "MATCH (n:`{table}` {{id: '{uid_esc}'}})<-[r:CodeRelation]-(m) \
+             RETURN {REF_COLS} ORDER BY m.id, r.type"
+        ),
     )
     .await?;
 
