@@ -96,6 +96,75 @@ enum Cmd {
         #[arg(long)]
         repo: Option<String>,
     },
+    /// Raio de impacto de um símbolo (BFS por níveis sobre o grafo).
+    Impact {
+        /// Nome do símbolo alvo. Omita se usar --target-uid.
+        target: Option<String>,
+        /// upstream (quem depende disto) ou downstream (do que isto depende).
+        #[arg(long, default_value = "upstream")]
+        direction: String,
+        /// UID do símbolo alvo (lookup sem ambiguidade).
+        #[arg(long)]
+        target_uid: Option<String>,
+        /// Sufixo de path para desambiguar nomes comuns.
+        #[arg(long)]
+        file_path: Option<String>,
+        /// Filtra por kind (ex.: Function, Class, Method).
+        #[arg(long)]
+        kind: Option<String>,
+        /// Profundidade máxima da travessia (default 3, 1..=32).
+        #[arg(long)]
+        max_depth: Option<u32>,
+        /// Tipos de aresta separados por vírgula
+        /// (default: CALLS,IMPORTS,EXTENDS,IMPLEMENTS).
+        #[arg(long)]
+        relation_types: Option<String>,
+        /// Confiança mínima da aresta, 0–1 (default 0).
+        #[arg(long)]
+        min_confidence: Option<f64>,
+        /// Máximo de símbolos por nível em byDepth (default 100).
+        #[arg(long)]
+        limit: Option<u32>,
+        /// Símbolos a pular por nível antes do limite (default 0).
+        #[arg(long)]
+        offset: Option<u32>,
+        /// Omite byDepth; use byDepthCounts para os totais por nível.
+        #[arg(long)]
+        summary_only: bool,
+        /// Repositório indexado (nome ou path). Omita se houver só um.
+        #[arg(long)]
+        repo: Option<String>,
+    },
+    /// Menor caminho direcionado entre dois símbolos (CALLS + HAS_METHOD).
+    #[command(long_about = "Menor caminho direcionado entre dois símbolos \
+        (CALLS + HAS_METHOD).\n\nUse OS DOIS posicionais (`trace ORIGEM \
+        DESTINO`) ou OS DOIS uids (`--from-uid ... --to-uid ...`): os \
+        posicionais são preenchidos por ordem, então misturar as duas formas \
+        atribuiria o posicional à origem.")]
+    Trace {
+        /// Nome do símbolo de origem.
+        from: Option<String>,
+        /// Nome do símbolo de destino.
+        to: Option<String>,
+        /// UID da origem (lookup sem ambiguidade).
+        #[arg(long)]
+        from_uid: Option<String>,
+        /// Sufixo de path para desambiguar a origem.
+        #[arg(long)]
+        from_file: Option<String>,
+        /// UID do destino (lookup sem ambiguidade).
+        #[arg(long)]
+        to_uid: Option<String>,
+        /// Sufixo de path para desambiguar o destino.
+        #[arg(long)]
+        to_file: Option<String>,
+        /// Comprimento máximo do caminho em hops (default 10, 1..=30).
+        #[arg(long)]
+        max_depth: Option<u32>,
+        /// Repositório indexado (nome ou path). Omita se houver só um.
+        #[arg(long)]
+        repo: Option<String>,
+    },
     /// Lista os repositórios já indexados (registro global).
     List,
     /// Servidor MCP (stdio) sobre os índices .cartoengram.
@@ -800,6 +869,76 @@ fn run() -> anyhow::Result<()> {
                 registry_dir(),
                 cwd(),
                 cartoengram_mcp::cli_bridge::CypherArgs { statement, repo },
+            )?;
+            print_json(&v)?;
+        }
+        Cmd::Impact {
+            target,
+            direction,
+            target_uid,
+            file_path,
+            kind,
+            max_depth,
+            relation_types,
+            min_confidence,
+            limit,
+            offset,
+            summary_only,
+            repo,
+        } => {
+            // lista por vírgula com trim por item; vazios caem fora para que
+            // `--relation-types ""` chegue como lista vazia e receba a
+            // mensagem certa do tool ("relationTypes must not be empty").
+            let relation_types = relation_types.map(|s| {
+                s.split(',')
+                    .map(str::trim)
+                    .filter(|t| !t.is_empty())
+                    .map(str::to_string)
+                    .collect::<Vec<_>>()
+            });
+            let v = cartoengram_mcp::cli_bridge::impact(
+                registry_dir(),
+                cwd(),
+                cartoengram_mcp::cli_bridge::ImpactArgs {
+                    target,
+                    target_uid,
+                    direction,
+                    file_path,
+                    kind,
+                    max_depth,
+                    relation_types,
+                    min_confidence,
+                    limit,
+                    offset,
+                    summary_only: Some(summary_only),
+                    repo,
+                },
+            )?;
+            print_json(&v)?;
+        }
+        Cmd::Trace {
+            from,
+            to,
+            from_uid,
+            from_file,
+            to_uid,
+            to_file,
+            max_depth,
+            repo,
+        } => {
+            let v = cartoengram_mcp::cli_bridge::trace(
+                registry_dir(),
+                cwd(),
+                cartoengram_mcp::cli_bridge::TraceArgs {
+                    from,
+                    from_uid,
+                    from_file,
+                    to,
+                    to_uid,
+                    to_file,
+                    max_depth,
+                    repo,
+                },
             )?;
             print_json(&v)?;
         }

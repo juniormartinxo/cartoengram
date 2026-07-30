@@ -141,3 +141,135 @@ fn cypher_returns_markdown_and_row_count_and_requires_a_statement() {
     assert!(!out.status.success(), "deveria falhar: {out:?}");
     assert!(stderr(&out).contains("STATEMENT"), "{}", stderr(&out));
 }
+
+#[test]
+fn impact_defaults_to_upstream_and_maps_every_flag() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (home, _repo) = setup(tmp.path());
+
+    // default é upstream: quem depende de helper → top na profundidade 1
+    let v = json_of(&bin(&home).args(["impact", "helper"]).output().unwrap());
+    assert_eq!(v["target"]["name"], "helper", "{v}");
+    assert_eq!(v["risk"], "LOW", "{v}");
+    assert!(
+        v["byDepth"]["1"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|s| s["name"] == "top"),
+        "{v}"
+    );
+    assert!(v["affected_processes"].is_array(), "{v}");
+
+    // downstream inverte: o que top usa → helper
+    let v = json_of(
+        &bin(&home)
+            .args(["impact", "top", "--direction", "downstream"])
+            .output()
+            .unwrap(),
+    );
+    assert!(
+        v["byDepth"]["1"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|s| s["name"] == "helper"),
+        "{v}"
+    );
+
+    // --summary-only omite byDepth mas mantém os counts
+    let v = json_of(
+        &bin(&home)
+            .args(["impact", "helper", "--summary-only"])
+            .output()
+            .unwrap(),
+    );
+    assert!(v["byDepth"].is_null(), "{v}");
+    assert!(v["byDepthCounts"].is_object(), "{v}");
+
+    // --relation-types: lista por vírgula, com trim por item
+    let v = json_of(
+        &bin(&home)
+            .args(["impact", "helper", "--relation-types", "CALLS, IMPORTS"])
+            .output()
+            .unwrap(),
+    );
+    assert_eq!(v["target"]["name"], "helper", "{v}");
+
+    // tipo inválido → erro do tool (a CLI não valida por conta própria)
+    let out = bin(&home)
+        .args(["impact", "helper", "--relation-types", "CALLS,NOPE"])
+        .output()
+        .unwrap();
+    assert!(!out.status.success(), "deveria falhar: {out:?}");
+    assert!(
+        stderr(&out).contains("unknown relation type 'NOPE'"),
+        "{}",
+        stderr(&out)
+    );
+
+    // direction inválido → erro do tool
+    let out = bin(&home)
+        .args(["impact", "helper", "--direction", "sideways"])
+        .output()
+        .unwrap();
+    assert!(!out.status.success(), "deveria falhar: {out:?}");
+    assert!(
+        stderr(&out).contains("direction must be"),
+        "{}",
+        stderr(&out)
+    );
+
+    // maxDepth fora do range → erro do tool (range validado lá, não aqui)
+    let out = bin(&home)
+        .args(["impact", "helper", "--max-depth", "99"])
+        .output()
+        .unwrap();
+    assert!(!out.status.success(), "deveria falhar: {out:?}");
+    assert!(stderr(&out).contains("maxDepth"), "{}", stderr(&out));
+}
+
+#[test]
+fn trace_finds_the_shortest_path_and_accepts_uid_endpoints() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (home, _repo) = setup(tmp.path());
+
+    // top -> helper: 1 hop de CALLS
+    let v = json_of(
+        &bin(&home)
+            .args(["trace", "top", "helper"])
+            .output()
+            .unwrap(),
+    );
+    assert_eq!(v["found"], true, "{v}");
+    let hops: Vec<&str> = v["hops"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|h| h["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(hops, vec!["top", "helper"], "{v}");
+    assert_eq!(v["edges"][0]["type"], "CALLS", "{v}");
+
+    // os dois endpoints por uid, sem posicional nenhum
+    let from = json_of(&bin(&home).args(["context", "top"]).output().unwrap())["symbol"]["uid"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let to = json_of(&bin(&home).args(["context", "helper"]).output().unwrap())["symbol"]["uid"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let v = json_of(
+        &bin(&home)
+            .args(["trace", "--from-uid", &from, "--to-uid", &to])
+            .output()
+            .unwrap(),
+    );
+    assert_eq!(v["found"], true, "{v}");
+
+    // só a origem → erro claro do tool
+    let out = bin(&home).args(["trace", "top"]).output().unwrap();
+    assert!(!out.status.success(), "deveria falhar: {out:?}");
+    assert!(stderr(&out).contains("pass `to`"), "{}", stderr(&out));
+}
