@@ -1,0 +1,87 @@
+//! Ponte síncrona CLI → tools MCP (SP8).
+//!
+//! Mesmo contrato de `run_stdio_server`: o runtime tokio nasce e morre aqui
+//! dentro, a API que o crate `cli` consome é 100% síncrona. Cada função só
+//! delega para o `tools::x::run` correspondente — o payload é o MESMO `Value`
+//! que o servidor MCP serializa, byte a byte, sem envelope nem hint.
+//!
+//! `RepoManager` é reconstruído a cada invocação (processo CLI one-shot; sem
+//! cache de engine entre comandos, ao contrário do servidor de vida longa).
+
+use crate::repos::RepoManager;
+use std::future::Future;
+use std::path::PathBuf;
+use std::sync::Arc;
+
+pub use crate::tools::context::ContextArgs;
+pub use crate::tools::cypher::CypherArgs;
+pub use crate::tools::detect_changes::DetectChangesArgs;
+pub use crate::tools::impact::ImpactArgs;
+pub use crate::tools::trace::TraceArgs;
+
+/// Runtime efêmero + `RepoManager` novo, e roda o future do tool até o fim.
+fn run_sync<F, Fut>(
+    registry_dir: PathBuf,
+    cwd: PathBuf,
+    f: F,
+) -> anyhow::Result<serde_json::Value>
+where
+    F: FnOnce(Arc<RepoManager>) -> Fut,
+    Fut: Future<Output = anyhow::Result<serde_json::Value>>,
+{
+    let rt = tokio::runtime::Runtime::new()?;
+    rt.block_on(async move {
+        let mgr = Arc::new(RepoManager::new(registry_dir, cwd));
+        f(mgr).await
+    })
+}
+
+pub fn context(
+    registry_dir: PathBuf,
+    cwd: PathBuf,
+    args: ContextArgs,
+) -> anyhow::Result<serde_json::Value> {
+    run_sync(registry_dir, cwd, |mgr| async move {
+        crate::tools::context::run(&mgr, args).await
+    })
+}
+
+pub fn impact(
+    registry_dir: PathBuf,
+    cwd: PathBuf,
+    args: ImpactArgs,
+) -> anyhow::Result<serde_json::Value> {
+    run_sync(registry_dir, cwd, |mgr| async move {
+        crate::tools::impact::run(&mgr, args).await
+    })
+}
+
+pub fn trace(
+    registry_dir: PathBuf,
+    cwd: PathBuf,
+    args: TraceArgs,
+) -> anyhow::Result<serde_json::Value> {
+    run_sync(registry_dir, cwd, |mgr| async move {
+        crate::tools::trace::run(&mgr, args).await
+    })
+}
+
+pub fn cypher(
+    registry_dir: PathBuf,
+    cwd: PathBuf,
+    args: CypherArgs,
+) -> anyhow::Result<serde_json::Value> {
+    run_sync(registry_dir, cwd, |mgr| async move {
+        crate::tools::cypher::run(&mgr, args).await
+    })
+}
+
+pub fn detect_changes(
+    registry_dir: PathBuf,
+    cwd: PathBuf,
+    args: DetectChangesArgs,
+) -> anyhow::Result<serde_json::Value> {
+    run_sync(registry_dir, cwd, |mgr| async move {
+        crate::tools::detect_changes::run(&mgr, args).await
+    })
+}

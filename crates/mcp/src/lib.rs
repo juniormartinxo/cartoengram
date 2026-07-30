@@ -6,6 +6,7 @@
 //! stdout é o canal JSON-RPC do protocolo: nenhum caminho deste crate pode
 //! escrever em stdout — avisos e logs vão para stderr.
 
+pub mod cli_bridge;
 pub mod repos;
 pub mod resources;
 pub mod server;
