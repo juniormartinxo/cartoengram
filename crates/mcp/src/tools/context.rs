@@ -116,16 +116,30 @@ pub async fn run(mgr: &RepoManager, args: ContextArgs) -> anyhow::Result<serde_j
     let table = &symbol.kind;
     const REF_COLS: &str = "r.type, r.confidence, r.reason, m.id, m.name, m.filePath, m.startLine";
 
-    // ORDER BY m.id, r.type: ordem total e estável — m.id sozinho já desempata
-    // a maioria dos casos, mas não garante nada se houver mais de uma aresta
-    // entre o mesmo par de nós com tipos diferentes (m.id repetiria); r.type
-    // como desempate secundário fecha a ordem total sem depender da ordem de
-    // chegada do engine (hotfix SP8: bug de não-determinismo do SP4).
+    // ORDER BY m.id, r.type, r.confidence, r.reason (hotfix SP8: bug de
+    // não-determinismo do SP4 — sem ORDER BY nenhum, a ordem de chegada do
+    // engine vazava pro payload). Esta chave NÃO é garantida "total" no
+    // sentido de nunca empatar — cartoengram não faz dedup de CALLS por par
+    // (caller, target) (ver `crates/ingest/tests/fixtures-sp3/goldens/
+    // wildcard-reexport.json`, nota 2: duas call-sites distintas pro MESMO
+    // alvo geram duas arestas `CodeRelation` com `m.id`/`r.type` idênticos).
+    // A garantia real é outra: se duas rows empatam em TODAS as colunas
+    // desta chave (m.id, r.type, r.confidence, r.reason), elas também
+    // empatam nas demais colunas projetadas (m.name/m.filePath/m.startLine
+    // são funções de m.id — mesmo nó, mesmos valores) e portanto produzem
+    // JSON IDÊNTICO no payload — a ordem relativa entre elas deixa de
+    // importar para o determinismo da saída observável, mesmo que o engine
+    // não garanta uma ordem estável entre elas. `r.reason` pode ser NULL
+    // (STRING sem NOT NULL no schema); confirmado empiricamente (probe
+    // direto contra o lbug 0.18: `ORDER BY` sobre coluna STRING com valor
+    // NULL real não erra — NULL ordena de forma consistente por último,
+    // inclusive em chave composta) que isso não quebra nem produz
+    // comportamento inesperado.
     let outgoing = run_query(
         Arc::clone(&repo.handle),
         format!(
             "MATCH (n:`{table}` {{id: '{uid_esc}'}})-[r:CodeRelation]->(m) \
-             RETURN {REF_COLS} ORDER BY m.id, r.type"
+             RETURN {REF_COLS} ORDER BY m.id, r.type, r.confidence, r.reason"
         ),
     )
     .await?;
@@ -133,7 +147,7 @@ pub async fn run(mgr: &RepoManager, args: ContextArgs) -> anyhow::Result<serde_j
         Arc::clone(&repo.handle),
         format!(
             "MATCH (n:`{table}` {{id: '{uid_esc}'}})<-[r:CodeRelation]-(m) \
-             RETURN {REF_COLS} ORDER BY m.id, r.type"
+             RETURN {REF_COLS} ORDER BY m.id, r.type, r.confidence, r.reason"
         ),
     )
     .await?;

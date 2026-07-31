@@ -72,7 +72,10 @@ async fn context_categorizes_refs_both_directions() {
 /// concorrência. `top` tem outgoing.other com exatamente 2 arestas de
 /// categorias diferentes por natureza (MEMBER_OF→comm_0 e
 /// STEP_IN_PROCESS→proc_0_greet, ambas do canal de insight), o que expõe o
-/// bug: sem ORDER BY, a ordem entre elas varia entre chamadas.
+/// bug: sem ORDER BY, a ordem entre elas varia entre chamadas. Aqui `m.id`
+/// sozinho já desempata as duas rows (nós de tabelas diferentes, ids
+/// diferentes) — não é o caso geral (ver `context.rs`, comentário da
+/// query, para o caso de rows empatando em `m.id`/`r.type`).
 #[tokio::test]
 async fn context_outgoing_other_is_deterministically_ordered_by_target_uid() {
     let (_tmp, client, server) = fixture_server().await;
@@ -84,8 +87,32 @@ async fn context_outgoing_other_is_deterministically_ordered_by_target_uid() {
     let other = p["outgoing"]["other"].as_array().unwrap();
     assert_eq!(other.len(), 2, "{p}");
     let uids: Vec<&str> = other.iter().map(|r| r["uid"].as_str().unwrap()).collect();
-    // Ordem total e estável (m.id ASC): "comm_0" < "proc_0_greet".
     assert_eq!(uids, vec!["comm_0", "proc_0_greet"], "{p}");
+
+    let _ = client.cancel().await;
+    server.abort();
+}
+
+/// Espelho do teste acima para `incoming` (finding menor da review): `lib.ts`
+/// define `greet`/`shout`, ambas chamando `decorate` (free-call same-file,
+/// scope-chain) — `decorate` tem exatamente 2 arestas em `incoming.calls`,
+/// de dois callers distintos (`m.id` diferente já desempata).
+#[tokio::test]
+async fn context_incoming_calls_is_deterministically_ordered_by_caller_uid() {
+    let (_tmp, client, server) = fixture_server().await;
+
+    let (err, text) = call(&client, "context", serde_json::json!({"name": "decorate"})).await;
+    assert!(!err, "{text}");
+    let p = payload(&text);
+
+    let calls = p["incoming"]["calls"].as_array().unwrap();
+    assert_eq!(calls.len(), 2, "{p}");
+    let uids: Vec<&str> = calls.iter().map(|r| r["uid"].as_str().unwrap()).collect();
+    assert_eq!(
+        uids,
+        vec!["Function:lib.ts:greet@1", "Function:lib.ts:shout@15"],
+        "{p}"
+    );
 
     let _ = client.cancel().await;
     server.abort();
