@@ -98,6 +98,18 @@ fn context_prints_the_tool_payload_as_pretty_json() {
     let v = json_of(&bin(&home).args(["context", "greet"]).output().unwrap());
     assert!(v["candidates"].as_array().unwrap().len() >= 2, "{v}");
 
+    // nome inexistente → contrato fixado: payload de domínio (found=false),
+    // exit 0. Um script de CI que faça `cartoengram context $SYM || exit 1`
+    // NÃO deve tratar isso como erro de execução — só falhas reais (args
+    // inválidos, repo não resolvido, falha de query) saem com exit != 0.
+    let out = bin(&home)
+        .args(["context", "naoExisteSimboloXyz"])
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+    let v = json_of(&out);
+    assert_eq!(v["found"], false, "{v}");
+
     // --kind desambigua
     let v = json_of(
         &bin(&home)
@@ -143,6 +155,20 @@ fn cypher_returns_markdown_and_row_count_and_requires_a_statement() {
     let out = bin(&home).args(["cypher"]).output().unwrap();
     assert!(!out.status.success(), "deveria falhar: {out:?}");
     assert!(stderr(&out).contains("STATEMENT"), "{}", stderr(&out));
+
+    // contrato read-only do help (main.rs, subcomando cypher): um statement
+    // de escrita é rejeitado pelo engine (crates/store/src/read.rs abre a
+    // conexão com read_only(true)), não pela CLI — a mensagem vem do lbug.
+    let out = bin(&home)
+        .args(["cypher", "CREATE (f:File {id:'x'})"])
+        .output()
+        .unwrap();
+    assert!(!out.status.success(), "deveria falhar: {out:?}");
+    assert!(
+        stderr(&out).contains("read-only database"),
+        "{}",
+        stderr(&out)
+    );
 }
 
 #[test]
@@ -522,4 +548,91 @@ fn cli_payload_is_byte_identical_to_the_mcp_payload() {
         let via_mcp = mcp_payload(&home, &repo, tool, mcp_args);
         assert_eq!(via_cli, via_mcp, "{tool}: CLI e MCP divergiram");
     }
+}
+
+/// `detect_changes` fica de fora do teste acima porque precisa de um repo git
+/// commitado (`setup_git`, não `setup`) e porque a CLI injeta um default que
+/// o MCP não injeta: `--scope` tem `default_value = "unstaged"` no clap
+/// (`Some("unstaged")` chega ao bridge), enquanto o lado MCP não recebe
+/// `scope` nenhum (`None`). A equivalência hoje é real porque o tool faz
+/// `args.scope.as_deref().unwrap_or("unstaged")` — mas é exatamente aqui que
+/// um drift futuro entre os dois defaults apareceria; nome da tool no MCP é
+/// `detect_changes` (underscore), subcomando na CLI é `detect-changes`
+/// (kebab).
+#[test]
+fn detect_changes_cli_payload_is_byte_identical_to_the_mcp_payload() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (home, repo) = setup_git(tmp.path());
+
+    // edição não-commitada para o scope default (unstaged) ter conteúdo real
+    let a_py = std::fs::read_to_string(repo.join("a.py")).unwrap();
+    std::fs::write(
+        repo.join("a.py"),
+        a_py.replace("    return helper(x)", "    return helper(x + 0)"),
+    )
+    .unwrap();
+
+    let out = bin(&home)
+        .current_dir(&repo)
+        .args(["detect-changes"])
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let via_cli = String::from_utf8_lossy(&out.stdout).trim_end().to_string();
+    let via_mcp = mcp_payload(&home, &repo, "detect_changes", serde_json::json!({}));
+    assert_eq!(via_cli, via_mcp, "detect_changes: CLI e MCP divergiram");
+}
+
+/// `print_json` (main.rs) usava `println!`, que faz panic (SIGPIPE →
+/// BrokenPipe, exit 101) quando o leitor do outro lado do pipe fecha antes
+/// do fim da escrita — o caso normal de `cartoengram context ... | head`.
+///
+/// Para reproduzir de verdade (sem depender de timing) o payload precisa
+/// exceder a capacidade do pipe (64 KiB no Linux): um payload menor cabe
+/// inteiro num único `write()` e nunca bloqueia, mesmo com o leitor já
+/// fechado, então nunca dispara `BrokenPipe`. `UNWIND range(1, 20000)` via
+/// `cypher` gera ~200 KB independente da fixture, o que força o `write()` a
+/// bloquear no meio da escrita — aí sim fechar nossa ponta do pipe entrega
+/// `BrokenPipe` ao processo filho de forma determinística, sem corrida com o
+/// quão rápido ele roda.
+#[test]
+fn print_json_does_not_panic_on_a_truncated_pipe() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (home, repo) = setup(tmp.path());
+
+    let mut child = bin(&home)
+        .current_dir(&repo)
+        .args(["cypher", "UNWIND range(1, 20000) AS x RETURN x"])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+
+    let stdout = child.stdout.take().unwrap();
+    let mut reader = BufReader::new(stdout);
+    let mut first_line = String::new();
+    reader
+        .read_line(&mut first_line)
+        .expect("deveria ler ao menos a primeira linha antes de fechar o pipe");
+    assert_eq!(first_line, "{\n", "{first_line:?}");
+
+    // fecha nossa ponta do pipe com a maior parte do payload ainda pendente
+    // (o `write()` do filho está bloqueado no kernel esperando espaço no
+    // buffer) — isso é o que entrega BrokenPipe de forma determinística.
+    drop(reader);
+
+    // `wait_with_output` drena o stderr concomitantemente enquanto espera
+    // (mesmo cuidado do `mcp_payload`: um panic com backtrace grande não
+    // pode travar em `wait()` com o pipe de stderr cheio).
+    let out = child.wait_with_output().unwrap();
+    assert!(
+        out.status.success(),
+        "print_json não deveria panicar com SIGPIPE: status={:?} stderr={}",
+        out.status,
+        String::from_utf8_lossy(&out.stderr)
+    );
 }

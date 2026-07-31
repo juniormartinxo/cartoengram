@@ -69,6 +69,11 @@ enum Cmd {
         json: bool,
     },
     /// Visão 360° de um símbolo (mesmo payload da tool MCP `context`).
+    #[command(long_about = "Visão 360° de um símbolo (mesmo payload da tool \
+        MCP `context`).\n\nSímbolo não encontrado ou ambíguo é payload de \
+        domínio, com exit 0 (`found: false` / `candidates` no JSON) — não é \
+        erro. Só falhas reais (args inválidos, repo não resolvido, falha de \
+        query) vão para stderr com exit 1.")]
     Context {
         /// Nome do símbolo (ex.: "validateUser"). Omita se usar --uid.
         name: Option<String>,
@@ -97,6 +102,11 @@ enum Cmd {
         repo: Option<String>,
     },
     /// Raio de impacto de um símbolo (BFS por níveis sobre o grafo).
+    #[command(long_about = "Raio de impacto de um símbolo (BFS por níveis \
+        sobre o grafo).\n\nSímbolo não encontrado ou ambíguo é payload de \
+        domínio, com exit 0 (`found: false` / `candidates` no JSON) — não é \
+        erro. Só falhas reais (args inválidos, repo não resolvido, falha de \
+        query) vão para stderr com exit 1.")]
     Impact {
         /// Nome do símbolo alvo. Omita se usar --target-uid.
         target: Option<String>,
@@ -140,7 +150,12 @@ enum Cmd {
         (CALLS + HAS_METHOD).\n\nUse OS DOIS posicionais (`trace ORIGEM \
         DESTINO`) ou OS DOIS uids (`--from-uid ... --to-uid ...`): os \
         posicionais são preenchidos por ordem, então misturar as duas formas \
-        atribuiria o posicional à origem.")]
+        atribuiria o posicional à origem.\n\nOrigem/destino não encontrado \
+        ou ambíguo, e também \"nenhum caminho encontrado\" entre símbolos \
+        válidos, são payload de domínio, com exit 0 (`found: false` / \
+        `candidates` no JSON) — não é erro. Só falhas reais (args \
+        inválidos, repo não resolvido, falha de query) vão para stderr com \
+        exit 1.")]
     Trace {
         /// Nome do símbolo de origem.
         from: Option<String>,
@@ -641,9 +656,19 @@ fn cwd() -> PathBuf {
 }
 
 /// Saída canônica dos wrappers de tool: o MESMO `Value` do MCP, pretty.
+///
+/// Usa `write!` direto em vez de `println!`: os subcomandos que embrulham
+/// esta função existem para serem canalizados (`| jq`, `| head`), e o
+/// payload de um símbolo quente passa de 500 KB — `| head` é uso normal, não
+/// abuso. `println!` faz panic em `BrokenPipe` (SIGPIPE); aqui o erro é
+/// silenciado, porque um leitor que fechou a outra ponta do pipe não é uma
+/// falha desta função.
 fn print_json(v: &serde_json::Value) -> anyhow::Result<()> {
-    println!("{}", serde_json::to_string_pretty(v)?);
-    Ok(())
+    let mut out = std::io::stdout().lock();
+    match writeln!(out, "{}", serde_json::to_string_pretty(v)?) {
+        Err(e) if e.kind() == std::io::ErrorKind::BrokenPipe => Ok(()),
+        r => Ok(r?),
+    }
 }
 
 fn run() -> anyhow::Result<()> {

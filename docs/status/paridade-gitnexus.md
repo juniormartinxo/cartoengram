@@ -25,6 +25,21 @@
 > públicas no total, 9/17 nominal). M5 fica COMPLETO no núcleo
 > (communities+processes+routes+tools). As células afetadas foram
 > atualizadas.
+>
+> **Nota de revisão (2026-07-31, pós-SP8):** SP8 implementado: subcomandos
+> CLI `context`, `impact`, `trace`, `cypher` e `detect-changes` expostos como
+> wrappers finos sobre a ponte síncrona `crates/mcp/src/cli_bridge.rs`
+> (`crates/cli/src/main.rs`), com teste de paridade byte-idêntica CLI vs
+> payload MCP em `crates/cli/tests/tool_wrappers.rs`. Isso desatualiza as
+> afirmações de "CLI mínima: `analyze`, `query`, `list`, `mcp`" e "só `query`
+> existe como wrapper direto" nas §Estado verificado (linha ~57),
+> §Veredito executivo (linhas ~81-82), §Paridade CLI top-level (linha ~92,
+> tabela de 4 comandos) e §Detalhamento/§Contagem CLI (linhas ~124-128,
+> ~142-148): a CLI top-level passa a ter 9 comandos (`analyze`, `query`,
+> `list`, `mcp` + os 5 novos), e a subcategoria de wrappers diretos de tools
+> passa de 1/7 para 6/7 (falta só `check`, que segue ausente também no MCP).
+> O corpo histórico dessas seções não foi reescrito — esta nota registra a
+> divergência para quem ler o snapshot original.
 
 ## Fontes verificadas
 

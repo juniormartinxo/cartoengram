@@ -135,6 +135,15 @@ pub async fn run(mgr: &RepoManager, args: ContextArgs) -> anyhow::Result<serde_j
     // NULL real não erra — NULL ordena de forma consistente por último,
     // inclusive em chave composta) que isso não quebra nem produz
     // comportamento inesperado.
+    //
+    // Validação empírica em escala (revisão final SP8, índice real do
+    // GitNexus: 13.593 nós / 61.621 arestas): num nó quente com 1.904 refs
+    // incoming e 58 alvos distintos, o multiset de linhas devolvidas foi
+    // IDÊNTICO com e sem este ORDER BY, com payload byte-idêntico em 3
+    // execuções — ou seja, ORDER BY sobre propriedade de relação nesta forma
+    // de query NÃO dispara a classe de bug do lbug 0.18 já documentada
+    // (`r.type IN [...]` no WHERE corrompendo bindings e fazendo todos os
+    // callers voltarem com o mesmo id).
     let outgoing = run_query(
         Arc::clone(&repo.handle),
         format!(

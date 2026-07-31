@@ -32,6 +32,8 @@ where
     })
 }
 
+/// Devolve o mesmo `Value` da tool MCP `context`; propaga qualquer erro do
+/// resolve/query (repo não resolvido, args inválidos, falha do engine).
 pub fn context(
     registry_dir: PathBuf,
     cwd: PathBuf,
@@ -42,6 +44,8 @@ pub fn context(
     })
 }
 
+/// Devolve o mesmo `Value` da tool MCP `impact`; propaga qualquer erro do
+/// resolve/BFS (repo não resolvido, args inválidos, falha do engine).
 pub fn impact(
     registry_dir: PathBuf,
     cwd: PathBuf,
@@ -52,6 +56,9 @@ pub fn impact(
     })
 }
 
+/// Devolve o mesmo `Value` da tool MCP `trace`; propaga qualquer erro do
+/// resolve/busca de caminho (repo não resolvido, args inválidos, falha do
+/// engine).
 pub fn trace(
     registry_dir: PathBuf,
     cwd: PathBuf,
@@ -62,6 +69,9 @@ pub fn trace(
     })
 }
 
+/// Devolve o mesmo `Value` da tool MCP `cypher` (`{ markdown, row_count }`);
+/// propaga qualquer erro do engine, incluindo rejeição de escrita pela
+/// conexão read-only.
 pub fn cypher(
     registry_dir: PathBuf,
     cwd: PathBuf,
@@ -72,6 +82,8 @@ pub fn cypher(
     })
 }
 
+/// Devolve o mesmo `Value` da tool MCP `detect_changes`; propaga qualquer
+/// erro do diff/resolve (repo não resolvido, `scope` inválido, falha do git).
 pub fn detect_changes(
     registry_dir: PathBuf,
     cwd: PathBuf,
