@@ -68,14 +68,12 @@ pub fn decorator_routes(files: &[FileSurface]) -> Vec<DecoratorRoute> {
                 continue;
             }
             let method = d.name.replace("Mapping", "").to_uppercase();
-            let http_method = if matches!(
-                method.as_str(),
-                "GET" | "POST" | "PUT" | "DELETE" | "PATCH"
-            ) {
-                method
-            } else {
-                "GET".to_string()
-            };
+            let http_method =
+                if matches!(method.as_str(), "GET" | "POST" | "PUT" | "DELETE" | "PATCH") {
+                    method
+                } else {
+                    "GET".to_string()
+                };
             out.push(DecoratorRoute {
                 file_path: file.rel_path.clone(),
                 route_path: d.arg.clone().unwrap_or_default(),
@@ -166,7 +164,11 @@ mod tests {
         assert_eq!(
             routes
                 .iter()
-                .map(|r| (r.decorator_name.as_str(), r.route_path.as_str(), r.http_method.as_str()))
+                .map(|r| (
+                    r.decorator_name.as_str(),
+                    r.route_path.as_str(),
+                    r.http_method.as_str()
+                ))
                 .collect::<Vec<_>>(),
             vec![("Get", "users", "GET"), ("Post", "", "POST")]
         );
@@ -176,8 +178,18 @@ mod tests {
         assert_eq!(
             rows_view(&reg),
             vec![
-                (Some("GET"), "/users", "decorator-Get", "src/users.controller.ts"),
-                (Some("POST"), "/", "decorator-Post", "src/users.controller.ts"),
+                (
+                    Some("GET"),
+                    "/users",
+                    "decorator-Get",
+                    "src/users.controller.ts"
+                ),
+                (
+                    Some("POST"),
+                    "/",
+                    "decorator-Post",
+                    "src/users.controller.ts"
+                ),
             ]
         );
         assert_eq!(reg.duplicate_routes, 0);
@@ -254,11 +266,18 @@ mod tests {
         // Mesma identidade (GET /x) em dois arquivos → 1 row + contador;
         // verbos diferentes na mesma URL → 2 nodes (#2289).
         let files = vec![
-            file("a.ts", Lang::TypeScript, vec![dec("Get", Some("x"), None, 1)]),
+            file(
+                "a.ts",
+                Lang::TypeScript,
+                vec![dec("Get", Some("x"), None, 1)],
+            ),
             file(
                 "b.ts",
                 Lang::TypeScript,
-                vec![dec("Get", Some("x"), None, 1), dec("Post", Some("x"), None, 2)],
+                vec![
+                    dec("Get", Some("x"), None, 1),
+                    dec("Post", Some("x"), None, 2),
+                ],
             ),
         ];
         let mut reg = RouteRegistry::default();

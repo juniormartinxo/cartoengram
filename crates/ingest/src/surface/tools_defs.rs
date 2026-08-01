@@ -36,10 +36,8 @@ pub struct HandlerDef {
 const MAX_DECORATOR_SCAN_LINES: u32 = 5;
 
 static TS_TOOL_PATTERN: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        r#"name:\s*['"]([A-Za-z0-9_]+)['"]\s*,\s*\n?\s*description:\s*[`'"]([\s\S]*?)[`'"]"#,
-    )
-    .unwrap()
+    Regex::new(r#"name:\s*['"]([A-Za-z0-9_]+)['"]\s*,\s*\n?\s*description:\s*[`'"]([\s\S]*?)[`'"]"#)
+        .unwrap()
 });
 static RUST_DESCRIPTION_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"description\s*=\s*""#).unwrap());
@@ -199,7 +197,12 @@ mod tests {
         }
     }
 
-    fn dec(name: &str, arg: Option<&str>, receiver: Option<&str>, end_line: u32) -> DecoratorCapture {
+    fn dec(
+        name: &str,
+        arg: Option<&str>,
+        receiver: Option<&str>,
+        end_line: u32,
+    ) -> DecoratorCapture {
         DecoratorCapture {
             name: name.to_string(),
             arg: arg.map(str::to_string),
@@ -318,11 +321,26 @@ mod tests {
         let tools_ts = "export const TOOLS = [\n  {\n    name: 'query_codebase',\n    description: 'Search the code graph',\n    inputSchema: { type: 'object' },\n  },\n  {\n    name: \"trace_process\",\n    description: `Multi\nline desc`,\n    inputSchema: {},\n  },\n  { name: 'no_schema_neighbor', description: 'still matches (gate é por arquivo)' },\n  { description: 'sem name antes', name: 'order_wrong' },\n];\n";
         let files: HashMap<&str, &str> = HashMap::from_iter([
             ("src/mcp/tools.ts", tools_ts),
-            ("src/mcp/toolbox.js", "const x = { name: 'ignored', description: 'arquivo sem o schema-gate' };\n"),
-            ("node_modules/tool/index.ts", "name: 'dep', description: 'x', inputSchema: {}"),
-            ("src/tool.test.ts", "name: 'test', description: 'x', inputSchema: {}"),
-            ("src/__tools__/x.ts", "name: 'dunder', description: 'x', inputSchema: {}"),
-            ("src/other.ts", "name: 'no_tool_in_path', description: 'x', inputSchema: {}"),
+            (
+                "src/mcp/toolbox.js",
+                "const x = { name: 'ignored', description: 'arquivo sem o schema-gate' };\n",
+            ),
+            (
+                "node_modules/tool/index.ts",
+                "name: 'dep', description: 'x', inputSchema: {}",
+            ),
+            (
+                "src/tool.test.ts",
+                "name: 'test', description: 'x', inputSchema: {}",
+            ),
+            (
+                "src/__tools__/x.ts",
+                "name: 'dunder', description: 'x', inputSchema: {}",
+            ),
+            (
+                "src/other.ts",
+                "name: 'no_tool_in_path', description: 'x', inputSchema: {}",
+            ),
         ]);
         let all_paths: Vec<String> = vec![
             "src/mcp/tools.ts".to_string(),
@@ -337,7 +355,12 @@ mod tests {
         assert_eq!(
             tool_view(&rows),
             vec![
-                ("query_codebase", "src/mcp/tools.ts", "Search the code graph", None),
+                (
+                    "query_codebase",
+                    "src/mcp/tools.ts",
+                    "Search the code graph",
+                    None
+                ),
                 ("trace_process", "src/mcp/tools.ts", "Multi line desc", None),
                 (
                     "no_schema_neighbor",

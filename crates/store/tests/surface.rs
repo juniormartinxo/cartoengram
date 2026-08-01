@@ -63,7 +63,11 @@ fn persist_carries_surface_through_the_swap() {
             "query_codebase",
             "tool-definition",
         )],
-        fetches: vec![edge("File:lib.ts", "GET /items", "fetch-url-match|fetches:2")],
+        fetches: vec![edge(
+            "File:lib.ts",
+            "GET /items",
+            "fetch-url-match|fetches:2",
+        )],
         entry_points_route: vec![edge(
             "GET /items",
             "proc_0_top",

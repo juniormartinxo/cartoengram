@@ -236,11 +236,11 @@ pub(crate) fn write_surface_csvs(
     let table_of = |uid: &str| uid.split(':').next().unwrap_or("").to_string();
     let mut groups: HashMap<(String, &'static str), Vec<String>> = HashMap::new();
     let push = |groups: &mut HashMap<(String, &'static str), Vec<String>>,
-                    from_table: String,
-                    to_table: &'static str,
-                    e: &crate::surface::SurfaceEdgeRow,
-                    ty: &str,
-                    conf: &str| {
+                from_table: String,
+                to_table: &'static str,
+                e: &crate::surface::SurfaceEdgeRow,
+                ty: &str,
+                conf: &str| {
         let line = format!(
             "{},{},{},{},{},{}",
             csv_field(&e.from_uid),
@@ -253,19 +253,54 @@ pub(crate) fn write_surface_csvs(
         groups.entry((from_table, to_table)).or_default().push(line);
     };
     for e in &rows.handles_route {
-        push(&mut groups, "File".to_string(), "Route", e, "HANDLES_ROUTE", "1.00");
+        push(
+            &mut groups,
+            "File".to_string(),
+            "Route",
+            e,
+            "HANDLES_ROUTE",
+            "1.00",
+        );
     }
     for e in &rows.handles_tool {
-        push(&mut groups, table_of(&e.from_uid), "Tool", e, "HANDLES_TOOL", "1.00");
+        push(
+            &mut groups,
+            table_of(&e.from_uid),
+            "Tool",
+            e,
+            "HANDLES_TOOL",
+            "1.00",
+        );
     }
     for e in &rows.fetches {
-        push(&mut groups, "File".to_string(), "Route", e, "FETCHES", "0.90");
+        push(
+            &mut groups,
+            "File".to_string(),
+            "Route",
+            e,
+            "FETCHES",
+            "0.90",
+        );
     }
     for e in &rows.entry_points_route {
-        push(&mut groups, "Route".to_string(), "Process", e, "ENTRY_POINT_OF", "0.85");
+        push(
+            &mut groups,
+            "Route".to_string(),
+            "Process",
+            e,
+            "ENTRY_POINT_OF",
+            "0.85",
+        );
     }
     for e in &rows.entry_points_tool {
-        push(&mut groups, "Tool".to_string(), "Process", e, "ENTRY_POINT_OF", "0.85");
+        push(
+            &mut groups,
+            "Tool".to_string(),
+            "Process",
+            e,
+            "ENTRY_POINT_OF",
+            "0.85",
+        );
     }
     let mut keys: Vec<_> = groups.keys().cloned().collect();
     keys.sort(); // determinismo dos CSVs

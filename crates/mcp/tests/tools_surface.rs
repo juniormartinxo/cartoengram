@@ -56,10 +56,7 @@ async fn route_map_lists_routes_with_consumers_and_processes() {
     assert_eq!(hello["filePath"], "api.py", "{p}");
     let procs = hello["processes"].as_array().unwrap();
     assert!(!procs.is_empty(), "rota entra num processo real: {p}");
-    assert!(
-        procs[0]["id"].as_str().unwrap().starts_with("proc_"),
-        "{p}"
-    );
+    assert!(procs[0]["id"].as_str().unwrap().starts_with("proc_"), "{p}");
     procs[0]["label"].as_str().expect("label presente");
 
     server.abort();
@@ -70,12 +67,7 @@ async fn route_map_single_match_collapses_and_zero_has_message() {
     let (_tmp, client, server) = surface_server().await;
 
     // Filtro que casa 1 rota → objeto único (sem wrapper) — spec §6.
-    let (err, text) = call(
-        &client,
-        "route_map",
-        serde_json::json!({"route": "/hello"}),
-    )
-    .await;
+    let (err, text) = call(&client, "route_map", serde_json::json!({"route": "/hello"})).await;
     assert!(!err, "{text}");
     let p = payload(&text);
     assert_eq!(p["id"], "GET /hello", "objeto único: {p}");
@@ -140,10 +132,7 @@ async fn schema_resource_documents_surface_layer() {
     let tmp = tempfile::tempdir().unwrap();
     let registry = tmp.path().join("registry");
     common::index_repo_with_surface(&tmp.path().join("surf"), &registry, "surf");
-    let m = cartoengram_mcp::repos::RepoManager::new(
-        registry.clone(),
-        tmp.path().to_path_buf(),
-    );
+    let m = cartoengram_mcp::repos::RepoManager::new(registry.clone(), tmp.path().to_path_buf());
 
     let text = cartoengram_mcp::resources::read(&m, "cartoengram://repo/surf/schema")
         .await

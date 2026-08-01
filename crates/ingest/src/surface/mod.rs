@@ -13,7 +13,9 @@ mod nextjs;
 mod route_path;
 mod tools_defs;
 
-pub use decorators::{DecoratorRoute, ROUTE_DECORATOR_NAMES, add_decorator_routes, decorator_routes};
+pub use decorators::{
+    DecoratorRoute, ROUTE_DECORATOR_NAMES, add_decorator_routes, decorator_routes,
+};
 pub use django::{DjangoRoute, FileReader, discover_django_root_urls, extract_django_routes};
 pub use expo::{expo_app_paths, expo_file_to_route_url};
 pub use fastapi::{
@@ -391,8 +393,7 @@ mod tests {
     fn detect_surface_orchestrates_all_sources_in_oracle_order() {
         let artifacts = artifacts();
         let graph = KnowledgeGraph::new();
-        let tools_ts =
-            "export const TOOLS = [{ name: 'query_codebase', description: 'Busca', inputSchema: {} }];";
+        let tools_ts = "export const TOOLS = [{ name: 'query_codebase', description: 'Busca', inputSchema: {} }];";
         let read = move |p: &str| -> Option<String> {
             (p == "src/mcp/tools.ts").then(|| tools_ts.to_string())
         };

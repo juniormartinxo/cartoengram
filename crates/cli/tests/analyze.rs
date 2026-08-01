@@ -185,7 +185,10 @@ fn analyze_reports_surface_and_persists_it() {
         .unwrap();
     assert!(out.status.success());
     let text = String::from_utf8_lossy(&out.stdout);
-    assert!(text.contains("surface: routes=2 tools=1 fetch_edges=1"), "{text}");
+    assert!(
+        text.contains("surface: routes=2 tools=1 fetch_edges=1"),
+        "{text}"
+    );
 }
 
 #[test]

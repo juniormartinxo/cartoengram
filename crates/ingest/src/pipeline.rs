@@ -2,7 +2,9 @@ use crate::build::build_graph;
 use crate::imports::finalize::finalize_imports;
 use crate::imports::paths::{FileSetIndex, PathResolution, resolve_import_path};
 use crate::languages::Lang;
-use crate::parse::{DecoratorCapture, FetchCapture, FileFacts, ImportFact, ImportKind, parse_files};
+use crate::parse::{
+    DecoratorCapture, FetchCapture, FileFacts, ImportFact, ImportKind, parse_files,
+};
 use crate::resolve::dispatch::DispatchIndex;
 use crate::resolve::free_calls::resolve_free_calls;
 use crate::resolve::heritage::resolve_heritage;

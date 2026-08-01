@@ -511,7 +511,9 @@ mod tests {
         // step INTERMEDIÁRIO (save.ts) não — o bucket é o arquivo do
         // ENTRY POINT, não de qualquer step.
         assert_eq!(
-            rows.iter().map(|e| e.source_key.as_str()).collect::<Vec<_>>(),
+            rows.iter()
+                .map(|e| e.source_key.as_str())
+                .collect::<Vec<_>>(),
             vec!["/plain", "POST /plain"]
         );
         assert_eq!(rows[0].process_id, proc_id);

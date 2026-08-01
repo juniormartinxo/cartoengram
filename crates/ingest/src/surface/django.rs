@@ -55,7 +55,9 @@ static VIEW_METHOD_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\.(get|post|put|patch|delete|head|options)(_|$)").unwrap());
 
 fn children(node: Node<'_>) -> Vec<Node<'_>> {
-    (0..node.child_count()).filter_map(|i| node.child(i)).collect()
+    (0..node.child_count())
+        .filter_map(|i| node.child(i))
+        .collect()
 }
 
 fn node_text<'s>(node: Node<'_>, source: &'s str) -> &'s str {
@@ -488,9 +490,7 @@ pub fn extract_django_routes(file_path: &str, content: &str, read: FileReader) -
         routes: Vec::new(),
         parser,
     };
-    walker
-        .visited
-        .insert(include_visit_key(file_path, None));
+    walker.visited.insert(include_visit_key(file_path, None));
     walker.walk_file(file_path, content, None, 0);
     walker.routes
 }
@@ -498,10 +498,7 @@ pub fn extract_django_routes(file_path: &str, content: &str, read: FileReader) -
 // ---- descoberta de roots (porte de django-root-discovery.ts) ----
 
 fn extract_python_string_assignment(content: &str, var_name: &str) -> Option<String> {
-    let re = Regex::new(&format!(
-        r#"(?m)^{var_name}\s*=\s*['"]([^'"]+)['"]"#
-    ))
-    .ok()?;
+    let re = Regex::new(&format!(r#"(?m)^{var_name}\s*=\s*['"]([^'"]+)['"]"#)).ok()?;
     re.captures(content).map(|c| c[1].to_string())
 }
 

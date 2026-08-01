@@ -29,7 +29,9 @@ pub async fn run(mgr: &RepoManager, args: ToolMapArgs) -> anyhow::Result<Value> 
 
     let tools = run_query(
         repo.handle.clone(),
-        format!("MATCH (n:Tool){filter} RETURN n.id, n.name, n.filePath, n.description ORDER BY n.id"),
+        format!(
+            "MATCH (n:Tool){filter} RETURN n.id, n.name, n.filePath, n.description ORDER BY n.id"
+        ),
     )
     .await?;
 

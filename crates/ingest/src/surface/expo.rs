@@ -12,7 +12,8 @@ use super::nextjs::ROUTE_GROUP_RE;
 static DTS_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\.d\.tsx?$").unwrap());
 static APP_FILE_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"app/(.+)\.(tsx?|jsx?)$").unwrap());
-static LAYOUT_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"/_layout\.(tsx?|jsx?)$").unwrap());
+static LAYOUT_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"/_layout\.(tsx?|jsx?)$").unwrap());
 static PAGE_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"/page\.(tsx?|jsx?)$").unwrap());
 
 /// Converte um path dentro de `app/` na URL da rota Expo Router, ou None:
@@ -59,7 +60,11 @@ fn strip_index(route: &str) -> String {
         return "/".to_string();
     }
     let stripped = route.strip_suffix("/index").unwrap_or(route);
-    if stripped.is_empty() { "/".to_string() } else { stripped.to_string() }
+    if stripped.is_empty() {
+        "/".to_string()
+    } else {
+        stripped.to_string()
+    }
 }
 
 /// Desambiguação de roots `app/` (verbatim do oráculo): um root com
@@ -71,7 +76,9 @@ pub fn expo_app_paths(all_paths: &[String]) -> HashSet<String> {
     let mut nextjs_roots: HashSet<String> = HashSet::new();
     for p in all_paths {
         let norm = p.replace('\\', "/");
-        let Some(app_idx) = norm.rfind("app/") else { continue };
+        let Some(app_idx) = norm.rfind("app/") else {
+            continue;
+        };
         let root = &norm[..app_idx + 4];
         if LAYOUT_RE.is_match(&norm) {
             expo_roots.insert(root.to_string());
@@ -157,7 +164,12 @@ mod tests {
         let cases: &[(&str, &[&str], &[&str])] = &[
             (
                 "pure-expo",
-                &["app/_layout.tsx", "app/index.tsx", "app/users/[id].tsx", "lib/util.ts"],
+                &[
+                    "app/_layout.tsx",
+                    "app/index.tsx",
+                    "app/users/[id].tsx",
+                    "lib/util.ts",
+                ],
                 &["app/_layout.tsx", "app/index.tsx", "app/users/[id].tsx"],
             ),
             (
@@ -183,7 +195,11 @@ mod tests {
             ),
             (
                 "nested-app-lastIndexOf",
-                &["foo/app/bar/app/_layout.tsx", "foo/app/bar/app/home.tsx", "foo/app/other.tsx"],
+                &[
+                    "foo/app/bar/app/_layout.tsx",
+                    "foo/app/bar/app/home.tsx",
+                    "foo/app/other.tsx",
+                ],
                 &["foo/app/bar/app/_layout.tsx", "foo/app/bar/app/home.tsx"],
             ),
             (

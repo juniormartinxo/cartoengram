@@ -490,7 +490,11 @@ mod tests {
             (".", ""),
         ];
         for (input, expected) in two {
-            assert_eq!(last_two_segments_as_path(input), expected, "input={input:?}");
+            assert_eq!(
+                last_two_segments_as_path(input),
+                expected,
+                "input={input:?}"
+            );
         }
     }
 
@@ -605,7 +609,13 @@ mod tests {
     fn views(routes: &[DecoratorRoute]) -> Vec<(&str, &str, Option<&str>)> {
         routes
             .iter()
-            .map(|r| (r.file_path.as_str(), r.route_path.as_str(), r.prefix.as_deref()))
+            .map(|r| {
+                (
+                    r.file_path.as_str(),
+                    r.route_path.as_str(),
+                    r.prefix.as_deref(),
+                )
+            })
             .collect()
     }
 

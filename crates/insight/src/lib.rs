@@ -34,10 +34,7 @@ pub struct InsightResult {
 
 /// Communities primeiro (o processType dos processes depende delas);
 /// `surface` liga Route/Tool aos processes (vazio ⇒ nenhum ENTRY_POINT_OF).
-pub fn detect(
-    graph: &cartoengram_graph::KnowledgeGraph,
-    surface: &SurfaceInputs,
-) -> InsightResult {
+pub fn detect(graph: &cartoengram_graph::KnowledgeGraph, surface: &SurfaceInputs) -> InsightResult {
     let communities = detect_communities(graph);
     let processes = detect_processes(graph, &communities.memberships);
     let entry_points = link_entry_points(graph, &processes, surface);

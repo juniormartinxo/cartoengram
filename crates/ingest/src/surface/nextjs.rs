@@ -129,7 +129,11 @@ mod tests {
             ("/api/users/", Some("/api/users/")),
         ];
         for (url, expected) in cases {
-            assert_eq!(normalize_fetch_url(url).as_deref(), *expected, "url={url:?}");
+            assert_eq!(
+                normalize_fetch_url(url).as_deref(),
+                *expected,
+                "url={url:?}"
+            );
         }
     }
 }

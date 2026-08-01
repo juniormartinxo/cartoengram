@@ -26,7 +26,11 @@ pub fn normalize_extracted_route_path(route_path: &str, prefix: Option<&str>) ->
         }
         collapsed.push(ch);
     }
-    if collapsed.is_empty() { "/".to_string() } else { collapsed }
+    if collapsed.is_empty() {
+        "/".to_string()
+    } else {
+        collapsed
+    }
 }
 
 /// Canonicaliza o verbo HTTP para a coluna do Route node e para a identidade:
