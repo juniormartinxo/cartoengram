@@ -8,6 +8,17 @@ use anyhow::Result;
 use cartoengram_store::EmbeddingRow;
 use std::collections::HashMap;
 
+/// Callback de embedding: recebe os textos de um lote, devolve um vetor por
+/// texto na MESMA ordem. O lote é responsabilidade do chamador (`Embedder`).
+///
+/// Parametrizado por `'a` (em vez de um alias sem lifetime) porque `dyn
+/// FnMut` sem lifetime explícita em um `type` vira `+ 'static` por default
+/// — diferente de `&mut dyn FnMut(...)` escrito direto na assinatura, que
+/// elide para a lifetime da própria referência. Sem o parâmetro aqui, todo
+/// closure não-`'static` (qualquer um que empreste uma variável local, como
+/// `embedder` no CLI e nos testes) deixaria de compilar.
+pub type EmbedFn<'a> = dyn FnMut(&[String]) -> Result<Vec<Vec<f32>>> + 'a;
+
 #[derive(Debug, Default, Clone, serde::Serialize)]
 pub struct EmbedStats {
     pub generated: usize,
@@ -57,10 +68,7 @@ pub fn plan(chunks: Vec<Chunk>, old_by_hash: &HashMap<String, Vec<f32>>) -> Embe
 /// Embeda os pendentes via `embed` (lotes ficam a cargo do chamador/Embedder)
 /// e devolve os rows novos. Erro em qualquer lote aborta tudo — nunca um
 /// índice com vetores pela metade.
-pub fn generate(
-    pending: Vec<Chunk>,
-    embed: &mut dyn FnMut(&[String]) -> Result<Vec<Vec<f32>>>,
-) -> Result<Vec<EmbeddingRow>> {
+pub fn generate(pending: Vec<Chunk>, embed: &mut EmbedFn<'_>) -> Result<Vec<EmbeddingRow>> {
     if pending.is_empty() {
         return Ok(vec![]);
     }

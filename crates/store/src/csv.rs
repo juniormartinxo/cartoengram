@@ -10,6 +10,11 @@ use std::fs::File;
 use std::io::{BufWriter, Write};
 use std::path::{Path, PathBuf};
 
+/// `(tabela, caminho, nº de linhas)` por CSV de nó.
+type NodeCsvs = Vec<(String, PathBuf, u64)>;
+/// `(tabela do source, tabela do target, caminho, nº de linhas)` por CSV de relação.
+type RelCsvs = Vec<(String, String, PathBuf, u64)>;
+
 /// `node_csvs`: (tabela, path, linhas). `rel_csvs`: (from, to, path, linhas).
 pub struct CsvOutput {
     pub node_csvs: Vec<(String, PathBuf, u64)>,
@@ -69,10 +74,7 @@ pub(crate) fn write_embeddings_csv(
 pub(crate) fn write_insight_csvs(
     rows: &crate::insight::InsightRows,
     out_dir: &Path,
-) -> anyhow::Result<(
-    Vec<(String, PathBuf, u64)>,
-    Vec<(String, String, PathBuf, u64)>,
-)> {
+) -> anyhow::Result<(NodeCsvs, RelCsvs)> {
     let mut node_csvs = Vec::new();
     let mut rel_csvs = Vec::new();
 
@@ -179,10 +181,7 @@ pub(crate) fn write_insight_csvs(
 pub(crate) fn write_surface_csvs(
     rows: &crate::surface::SurfaceRows,
     out_dir: &Path,
-) -> anyhow::Result<(
-    Vec<(String, PathBuf, u64)>,
-    Vec<(String, String, PathBuf, u64)>,
-)> {
+) -> anyhow::Result<(NodeCsvs, RelCsvs)> {
     let mut node_csvs = Vec::new();
     let mut rel_csvs = Vec::new();
 

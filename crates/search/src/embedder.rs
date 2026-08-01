@@ -58,7 +58,7 @@ impl Embedder {
         for chunk in texts.chunks(EMBED_BATCH) {
             let vecs = self
                 .model
-                .embed(chunk.to_vec(), None)
+                .embed(chunk, None)
                 .context("gerando embeddings (fastembed)")?;
             out.extend(vecs);
         }

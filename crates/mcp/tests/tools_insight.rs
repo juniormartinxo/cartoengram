@@ -53,7 +53,7 @@ async fn query_groups_processes_by_rrf_score() {
     );
 
     // symbols[] intacto (aditivo)
-    assert!(p["symbols"].as_array().unwrap().len() > 0, "{p}");
+    assert!(!p["symbols"].as_array().unwrap().is_empty(), "{p}");
 
     // busca sem interseção com steps → processes[] vazio, nunca omitido
     let (err, text) = call(

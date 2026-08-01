@@ -293,10 +293,8 @@ fn is_exported(lang: Lang, node: TsNode, name: &str) -> bool {
         Lang::Python => !name.starts_with('_'),
         Lang::Rust => {
             let mut cursor = node.walk();
-            let has_vis = node
-                .named_children(&mut cursor)
-                .any(|c| c.kind() == "visibility_modifier");
-            has_vis
+            node.named_children(&mut cursor)
+                .any(|c| c.kind() == "visibility_modifier")
         }
         Lang::TypeScript | Lang::Tsx | Lang::JavaScript => {
             let mut cur = node.parent();
@@ -1322,8 +1320,11 @@ mod tests {
         assert_eq!(f.loc, 9);
     }
 
+    /// `(name, arg, receiver, line, end_line)` de um `DecoratorCapture`.
+    type DecView<'a> = Vec<(&'a str, Option<&'a str>, Option<&'a str>, u32, u32)>;
+
     /// Projeção compacta de um `DecoratorCapture` p/ os asserts abaixo.
-    fn dec_view(f: &FileFacts) -> Vec<(&str, Option<&str>, Option<&str>, u32, u32)> {
+    fn dec_view(f: &FileFacts) -> DecView<'_> {
         f.decorators
             .iter()
             .map(|d| {

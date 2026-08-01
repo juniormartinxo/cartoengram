@@ -14,6 +14,9 @@ use crate::entry_scoring::{entry_point_score, is_test_file};
 use cartoengram_graph::{EdgeType, KnowledgeGraph, NodeId, NodeLabel};
 use std::collections::{HashMap, VecDeque};
 
+/// `key` do Route/Tool agrupado por handler uid ou por file path (SP7).
+type KeyBuckets<'a> = HashMap<&'a str, Vec<&'a str>>;
+
 pub const MAX_TRACE_DEPTH: usize = 10;
 pub const MAX_BRANCHING: usize = 4;
 pub const MIN_STEPS: usize = 3;
@@ -104,9 +107,7 @@ pub fn link_entry_points(
         return Vec::new();
     }
 
-    fn bucket_maps(
-        entries: &[SurfaceEntry],
-    ) -> (HashMap<&str, Vec<&str>>, HashMap<&str, Vec<&str>>) {
+    fn bucket_maps<'a>(entries: &'a [SurfaceEntry]) -> (KeyBuckets<'a>, KeyBuckets<'a>) {
         let mut by_handler: HashMap<&str, Vec<&str>> = HashMap::new();
         let mut by_file: HashMap<&str, Vec<&str>> = HashMap::new();
         for e in entries {
