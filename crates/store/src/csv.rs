@@ -178,6 +178,12 @@ pub(crate) fn write_insight_csvs(
 /// HANDLES_ROUTE/HANDLES_TOOL/FETCHES/ENTRY_POINT_OF agrupados por par
 /// (tabela do source, tabela do target) — mesmo formato do insight.
 /// startLine/endLine/content ficam vazios (Route/Tool não têm span).
+// Os `""` crus nas posições 4 e 5 são startLine/endLine, que o DDL declara
+// INT64: campo vazio SEM aspas. As colunas de texto vizinhas usam
+// csv_field(""), que produz `""` (dois bytes de aspas) — correto para
+// STRING e inválido para INT64. Inlinar os literais no format string, como
+// o lint sugere, apaga essa distinção e o COPY de Route/Tool quebra.
+#[allow(clippy::write_literal)]
 pub(crate) fn write_surface_csvs(
     rows: &crate::surface::SurfaceRows,
     out_dir: &Path,

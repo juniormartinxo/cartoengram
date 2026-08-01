@@ -603,6 +603,10 @@ fn append_gitignore_courtesy(root: &Path) {
 
 /// Imprime o registro global (`list`) em colunas alinhadas; vazio → mensagem
 /// amigável em vez de uma tabela em branco.
+// #[allow] não pode ficar no statement do println! abaixo: atributos em
+// invocação de macro em posição de statement são ignorados pelo rustc
+// (unused_attributes). Por isso o allow está na função inteira.
+#[allow(clippy::print_literal)]
 fn print_list(entries: &[RegistryEntry]) {
     if entries.is_empty() {
         println!("nenhum repositório indexado ainda — rode `cartoengram analyze <path>`.");
@@ -620,6 +624,9 @@ fn print_list(entries: &[RegistryEntry]) {
         .max()
         .unwrap_or(4)
         .max(4);
+    // Só "INDEXED AT" é inlinável — os outros quatro headers usam width
+    // dinâmica (`{:name_w$}`), que exige argumento. Corrigir deixaria 4
+    // headers como args e 1 dentro do format string.
     println!(
         "{:name_w$}  {:path_w$}  {:7}  {:>18}  {}",
         "NAME",
