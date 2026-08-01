@@ -11,7 +11,6 @@
 use crate::repos::RepoManager;
 use std::future::Future;
 use std::path::PathBuf;
-use std::sync::Arc;
 
 pub use crate::tools::context::ContextArgs;
 pub use crate::tools::cypher::CypherArgs;
@@ -22,14 +21,15 @@ pub use crate::tools::trace::TraceArgs;
 /// Runtime efêmero + `RepoManager` novo, e roda o future do tool até o fim.
 fn run_sync<F, Fut>(registry_dir: PathBuf, cwd: PathBuf, f: F) -> anyhow::Result<serde_json::Value>
 where
-    F: FnOnce(Arc<RepoManager>) -> Fut,
+    F: FnOnce(RepoManager) -> Fut,
     Fut: Future<Output = anyhow::Result<serde_json::Value>>,
 {
-    let rt = tokio::runtime::Runtime::new()?;
-    rt.block_on(async move {
-        let mgr = Arc::new(RepoManager::new(registry_dir, cwd));
-        f(mgr).await
-    })
+    // Processo one-shot com um único `block_on`: o runtime multi-thread
+    // (workers = nproc) do `Runtime::new()` não tem nada para paralelizar.
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?;
+    rt.block_on(async move { f(RepoManager::new(registry_dir, cwd)).await })
 }
 
 /// Devolve o mesmo `Value` da tool MCP `context`; propaga qualquer erro do
