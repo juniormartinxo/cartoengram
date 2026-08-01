@@ -4,10 +4,11 @@
 //! Valores de referência dos testes extraídos do JS REAL via `node -e`
 //! (nunca inventados) — qualquer divergência de porte falha aqui.
 
-// `len`/`is_empty`/`clear`/`index_of`/`in_bounds` não são chamados pelo nosso
-// uso do Leiden, mas fazem parte da API do SparseMap/SparseQueueSet do
-// mnemonist. Removê-los quebraria a correspondência 1:1 com a fonte JS que o
-// teste de equivalência valida — este porte carrega o caso geral de propósito.
+// `SparseMap::{is_empty, has, iter}` e `SparseQueueSet::{clear, len,
+// is_empty, has}` não são chamados pelo nosso uso do Leiden, mas fazem parte
+// da API do SparseMap/SparseQueueSet do mnemonist. Removê-los quebraria a
+// correspondência 1:1 com a fonte JS que o teste de equivalência valida —
+// este porte carrega o caso geral de propósito.
 #![allow(dead_code)]
 
 /// PRNG mulberry32 — porte exato do `createSeededRng` do oráculo.
