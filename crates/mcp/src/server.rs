@@ -396,8 +396,7 @@ impl ServerHandler for CartoServer {
         _request: Option<PaginatedRequestParams>,
         _context: RequestContext<RoleServer>,
     ) -> Result<ListResourcesResult, rmcp::ErrorData> {
-        let mut result = ListResourcesResult::default();
-        result.resources = vec![
+        Ok(ListResourcesResult::with_all_items(vec![
             Resource::new(resources::URI_REPOS, "All Indexed Repositories")
                 .with_description(
                     "List of all indexed repos with stats. Read this first to discover repos.",
@@ -406,8 +405,7 @@ impl ServerHandler for CartoServer {
             Resource::new(resources::URI_SETUP, "cartoengram Setup Content")
                 .with_description("AGENTS.md-style content for all indexed repos (onboarding).")
                 .with_mime_type("text/markdown"),
-        ];
-        Ok(result)
+        ]))
     }
 
     async fn list_resource_templates(
@@ -415,8 +413,7 @@ impl ServerHandler for CartoServer {
         _request: Option<PaginatedRequestParams>,
         _context: RequestContext<RoleServer>,
     ) -> Result<ListResourceTemplatesResult, rmcp::ErrorData> {
-        let mut result = ListResourceTemplatesResult::default();
-        result.resource_templates = vec![
+        Ok(ListResourceTemplatesResult::with_all_items(vec![
             {
                 let mut t =
                     ResourceTemplate::new("cartoengram://repo/{name}/context", "Repo Overview");
@@ -464,8 +461,7 @@ impl ServerHandler for CartoServer {
                 t.mime_type = Some("text/yaml".into());
                 t
             },
-        ];
-        Ok(result)
+        ]))
     }
 
     async fn read_resource(
