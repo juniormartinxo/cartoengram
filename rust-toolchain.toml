@@ -1,0 +1,7 @@
+# Fixa a toolchain de desenvolvimento: rustfmt e clippy mudam de opinião
+# entre versões, e o drift de 35 arquivos que este ciclo limpou apareceu
+# exatamente por não haver fixação. Coisa diferente do `rust-version = "1.85"`
+# do workspace, que é o MSRV declarado do crate.
+[toolchain]
+channel = "1.93.1"
+components = ["rustfmt", "clippy"]
