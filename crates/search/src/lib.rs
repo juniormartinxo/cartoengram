@@ -17,7 +17,7 @@ mod tokenize;
 pub use bm25::Bm25Index;
 pub use embedder::{EMBED_BATCH, Embedder, model_cache_dir};
 pub use engine::{HybridEngine, HybridResult, SymbolMeta};
-pub use pipeline::{EmbedPlan, EmbedStats, generate, old_vectors_by_hash, plan};
+pub use pipeline::{EmbedFn, EmbedPlan, EmbedStats, generate, old_vectors_by_hash, plan};
 pub use rrf::{RRF_K, RrfHit, rrf_merge};
 pub use semantic::{SemanticMatrix, SemanticRow};
 pub use text::{CHUNK_LINES, CHUNK_OVERLAP, Chunk, chunks_for, embedding_row_id, sha256_hex};

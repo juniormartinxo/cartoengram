@@ -17,8 +17,8 @@ type RelCsvs = Vec<(String, String, PathBuf, u64)>;
 
 /// `node_csvs`: (tabela, path, linhas). `rel_csvs`: (from, to, path, linhas).
 pub struct CsvOutput {
-    pub node_csvs: Vec<(String, PathBuf, u64)>,
-    pub rel_csvs: Vec<(String, String, PathBuf, u64)>,
+    pub node_csvs: NodeCsvs,
+    pub rel_csvs: RelCsvs,
     pub csv_bytes: u64,
 }
 
@@ -181,8 +181,12 @@ pub(crate) fn write_insight_csvs(
 // Os `""` crus nas posições 4 e 5 são startLine/endLine, que o DDL declara
 // INT64: campo vazio SEM aspas. As colunas de texto vizinhas usam
 // csv_field(""), que produz `""` (dois bytes de aspas) — correto para
-// STRING e inválido para INT64. Inlinar os literais no format string, como
-// o lint sugere, apaga essa distinção e o COPY de Route/Tool quebra.
+// STRING e inválido para INT64. A sugestão literal do clippy (inlinar os
+// `""` no format string, ex.: "{},{},{},,,{},{},{},{}") é inócua nos bytes
+// gerados — os `{}` somem e sobram as vírgulas, produzindo exatamente a
+// mesma linha. O que de fato quebra o COPY de Route/Tool é trocar os `""`
+// crus por csv_field(""), que passaria a emitir aspas onde o DDL exige
+// INT64 vazio.
 #[allow(clippy::write_literal)]
 pub(crate) fn write_surface_csvs(
     rows: &crate::surface::SurfaceRows,
