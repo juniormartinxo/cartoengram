@@ -17,6 +17,14 @@ use std::collections::HashMap;
 /// elide para a lifetime da própria referência. Sem o parâmetro aqui, todo
 /// closure não-`'static` (qualquer um que empreste uma variável local, como
 /// `embedder` no CLI e nos testes) deixaria de compilar.
+///
+/// Em `generate` abaixo, a MESMA `'a` nomeia tanto a referência quanto o
+/// bound do trait object (`&'a mut EmbedFn<'a>`) de propósito: elidir com
+/// `&mut EmbedFn<'_>` introduziria DUAS lifetimes independentes (regra de
+/// elision — cada `'_` em posição de entrada é fresca), com a constraint
+/// mais fraca `'b: 'a` em vez de `'a == 'b` do `&mut dyn FnMut(...)`
+/// inline. Nomear a lifetime uma única vez preserva o tipo original
+/// exatamente.
 pub type EmbedFn<'a> = dyn FnMut(&[String]) -> Result<Vec<Vec<f32>>> + 'a;
 
 #[derive(Debug, Default, Clone, serde::Serialize)]
@@ -68,7 +76,7 @@ pub fn plan(chunks: Vec<Chunk>, old_by_hash: &HashMap<String, Vec<f32>>) -> Embe
 /// Embeda os pendentes via `embed` (lotes ficam a cargo do chamador/Embedder)
 /// e devolve os rows novos. Erro em qualquer lote aborta tudo — nunca um
 /// índice com vetores pela metade.
-pub fn generate(pending: Vec<Chunk>, embed: &mut EmbedFn<'_>) -> Result<Vec<EmbeddingRow>> {
+pub fn generate<'a>(pending: Vec<Chunk>, embed: &'a mut EmbedFn<'a>) -> Result<Vec<EmbeddingRow>> {
     if pending.is_empty() {
         return Ok(vec![]);
     }
