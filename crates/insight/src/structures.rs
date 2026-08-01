@@ -4,6 +4,12 @@
 //! Valores de referência dos testes extraídos do JS REAL via `node -e`
 //! (nunca inventados) — qualquer divergência de porte falha aqui.
 
+// `len`/`is_empty`/`clear`/`index_of`/`in_bounds` não são chamados pelo nosso
+// uso do Leiden, mas fazem parte da API do SparseMap/SparseQueueSet do
+// mnemonist. Removê-los quebraria a correspondência 1:1 com a fonte JS que o
+// teste de equivalência valida — este porte carrega o caso geral de propósito.
+#![allow(dead_code)]
+
 /// PRNG mulberry32 — porte exato do `createSeededRng` do oráculo.
 /// `Math.imul` = multiplicação i32 em complemento de 2 (bits idênticos a
 /// `wrapping_mul` em u32); somas passam por ToInt32 (= wrapping em 32 bits).
@@ -193,7 +199,11 @@ impl SparseQueueSet {
     }
 }
 
+// As constantes são a saída literal do `node -e` sobre createSeededRng(0xc0de),
+// com os 17 dígitos que o JS imprime; o assert compara com tolerância 1e-18.
+// Truncar para o que o f64 "precisa" apagaria a rastreabilidade ao oráculo.
 #[cfg(test)]
+#[allow(clippy::excessive_precision)]
 mod tests {
     use super::*;
 

@@ -244,7 +244,13 @@ pub fn detect_processes(
     let unique = dedup_subsets(all_traces);
     let by_endpoints = dedup_endpoints(unique);
     let mut limited = by_endpoints;
-    limited.sort_by(|a, b| b.len().cmp(&a.len()));
+    // Ordenação decrescente por comprimento, na forma do comparador do JS. A
+    // sugestão `sort_by_key(Reverse(len))` é equivalente, mas a ordem de empate
+    // alimenta o dedup por subset — manter a forma do porte.
+    #[allow(clippy::unnecessary_sort_by)]
+    {
+        limited.sort_by(|a, b| b.len().cmp(&a.len()));
+    }
     limited.truncate(max_processes);
 
     // materialização
@@ -300,6 +306,10 @@ pub fn detect_processes(
 
 /// BFS com path tracking (fila FIFO, cap `MAX_BRANCHING*3` traces por entry,
 /// ciclos evitados por `path.contains`).
+// Os ramos "sem callees" e "profundidade máxima" têm o mesmo corpo porque o
+// process-processor.ts trata dois casos conceituais distintos com a mesma
+// ação. Colapsar em `||` perderia a correspondência 1:1 com o oráculo.
+#[allow(clippy::if_same_then_else)]
 fn trace_from(entry: NodeId, calls: &HashMap<NodeId, Vec<NodeId>>) -> Vec<Vec<NodeId>> {
     let mut traces: Vec<Vec<NodeId>> = Vec::new();
     let mut queue: VecDeque<(NodeId, Vec<NodeId>)> = VecDeque::new();
@@ -338,6 +348,10 @@ fn trace_from(entry: NodeId, calls: &HashMap<NodeId, Vec<NodeId>>) -> Vec<Vec<No
 
 /// Remove traces que são SUBSTRING do join "->" de um trace maior (a mesma
 /// semântica textual do oráculo, ids formatados como índices).
+// Ordenação decrescente por comprimento, na forma do comparador do JS. A
+// sugestão `sort_by_key(Reverse(len))` é equivalente, mas a ordem de empate
+// alimenta o dedup por subset — manter a forma do porte.
+#[allow(clippy::unnecessary_sort_by)]
 fn dedup_subsets(traces: Vec<Vec<NodeId>>) -> Vec<Vec<NodeId>> {
     let mut sorted = traces;
     sorted.sort_by(|a, b| b.len().cmp(&a.len()));
@@ -352,6 +366,10 @@ fn dedup_subsets(traces: Vec<Vec<NodeId>>) -> Vec<Vec<NodeId>> {
 }
 
 /// Mantém o trace mais LONGO por par (entry, terminal).
+// Ordenação decrescente por comprimento, na forma do comparador do JS. A
+// sugestão `sort_by_key(Reverse(len))` é equivalente, mas a ordem de empate
+// alimenta o dedup por subset — manter a forma do porte.
+#[allow(clippy::unnecessary_sort_by)]
 fn dedup_endpoints(traces: Vec<Vec<NodeId>>) -> Vec<Vec<NodeId>> {
     let mut sorted = traces;
     sorted.sort_by(|a, b| b.len().cmp(&a.len()));

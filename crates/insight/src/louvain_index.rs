@@ -7,6 +7,15 @@
 //! constrói o grafo de clustering sem pesos), mas o índice porta o caso
 //! geral. Valores de referência dos testes extraídos do JS real.
 
+// `delta`/`delta_with_own_community` existem no UndirectedLouvainIndex
+// original (graphology-indices) e são mantidos porque o cabeçalho deste
+// módulo promete portar o caso geral, não só o caminho que usamos.
+#![allow(dead_code)]
+// Os laços `for i in 0..n` indexam vetores PARALELOS (starts/belongings/
+// total_weights/loops) espelhando os `for (i = 0; i < n; i++)` do JS.
+// Iterar por elemento num deles obrigaria a reescrever a forma do porte.
+#![allow(clippy::needless_range_loop)]
+
 use std::collections::BTreeMap;
 
 pub struct UndirectedLouvainIndex {
@@ -294,7 +303,10 @@ impl UndirectedLouvainIndex {
     }
 }
 
+// Valores de modularity extraídos do graphology-indices REAL via `node -e`,
+// com 17 dígitos; os asserts comparam com tolerância 1e-15.
 #[cfg(test)]
+#[allow(clippy::excessive_precision)]
 mod tests {
     use super::*;
 
