@@ -1,21 +1,92 @@
 //! SP6 Task 2 — o teste-JUIZ do porte: a partição do Leiden Rust deve ser
 //! IDÊNTICA (nó a nó, mesmo seed 0xc0de) à do vendored do oráculo rodando
-//! via node. Sem `node` no PATH ou sem o repo do GitNexus → skip com aviso
-//! (o determinismo interno roda sempre).
+//! via node. Dois modos (ver docs/status/pontos-abertos-pos-sp5.md §5.9):
+//! sem `CARTOENGRAM_REQUIRE_EQUIVALENCE=1`, a falta de `node` ou do repo do
+//! GitNexus faz o teste PULAR com aviso em stderr; com a var ligada, faz o
+//! teste FALHAR. O path do oráculo vem de `CARTOENGRAM_GITNEXUS_DIR`, com
+//! default `$HOME/apps/community/GitNexus/gitnexus`. O determinismo interno
+//! (`leiden_is_internally_deterministic`) roda sempre, nos dois modos.
 
 use cartoengram_insight::{LEIDEN_SEED, LeidenOpts, run_leiden};
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-const GITNEXUS_DIR: &str = "/home/junior/apps/community/GitNexus/gitnexus";
+/// O que fazer com o teste-juiz. `Skip` só é alcançável sem require.
+#[derive(Debug, PartialEq)]
+enum Decision {
+    Run,
+    Skip(String),
+    Fail(String),
+}
 
-fn vendored_available() -> bool {
-    std::path::Path::new(GITNEXUS_DIR)
-        .join("vendor/leiden/index.cjs")
-        .exists()
-        && Command::new("node")
-            .arg("--version")
-            .output()
-            .is_ok_and(|o| o.status.success())
+/// Path do oráculo a partir dos valores JÁ LIDOS pelo chamador — pura.
+///
+/// Recebe a variável e o `HOME` como parâmetros em vez de ler `std::env`
+/// internamente por um motivo concreto: o Rust roda os testes de um binário
+/// em threads do MESMO processo, então env var é estado global compartilhado
+/// e um teste que a mutasse contaminaria os outros. Com a leitura no
+/// chamador, nenhum teste toca env.
+///
+/// Var ausente OU vazia ⇒ default HOME-relativo (mesma convenção de
+/// `crates/bench/src/corpus.rs:14`). `CARTOENGRAM_GITNEXUS_DIR=` é acidente
+/// comum de shell, e tratá-la como path válido produziria uma sondagem em
+/// `vendor/leiden/index.cjs` relativo ao CWD — falha com diagnóstico confuso.
+fn oracle_dir_from(var: Option<&str>, home: &str) -> PathBuf {
+    match var {
+        Some(s) if !s.is_empty() => PathBuf::from(s),
+        _ => PathBuf::from(home).join("apps/community/GitNexus/gitnexus"),
+    }
+}
+
+/// Decisão PURA — nenhum I/O, nenhuma leitura de env. É a tabela da spec
+/// §4.1.1. `oracle_dir` entra só para a mensagem citar o path sondado
+/// (requisito da §4.1.2) sem quebrar a pureza.
+fn decide(vendored: bool, node: bool, require: bool, oracle_dir: &Path) -> Decision {
+    if vendored && node {
+        return Decision::Run;
+    }
+    let faltou = match (vendored, node) {
+        (false, true) => format!(
+            "o Leiden vendorizado do oráculo não foi encontrado em\n  {}",
+            oracle_dir.join("vendor/leiden/index.cjs").display()
+        ),
+        (true, false) => "o `node` não foi encontrado no PATH".to_string(),
+        _ => format!(
+            "nem o `node` no PATH nem o Leiden vendorizado do oráculo em\n  {}",
+            oracle_dir.join("vendor/leiden/index.cjs").display()
+        ),
+    };
+    if require {
+        Decision::Fail(format!(
+            "equivalência EXIGIDA (CARTOENGRAM_REQUIRE_EQUIVALENCE=1) mas {faltou}\n\
+             Aponte CARTOENGRAM_GITNEXUS_DIR para o checkout do GitNexus, ou desligue o\n\
+             require para pular (as supressões de lint de crates/insight deixam de ter\n\
+             controle compensatório — ver docs/status/pontos-abertos-pos-sp5.md §5.9)."
+        ))
+    } else {
+        Decision::Skip(faltou)
+    }
+}
+
+/// Path do oráculo resolvido do ambiente. Usado pela sondagem, pelo spawn do
+/// `node` e pelo `analyze` do teste de escala real — um ponto só.
+fn oracle_dir() -> PathBuf {
+    let var = std::env::var("CARTOENGRAM_GITNEXUS_DIR").ok();
+    let home = std::env::var("HOME").unwrap_or_default();
+    oracle_dir_from(var.as_deref(), &home)
+}
+
+/// Casca IMPURA: lê env, sonda disco e `node --version`, delega a `decide`.
+fn oracle_decision() -> Decision {
+    let dir = oracle_dir();
+    let vendored = dir.join("vendor/leiden/index.cjs").exists();
+    let node = Command::new("node")
+        .arg("--version")
+        .output()
+        .is_ok_and(|o| o.status.success());
+    // Exatamente "1" liga — "true"/"yes"/"0" não (spec §3).
+    let require = std::env::var("CARTOENGRAM_REQUIRE_EQUIVALENCE").is_ok_and(|v| v == "1");
+    decide(vendored, node, require, &dir)
 }
 
 /// Roda o vendored via node; retorna (communities por nó, count, modularity).
@@ -28,7 +99,7 @@ fn run_vendored(nodes: usize, edges: &[(u32, u32)], resolution: f64) -> (Vec<u32
     });
     let mut child = Command::new("node")
         .arg(&runner)
-        .env("GITNEXUS_DIR", GITNEXUS_DIR)
+        .env("GITNEXUS_DIR", oracle_dir())
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::inherit())
@@ -122,9 +193,13 @@ fn leiden_is_internally_deterministic() {
 
 #[test]
 fn equivalence_with_vendored_leiden() {
-    if !vendored_available() {
-        eprintln!("AVISO: node/vendored indisponível — teste de equivalência PULADO");
-        return;
+    match oracle_decision() {
+        Decision::Run => {}
+        Decision::Skip(why) => {
+            eprintln!("AVISO: {why} — equivalência PULADA");
+            return;
+        }
+        Decision::Fail(why) => panic!("{why}"),
     }
 
     // 1. dois K4 ligados por uma ponte
@@ -155,12 +230,16 @@ fn equivalence_with_vendored_leiden() {
 #[test]
 #[ignore = "escala real (analyze do GitNexus + node) — roda na aceitação SP6"]
 fn equivalence_on_the_real_gitnexus_graph() {
-    if !vendored_available() {
-        eprintln!("AVISO: node/vendored indisponível — equivalência real PULADA");
-        return;
+    match oracle_decision() {
+        Decision::Run => {}
+        Decision::Skip(why) => {
+            eprintln!("AVISO: {why} — equivalência real PULADA");
+            return;
+        }
+        Decision::Fail(why) => panic!("{why}"),
     }
     let (graph, _) = cartoengram_ingest::analyze(
-        std::path::Path::new(GITNEXUS_DIR),
+        &oracle_dir(),
         &cartoengram_ingest::AnalyzeOptions::default(),
     )
     .expect("analyze do GitNexus real");
@@ -173,4 +252,116 @@ fn equivalence_on_the_real_gitnexus_graph() {
     );
     assert!(cg.members.len() > 1000, "corpus real esperado");
     assert_equivalent(cg.members.len(), &cg.edges, cg.resolution, "gitnexus-real");
+}
+
+// ─────────────────────────────────────────────────────────────────────
+// Testes da decisão do juiz (spec §5). Nenhum deles lê env, disco ou
+// processo — todos operam sobre `decide`/`oracle_dir_from`, que são puras.
+// ─────────────────────────────────────────────────────────────────────
+
+#[test]
+fn decide_cobre_as_8_celulas_da_tabela() {
+    let dir = std::path::Path::new("/tmp/oraculo");
+
+    // vendored ✔ node ✔ — Run em ambos os modos
+    assert_eq!(decide(true, true, false, dir), Decision::Run, "✔✔✖");
+    assert_eq!(decide(true, true, true, dir), Decision::Run, "✔✔✔");
+
+    // vendored ✖ node ✔ — a célula da §5.9
+    assert!(
+        matches!(decide(false, true, false, dir), Decision::Skip(_)),
+        "✖✔✖"
+    );
+    assert!(
+        matches!(decide(false, true, true, dir), Decision::Fail(_)),
+        "✖✔✔"
+    );
+
+    // vendored ✔ node ✖
+    assert!(
+        matches!(decide(true, false, false, dir), Decision::Skip(_)),
+        "✔✖✖"
+    );
+    assert!(
+        matches!(decide(true, false, true, dir), Decision::Fail(_)),
+        "✔✖✔"
+    );
+
+    // ambos ausentes
+    assert!(
+        matches!(decide(false, false, false, dir), Decision::Skip(_)),
+        "✖✖✖"
+    );
+    assert!(
+        matches!(decide(false, false, true, dir), Decision::Fail(_)),
+        "✖✖✔"
+    );
+}
+
+#[test]
+fn fail_cita_o_path_sondado_e_o_nome_da_var() {
+    let dir = std::path::Path::new("/nao/existe");
+    let Decision::Fail(msg) = decide(false, true, true, dir) else {
+        panic!("esperava Fail");
+    };
+    assert!(
+        msg.contains("/nao/existe"),
+        "mensagem sem o path sondado: {msg}"
+    );
+    assert!(
+        msg.contains("CARTOENGRAM_GITNEXUS_DIR"),
+        "mensagem sem o nome da var de path: {msg}"
+    );
+    assert!(
+        msg.contains("CARTOENGRAM_REQUIRE_EQUIVALENCE"),
+        "mensagem sem o nome da var de modo: {msg}"
+    );
+    assert!(
+        msg.contains("5.9"),
+        "mensagem sem o ponteiro para o que se perde ao desligar: {msg}"
+    );
+}
+
+#[test]
+fn skip_distingue_sem_vendored_de_sem_node() {
+    let dir = std::path::Path::new("/tmp/oraculo");
+
+    let Decision::Skip(sem_vendored) = decide(false, true, false, dir) else {
+        panic!("esperava Skip");
+    };
+    let Decision::Skip(sem_node) = decide(true, false, false, dir) else {
+        panic!("esperava Skip");
+    };
+
+    assert!(sem_vendored.contains("vendor/leiden"), "{sem_vendored}");
+    assert!(
+        !sem_vendored.contains("node"),
+        "não devia culpar node: {sem_vendored}"
+    );
+    assert!(sem_node.contains("node"), "{sem_node}");
+    assert_ne!(sem_vendored, sem_node, "razão não pode ser string única");
+}
+
+#[test]
+fn oracle_dir_from_usa_o_override_quando_presente() {
+    assert_eq!(
+        oracle_dir_from(Some("/x"), "/home/qualquer"),
+        std::path::PathBuf::from("/x")
+    );
+}
+
+#[test]
+fn oracle_dir_from_sem_override_usa_o_default_relativo_ao_home() {
+    assert_eq!(
+        oracle_dir_from(None, "/home/alguem"),
+        std::path::PathBuf::from("/home/alguem/apps/community/GitNexus/gitnexus")
+    );
+}
+
+#[test]
+fn oracle_dir_from_trata_var_vazia_como_ausente() {
+    assert_eq!(
+        oracle_dir_from(Some(""), "/home/alguem"),
+        oracle_dir_from(None, "/home/alguem")
+    );
 }
