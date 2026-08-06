@@ -11,10 +11,6 @@
 // original (graphology-indices) e são mantidos porque o cabeçalho deste
 // módulo promete portar o caso geral, não só o caminho que usamos.
 #![allow(dead_code)]
-// Os laços `for i in 0..n` indexam vetores PARALELOS (starts/belongings/
-// total_weights/loops) espelhando os `for (i = 0; i < n; i++)` do JS.
-// Iterar por elemento num deles obrigaria a reescrever a forma do porte.
-#![allow(clippy::needless_range_loop)]
 
 use std::collections::BTreeMap;
 
@@ -81,6 +77,11 @@ impl UndirectedLouvainIndex {
             }
         }
         let mut n_acc = 0u32;
+        // Laço sobre vetores PARALELOS: lê `degree_no_loops[i]` e escreve
+        // `idx.starts[i]` no mesmo índice — espelha o `for (i = 0; i < n; i++)`
+        // do JS. Iterar por elemento num deles obrigaria a reescrever a forma
+        // do porte.
+        #[allow(clippy::needless_range_loop)]
         for i in 0..node_count {
             n_acc += degree_no_loops[i];
             idx.starts[i] = n_acc;
@@ -209,6 +210,10 @@ impl UndirectedLouvainIndex {
         self.c = c;
         let mut n_cell = 0usize;
         let mut e = 0usize;
+        // Laço sobre vetores PARALELOS: lê `induced[ci]` e escreve
+        // `total_weights`/`loops`/`counts`/`starts`/`belongings[ci]` — cinco
+        // vetores no mesmo índice. Espelha o `for (ci = 0; ci < c; ci++)` do JS.
+        #[allow(clippy::needless_range_loop)]
         for ci in 0..c {
             let data = &induced[ci];
             self.total_weights[ci] = data.total_weights;
@@ -245,6 +250,10 @@ impl UndirectedLouvainIndex {
             }
         }
         let mut q = 0.0;
+        // Laço sobre vetores PARALELOS: lê `internal[i]` e
+        // `self.total_weights[i]` no mesmo índice para acumular a modularity.
+        // Espelha o `for (i = 0; i < c; i++)` do JS.
+        #[allow(clippy::needless_range_loop)]
         for i in 0..self.c {
             q += internal[i] / m2 - (self.total_weights[i] / m2).powi(2) * self.resolution;
         }
