@@ -1,10 +1,12 @@
 //! SP6 Task 2 — o teste-JUIZ do porte: a partição do Leiden Rust deve ser
 //! IDÊNTICA (nó a nó, mesmo seed 0xc0de) à do vendored do oráculo rodando
-//! via node. Dois modos (ver docs/status/pontos-abertos-pos-sp5.md §5.9):
-//! sem `CARTOENGRAM_REQUIRE_EQUIVALENCE=1`, a falta de `node` ou do repo do
-//! GitNexus faz o teste PULAR com aviso em stderr; com a var ligada, faz o
-//! teste FALHAR. O path do oráculo vem de `CARTOENGRAM_GITNEXUS_DIR`, com
-//! default `$HOME/apps/community/GitNexus/gitnexus`. O determinismo interno
+//! via node. Dois modos: sem `CARTOENGRAM_REQUIRE_EQUIVALENCE=1`, a falta de
+//! `node` ou do repo do GitNexus faz o teste PULAR com aviso em stderr; com a
+//! var ligada, faz o teste FALHAR — porque as supressões de lint em
+//! `crates/insight` dependem deste teste como controle compensatório, e sem
+//! ele ficam sem verificação. O path do oráculo vem de
+//! `CARTOENGRAM_GITNEXUS_DIR`, com default
+//! `$HOME/apps/community/GitNexus/gitnexus`. O determinismo interno
 //! (`leiden_is_internally_deterministic`) roda sempre, nos dois modos.
 
 use cartoengram_insight::{LEIDEN_SEED, LeidenOpts, run_leiden};
@@ -51,17 +53,19 @@ fn decide(vendored: bool, node: bool, require: bool, oracle_dir: &Path) -> Decis
             oracle_dir.join("vendor/leiden/index.cjs").display()
         ),
         (true, false) => "o `node` não foi encontrado no PATH".to_string(),
-        _ => format!(
+        (false, false) => format!(
             "nem o `node` no PATH nem o Leiden vendorizado do oráculo em\n  {}",
             oracle_dir.join("vendor/leiden/index.cjs").display()
         ),
+        (true, true) => unreachable!("Run já retornou acima quando vendored && node"),
     };
     if require {
         Decision::Fail(format!(
             "equivalência EXIGIDA (CARTOENGRAM_REQUIRE_EQUIVALENCE=1) mas {faltou}\n\
              Aponte CARTOENGRAM_GITNEXUS_DIR para o checkout do GitNexus, ou desligue o\n\
-             require para pular (as supressões de lint de crates/insight deixam de ter\n\
-             controle compensatório — ver docs/status/pontos-abertos-pos-sp5.md §5.9)."
+             require para pular. Atenção: as supressões de lint (#[allow(...)]) em\n\
+             crates/insight são justificadas por este teste ser o controle compensatório —\n\
+             desligar o require deixa essas supressões sem verificação."
         ))
     } else {
         Decision::Skip(faltou)
@@ -76,6 +80,15 @@ fn oracle_dir() -> PathBuf {
     oracle_dir_from(var.as_deref(), &home)
 }
 
+/// Regra da var de modo a partir do valor JÁ LIDO pelo chamador — pura, pelo
+/// mesmo motivo de `oracle_dir_from`: env é estado global compartilhado entre
+/// as threads de teste do mesmo binário. Exatamente `"1"` liga; qualquer
+/// outro valor (`"true"`, `"yes"`, `"0"`, string vazia) ou ausência não liga
+/// (spec §3).
+fn require_from(var: Option<&str>) -> bool {
+    var == Some("1")
+}
+
 /// Casca IMPURA: lê env, sonda disco e `node --version`, delega a `decide`.
 fn oracle_decision() -> Decision {
     let dir = oracle_dir();
@@ -84,8 +97,11 @@ fn oracle_decision() -> Decision {
         .arg("--version")
         .output()
         .is_ok_and(|o| o.status.success());
-    // Exatamente "1" liga — "true"/"yes"/"0" não (spec §3).
-    let require = std::env::var("CARTOENGRAM_REQUIRE_EQUIVALENCE").is_ok_and(|v| v == "1");
+    let require = require_from(
+        std::env::var("CARTOENGRAM_REQUIRE_EQUIVALENCE")
+            .ok()
+            .as_deref(),
+    );
     decide(vendored, node, require, &dir)
 }
 
@@ -317,8 +333,12 @@ fn fail_cita_o_path_sondado_e_o_nome_da_var() {
         "mensagem sem o nome da var de modo: {msg}"
     );
     assert!(
-        msg.contains("5.9"),
-        "mensagem sem o ponteiro para o que se perde ao desligar: {msg}"
+        msg.contains("crates/insight") && msg.contains("controle compensatório"),
+        "mensagem sem o que se perde ao desligar o require: {msg}"
+    );
+    assert!(
+        !msg.contains("docs/status"),
+        "mensagem não pode depender de arquivo fora do repositório: {msg}"
     );
 }
 
@@ -364,4 +384,14 @@ fn oracle_dir_from_trata_var_vazia_como_ausente() {
         oracle_dir_from(Some(""), "/home/alguem"),
         oracle_dir_from(None, "/home/alguem")
     );
+}
+
+#[test]
+fn require_from_liga_so_com_exatamente_1() {
+    assert!(require_from(Some("1")), "\"1\" devia ligar");
+    assert!(!require_from(Some("true")), "\"true\" não devia ligar");
+    assert!(!require_from(Some("yes")), "\"yes\" não devia ligar");
+    assert!(!require_from(Some("0")), "\"0\" não devia ligar");
+    assert!(!require_from(Some("")), "string vazia não devia ligar");
+    assert!(!require_from(None), "ausente não devia ligar");
 }

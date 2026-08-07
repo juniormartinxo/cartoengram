@@ -11,6 +11,9 @@ lint:
 	cargo fmt --all --check
 	cargo clippy --workspace --all-targets -- -D warnings
 
+# suíte do workspace SEM exigir o oráculo: o juiz de equivalência (ver
+# equivalence.rs) pula sozinho se faltar `node`/checkout do GitNexus — é
+# decisão deliberada da spec, não lacuna. Para o contrato reforçado, use `gate`.
 test:
 	cargo test --workspace
 
