@@ -485,11 +485,21 @@ fn is_write_target(node: TsNode) -> bool {
 /// vetores desta task; se aparecer em Tasks futuras de ACCESSES, vale
 /// generalizar `member_field_names`/esta função juntas.
 ///
-/// Terminação também aceita tag JSX (`<Ns.Sub.Botao />`, hipotético — a
-/// query JSX de hoje só captura a forma member de 1 nível, mas o padrão
-/// genérico `@access.node` casaria `Ns.Sub` como intermediário de qualquer
-/// jeito): mesma checagem estrutural do campo `function` de call, com
-/// `is_jsx_tag`/campo `name` no lugar — ver docstring de `is_call_function`.
+/// Terminação também aceita tag JSX — mesma checagem estrutural do campo
+/// `function` de call, com `is_jsx_tag`/campo `name` no lugar (ver
+/// docstring de `is_call_function`). NÃO é um caso hipotético: `JSX_SUFFIX`
+/// só gera `@call.name`/`@access.node` para a forma member de 1 nível
+/// (`object: (identifier)` — ver `languages.rs`), mas o padrão genérico
+/// `(member_expression) @access.node`, sem esse filtro, casa qualquer
+/// profundidade. Em `<Ns.Sub.Botao />` (achado de revisão real, confirmado
+/// via `to_sexp()`), o elo externo "Ns.Sub.Botao" é engolido por
+/// `is_call_function` (0 hops, campo `name` direto da tag) e o elo interno
+/// "Ns.Sub" é engolido AQUI (1 hop: sobe de "Ns.Sub" até "Ns.Sub.Botao", que
+/// termina na tag) — o efeito líquido é ZERO `RefSite` para essa tag, não
+/// um Call (a query não gera `@call.name` pra profundidade 2+, então não há
+/// Call pra emitir) e não os dois `Read` fantasma que vazavam antes desta
+/// task (mesma família de ruído do defeito da forma de 1 nível). Pin de
+/// teste em `jsx_membro_2_niveis_nao_gera_read_fantasma_nem_call`.
 fn is_swallowed_intermediate(node: TsNode) -> bool {
     let mut current = node;
     let mut hops = 0u32;
@@ -1591,6 +1601,66 @@ mod tests {
             botao
         );
         assert_eq!(botao[0].kind, RefKind::Call);
+    }
+
+    #[test]
+    fn jsx_membro_2_niveis_nao_gera_read_fantasma_nem_call() {
+        // Fix round 1 (review real): `<Ns.Sub.Botao />` NÃO é hipotético —
+        // `JSX_SUFFIX` só captura `@call.name`/`@access.node` pra forma
+        // member de 1 nível (`object: (identifier)`), então esta tag de
+        // 2 níveis não gera Call nenhum (a query nunca produz `@call.name`
+        // pra ela). Mas o padrão genérico `(member_expression) @access.node`
+        // de `TS_QUERY` casa os DOIS member_expression da cadeia
+        // ("Ns.Sub.Botao" e "Ns.Sub" internos) como matches separados, sem
+        // filtro de profundidade — sem a extensão de `is_call_function`/
+        // `is_swallowed_intermediate` pra reconhecer tag JSX como
+        // terminação, isso vazava dois `RefSite::Read` fantasma
+        // (`Read{name:"Botao", receiver:"Ns.Sub"}` e
+        // `Read{name:"Sub", receiver:"Ns"}`) — mesma família de ruído do
+        // defeito de 1 nível que esta task corrigiu. O comportamento atual
+        // (zero RefSite pra essa tag) é o resultado líquido pretendido: sem
+        // Call (fora do escopo da query) e sem Read fantasma. Pin de teste
+        // pra essa combinação não regredir em silêncio.
+        let f = facts(
+            Lang::Tsx,
+            "export function A() {\n  return <Ns.Sub.Botao />;\n}\n",
+        );
+        let sites: Vec<&RefSite> = f
+            .refs
+            .iter()
+            .filter(|r| r.name == "Botao" || r.name == "Sub")
+            .collect();
+        assert!(
+            sites.is_empty(),
+            "esperado zero RefSite para <Ns.Sub.Botao />, veio {:?}",
+            sites
+        );
+    }
+
+    #[test]
+    fn jsx_member_javascript_gera_um_call_so() {
+        // Fix round 1 (review real): o defeito do Read fantasma (pin de
+        // teste em `jsx_member_nao_duplica_em_read_fantasma`, só
+        // `Lang::Tsx`) também existe em `Lang::JavaScript`
+        // (`.js`/`.jsx`) — `JS_QUERY_COM_JSX` usa o mesmo `JSX_SUFFIX`, e
+        // `is_call_function`/`is_swallowed_intermediate`/
+        // `call_site_context` não ramificam por `Lang`. Este teste fixa a
+        // cobertura permanentemente (o teste equivalente usado pra
+        // verificar isso durante a Task 6 era temporário e foi removido
+        // antes do commit).
+        let f = facts(
+            Lang::JavaScript,
+            "function A() {\n  return <Ns.Botao />;\n}\n",
+        );
+        let botao: Vec<&RefSite> = f.refs.iter().filter(|r| r.name == "Botao").collect();
+        assert_eq!(
+            botao.len(),
+            1,
+            "esperado exatamente 1 RefSite para Botao, veio {:?}",
+            botao
+        );
+        assert_eq!(botao[0].kind, RefKind::Call);
+        assert_eq!(botao[0].receiver.as_deref(), Some("Ns"));
     }
 
     #[test]
