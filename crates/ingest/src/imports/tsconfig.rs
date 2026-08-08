@@ -41,6 +41,20 @@ pub struct TsconfigEntry {
 pub struct TsconfigLoadStats {
     pub loaded: u32,
     pub failed: u32,
+    /// Quantos elos de `extends` — em QUALQUER profundidade da cadeia, não só
+    /// no config de topo — apontaram para um arquivo inexistente ou ilegível.
+    /// Casos típicos: `extends` de pacote (`"@tsconfig/node18"`, resolvido
+    /// via `node_modules`, que o scan da Task 2 nunca indexa) ou um caminho
+    /// relativo quebrado (typo, arquivo movido).
+    ///
+    /// DIFERENTE de `failed`: aqui o config de TOPO carregou normalmente
+    /// (conta em `loaded`) e sua `TsconfigEntry` segue valendo pelo que ele
+    /// mesmo declara — o comportamento de ignorar o elo quebrado e seguir
+    /// adiante é proposital (um `extends` quebrado não pode derrubar o
+    /// config inteiro). Sem este contador, esse caminho ficaria
+    /// indistinguível de "não havia `extends`" — este campo é a contabilidade
+    /// que falta, não um sinal de erro.
+    pub extends_unresolved: u32,
 }
 
 /// Mapa diretório → entry, consultado por proximidade do importer. PURO: não
@@ -95,9 +109,11 @@ impl TsconfigIndex {
         let mut stats = TsconfigLoadStats::default();
         for cfg in config_paths {
             let mut visited = Vec::new();
-            match flatten(cfg, &mut visited, 0) {
+            let mut extends_unresolved = 0u32;
+            match flatten(cfg, &mut visited, 0, &mut extends_unresolved) {
                 Some(entry) => {
                     stats.loaded += 1;
+                    stats.extends_unresolved += extends_unresolved;
                     let dir = cfg.parent().unwrap_or(repo_root);
                     let key = rel_dir_key(dir, repo_root);
                     // `tsconfig.json` vence `jsconfig.json` no mesmo diretório
@@ -158,8 +174,15 @@ impl TsconfigIndex {
 
 /// Lê um config e achata a cadeia `extends`. `None` = ilegível (conta em
 /// `failed`). Um `extends` que aponta para arquivo ilegível ou inexistente é
-/// IGNORADO — o config filho ainda vale pelo que ele mesmo declara.
-fn flatten(path: &Path, visited: &mut Vec<PathBuf>, depth: usize) -> Option<TsconfigEntry> {
+/// IGNORADO — o config filho ainda vale pelo que ele mesmo declara, mas o elo
+/// ignorado incrementa `*unresolved` (vira `TsconfigLoadStats::extends_unresolved`
+/// em `load`, para não desaparecer em silêncio).
+fn flatten(
+    path: &Path,
+    visited: &mut Vec<PathBuf>,
+    depth: usize,
+    unresolved: &mut u32,
+) -> Option<TsconfigEntry> {
     if depth > MAX_EXTENDS_DEPTH {
         return Some(TsconfigEntry {
             base_dir: None,
@@ -200,13 +223,19 @@ fn flatten(path: &Path, visited: &mut Vec<PathBuf>, depth: usize) -> Option<Tsco
             } else {
                 p.with_extension("json")
             };
-            if let Some(pai) = flatten(&p, visited, depth + 1) {
-                if pai.base_dir.is_some() {
-                    base_dir = pai.base_dir;
+            match flatten(&p, visited, depth + 1, unresolved) {
+                Some(pai) => {
+                    if pai.base_dir.is_some() {
+                        base_dir = pai.base_dir;
+                    }
+                    if !pai.paths.is_empty() {
+                        paths = pai.paths;
+                    }
                 }
-                if !pai.paths.is_empty() {
-                    paths = pai.paths;
-                }
+                // Arquivo de `extends` inexistente ou ilegível: ignorado (o
+                // filho segue valendo pelo que ele mesmo declara), mas
+                // contado — ver doc de `TsconfigLoadStats::extends_unresolved`.
+                None => *unresolved += 1,
             }
         }
     }
@@ -366,6 +395,51 @@ mod tests {
         assert_eq!((stats.loaded, stats.failed), (1, 1));
         // O config ilegivel nao registra entry; o importer cai no da raiz.
         assert_eq!(idx.for_importer("app/a.ts").unwrap().paths[0].0, "@ok/*");
+    }
+
+    #[test]
+    fn extends_para_arquivo_inexistente_conta_extends_unresolved() {
+        let dir = tempfile::tempdir().unwrap();
+        // "@tsconfig/node18"-like: aponta pra algo que o scan nunca indexou.
+        let cfg = escreve(
+            dir.path(),
+            "app/tsconfig.json",
+            r#"{"extends":"./nao-existe.json","compilerOptions":{"paths":{"@filho/*":["filho/*"]}}}"#,
+        );
+        let (idx, stats) = TsconfigIndex::load(&[cfg], dir.path());
+        // O config de TOPO carregou normalmente: extends quebrado nao e' `failed`.
+        assert_eq!((stats.loaded, stats.failed), (1, 0));
+        assert_eq!(stats.extends_unresolved, 1);
+        // O filho continua valendo pelo que ele mesmo declara.
+        let e = idx.for_importer("app/a.ts").expect("entry");
+        assert_eq!(
+            e.paths,
+            vec![("@filho/*".to_string(), vec!["filho/*".to_string()])]
+        );
+    }
+
+    #[test]
+    fn extends_para_arquivo_ilegivel_conta_extends_unresolved() {
+        let dir = tempfile::tempdir().unwrap();
+        // JSONC: presente no disco, mas serde_json nao parseia.
+        escreve(
+            dir.path(),
+            "base.json",
+            "{\n  // comentario\n  \"compilerOptions\": {}\n}",
+        );
+        let cfg = escreve(
+            dir.path(),
+            "app/tsconfig.json",
+            r#"{"extends":"../base.json","compilerOptions":{"paths":{"@filho/*":["filho/*"]}}}"#,
+        );
+        let (idx, stats) = TsconfigIndex::load(&[cfg], dir.path());
+        assert_eq!((stats.loaded, stats.failed), (1, 0));
+        assert_eq!(stats.extends_unresolved, 1);
+        let e = idx.for_importer("app/a.ts").expect("entry");
+        assert_eq!(
+            e.paths,
+            vec![("@filho/*".to_string(), vec!["filho/*".to_string()])]
+        );
     }
 
     #[test]
