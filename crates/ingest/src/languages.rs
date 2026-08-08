@@ -100,6 +100,37 @@ const PY_QUERY: &str = r#"
 // composto, `member_expression`) não casa este padrão e continua sem
 // `RefSite` (mesmo espírito YAGNI do caso 1/5 de `receiver_calls.rs`: não
 // generalizado além do vetor mínimo pedido).
+
+// Sufixo JSX (2026-08-07): trata `<Componente />` como call site, igual ao
+// oráculo (`TSX_JSX_QUERY_SUFFIX` em typescript/query.ts). Reaproveita o MESMO
+// `@call.name`/`cap_call` das chamadas normais — nenhuma capture nova, mesmo
+// padrão aditivo de `new_expression` (SP3 T10) e `struct_expression` (hotfix).
+//
+// DUAS ARMADILHAS, ambas fixadas por teste:
+// 1. Este sufixo NÃO pode entrar em `TS_QUERY`: o grammar `typescript` puro não
+//    conhece `jsx_self_closing_element`, `Query::new` devolve "Invalid node
+//    type", e `build_bundle` entra em pânico dentro de um `LazyLock` — o
+//    binário morreria no startup, em qualquer comando.
+// 2. Ancorar em `jsx_opening_element`, NUNCA em `jsx_element`: o `close_tag`
+//    tem `name: (identifier)` idêntico ao do `open_tag`, e a contagem dobraria.
+//
+// O filtro `^[A-Z]` é o que separa componente de intrínseco (`<div>`,
+// `<span>`) — fidelidade ao oráculo, não otimização.
+const JSX_SUFFIX: &str = r#"
+((jsx_self_closing_element name: (identifier) @call.name)
+ (#match? @call.name "^[A-Z]"))
+((jsx_opening_element name: (identifier) @call.name)
+ (#match? @call.name "^[A-Z]"))
+(jsx_self_closing_element
+  name: (member_expression
+    object: (identifier) @access.node
+    property: (property_identifier) @call.name))
+(jsx_opening_element
+  name: (member_expression
+    object: (identifier) @access.node
+    property: (property_identifier) @call.name))
+"#;
+
 const TS_QUERY: &str = r#"
 (function_declaration name: (identifier) @name) @definition.function
 (class_declaration name: (type_identifier) @name) @definition.class
@@ -185,6 +216,11 @@ const RS_QUERY: &str = r#"
      arguments: (token_tree) @decorator.arg)) @decorator.node
  (#eq? @decorator.name "tool"))
 "#;
+
+// `concat!` exige literais; TSX/JS-com-JSX derivam de `const` não-literal
+// (`TS_QUERY`/`JS_QUERY` + `JSX_SUFFIX`), daí `format!` atrás de `LazyLock`.
+static TSX_QUERY: LazyLock<String> = LazyLock::new(|| format!("{TS_QUERY}{JSX_SUFFIX}"));
+static JS_QUERY_COM_JSX: LazyLock<String> = LazyLock::new(|| format!("{JS_QUERY}{JSX_SUFFIX}"));
 
 fn build_bundle(language: Language, query_src: &str, lang_name: &str) -> LangBundle {
     let query = Query::new(&language, query_src)
@@ -273,10 +309,14 @@ static BUNDLES: LazyLock<[LangBundle; 5]> = LazyLock::new(|| {
             TS_QUERY,
             "typescript",
         ),
-        build_bundle(tree_sitter_typescript::LANGUAGE_TSX.into(), TS_QUERY, "tsx"),
+        build_bundle(
+            tree_sitter_typescript::LANGUAGE_TSX.into(),
+            &TSX_QUERY,
+            "tsx",
+        ),
         build_bundle(
             tree_sitter_javascript::LANGUAGE.into(),
-            JS_QUERY,
+            &JS_QUERY_COM_JSX,
             "javascript",
         ),
         build_bundle(tree_sitter_rust::LANGUAGE.into(), RS_QUERY, "rust"),
@@ -332,6 +372,7 @@ impl Lang {
 mod tests {
     use super::*;
     use std::path::Path;
+    use tree_sitter::StreamingIterator;
 
     #[test]
     fn extension_mapping() {
@@ -387,5 +428,94 @@ mod tests {
         assert!(Lang::TypeScript.bundle().cap_scope.is_none());
         assert!(Lang::Tsx.bundle().cap_scope.is_none());
         assert!(Lang::JavaScript.bundle().cap_scope.is_none());
+    }
+
+    #[test]
+    fn tsx_tem_captura_jsx_e_typescript_puro_nao() {
+        // O grammar `typescript` puro nao conhece os nodes JSX; se a query do
+        // Tsx fosse compartilhada com a do TypeScript, `Query::new` entraria em
+        // panico no LazyLock e o binario morreria no startup.
+        let fonte = "const A = () => <Foo />;";
+        let mut p = tree_sitter::Parser::new();
+        p.set_language(&Lang::Tsx.bundle().language).unwrap();
+        let arvore = p.parse(fonte, None).unwrap();
+        let b = Lang::Tsx.bundle();
+        let mut cursor = tree_sitter::QueryCursor::new();
+        let mut nomes = Vec::new();
+        let mut m = cursor.matches(&b.query, arvore.root_node(), fonte.as_bytes());
+        while let Some(mat) = m.next() {
+            for c in mat.captures {
+                if Some(c.index) == b.cap_call {
+                    nomes.push(&fonte[c.node.byte_range()]);
+                }
+            }
+        }
+        assert!(
+            nomes.contains(&"Foo"),
+            "Tsx nao capturou <Foo />: {nomes:?}"
+        );
+    }
+
+    #[test]
+    fn intrinsecos_minusculos_nao_viram_call() {
+        let fonte = "const A = () => <div><span>x</span></div>;";
+        let mut p = tree_sitter::Parser::new();
+        p.set_language(&Lang::Tsx.bundle().language).unwrap();
+        let arvore = p.parse(fonte, None).unwrap();
+        let b = Lang::Tsx.bundle();
+        let mut cursor = tree_sitter::QueryCursor::new();
+        let mut nomes = Vec::new();
+        let mut m = cursor.matches(&b.query, arvore.root_node(), fonte.as_bytes());
+        while let Some(mat) = m.next() {
+            for c in mat.captures {
+                if Some(c.index) == b.cap_call {
+                    nomes.push(&fonte[c.node.byte_range()]);
+                }
+            }
+        }
+        assert!(nomes.is_empty(), "intrinsecos viraram call: {nomes:?}");
+    }
+
+    #[test]
+    fn tag_com_fechamento_gera_uma_captura_so() {
+        // `jsx_element` tem open_tag E close_tag, ambos com name: (identifier).
+        // Ancorar no jsx_element dobraria a contagem.
+        let fonte = "const A = () => <Baz>oi</Baz>;";
+        let mut p = tree_sitter::Parser::new();
+        p.set_language(&Lang::Tsx.bundle().language).unwrap();
+        let arvore = p.parse(fonte, None).unwrap();
+        let b = Lang::Tsx.bundle();
+        let mut cursor = tree_sitter::QueryCursor::new();
+        let mut n = 0usize;
+        let mut m = cursor.matches(&b.query, arvore.root_node(), fonte.as_bytes());
+        while let Some(mat) = m.next() {
+            for c in mat.captures {
+                if Some(c.index) == b.cap_call && &fonte[c.node.byte_range()] == "Baz" {
+                    n += 1;
+                }
+            }
+        }
+        assert_eq!(n, 1, "<Baz>oi</Baz> gerou {n} capturas, esperado 1");
+    }
+
+    #[test]
+    fn jsx_tambem_vale_para_javascript() {
+        // `.jsx` mapeia para Lang::JavaScript e o grammar JS conhece JSX.
+        let fonte = "const A = () => <Foo />;";
+        let mut p = tree_sitter::Parser::new();
+        p.set_language(&Lang::JavaScript.bundle().language).unwrap();
+        let arvore = p.parse(fonte, None).unwrap();
+        let b = Lang::JavaScript.bundle();
+        let mut cursor = tree_sitter::QueryCursor::new();
+        let mut nomes = Vec::new();
+        let mut m = cursor.matches(&b.query, arvore.root_node(), fonte.as_bytes());
+        while let Some(mat) = m.next() {
+            for c in mat.captures {
+                if Some(c.index) == b.cap_call {
+                    nomes.push(&fonte[c.node.byte_range()]);
+                }
+            }
+        }
+        assert!(nomes.contains(&"Foo"), "JS nao capturou <Foo />: {nomes:?}");
     }
 }
