@@ -227,6 +227,10 @@ pub struct FileFacts {
     /// por linha. Não afetam defs/refs/grafo.
     pub fetch_calls: Vec<FetchCapture>,
     pub syntax_errors: bool,
+    /// Sites de call originados de tags JSX (`<Componente />`) neste arquivo.
+    /// Contado no parse porque a origem JSX não sobrevive no `RefSite` — ele
+    /// guarda nome/receiver/aridade, não o kind do node de origem.
+    pub jsx_call_sites: u32,
 }
 
 #[derive(Debug, Default)]
@@ -236,6 +240,8 @@ pub struct ParseOutput {
     pub skipped_minified: u32,
     pub files_failed: u32,
     pub files_with_syntax_errors: u32,
+    /// Soma de `FileFacts::jsx_call_sites` de todos os arquivos parseados.
+    pub jsx_call_sites: u32,
 }
 
 /// Limite de comprimento de linha usado para detectar assets vendorizados
@@ -1056,6 +1062,7 @@ pub fn extract_facts(parser: &mut Parser, lang: Lang, rel_path: &str, source: &s
     let mut impl_blocks: Vec<ImplBlock> = Vec::new();
     let mut decorators: Vec<DecoratorCapture> = Vec::new();
     let mut fetch_calls: Vec<FetchCapture> = Vec::new();
+    let mut jsx_call_sites: u32 = 0;
     let Some(tree) = parser.parse(source.as_bytes(), None) else {
         return FileFacts {
             rel_path: rel_path.to_string(),
@@ -1069,6 +1076,7 @@ pub fn extract_facts(parser: &mut Parser, lang: Lang, rel_path: &str, source: &s
             decorators,
             fetch_calls,
             syntax_errors: true,
+            jsx_call_sites,
         };
     };
     let mut cursor = QueryCursor::new();
@@ -1147,6 +1155,21 @@ pub fn extract_facts(parser: &mut Parser, lang: Lang, rel_path: &str, source: &s
             });
         } else if let Some(cnode) = call_node {
             let (receiver_node, args_node) = call_site_context(cnode);
+            // JSX vira RefSite::Call (Tasks 5-6 do ciclo SP-fidelidade-react),
+            // mas a origem JSX não sobrevive no RefSite em si — só aqui, no
+            // parse, dá pra saber que a tag era `<Componente />` em vez de
+            // uma call de verdade. Duas checagens: pai direto cobre a forma
+            // simples (`<Botao />` — @call.name É a tag); avô cobre a forma
+            // member (`<Ns.Botao />` — @call.name é o member_expression,
+            // filho do member, que é o `name` field da tag).
+            if cnode.parent().is_some_and(|p| is_jsx_tag(p.kind()))
+                || cnode
+                    .parent()
+                    .and_then(|p| p.parent())
+                    .is_some_and(|gp| is_jsx_tag(gp.kind()))
+            {
+                jsx_call_sites += 1;
+            }
             refs.push(RefSite {
                 kind: RefKind::Call,
                 name: source[cnode.byte_range()].to_string(),
@@ -1272,6 +1295,7 @@ pub fn extract_facts(parser: &mut Parser, lang: Lang, rel_path: &str, source: &s
         decorators,
         fetch_calls,
         syntax_errors: tree.root_node().has_error(),
+        jsx_call_sites,
     }
 }
 
@@ -1323,6 +1347,7 @@ pub fn parse_files(files: &[ScannedFile], threads: Option<usize>) -> ParseOutput
                 if f.syntax_errors {
                     out.files_with_syntax_errors += 1;
                 }
+                out.jsx_call_sites += f.jsx_call_sites;
                 out.facts.push(f);
             }
             FileResult::NonUtf8 => out.skipped_non_utf8 += 1,
@@ -1808,6 +1833,7 @@ mod tests {
         let f = facts(Lang::Python, "def top():\n    pass\n");
         assert!(f.imports.is_empty());
         assert!(f.refs.is_empty());
+        assert_eq!(f.jsx_call_sites, 0);
     }
 
     // --- SP3 Task 4: captura real de ScopeFact (Module/Class/Function) ---

@@ -127,6 +127,23 @@ pub struct AnalyzeReport {
     /// emitidas por Receiver/FreeCalls/Lookup — substitui a semântica do
     /// SP1 (que contava refs sem NENHUM def contendo a linha).
     pub calls_without_enclosing: u32,
+    /// Imports que resolveram pela estratégia de alias de `tsconfig`
+    /// (`paths`/`baseUrl`) — subconjunto de `imports_resolved`.
+    pub imports_via_alias: u32,
+    /// `RefSite::Call` originadas de tags JSX (`<Componente />`).
+    pub jsx_call_sites: u32,
+    /// Configs `tsconfig.json`/`jsconfig.json` lidos com sucesso.
+    pub tsconfig_loaded: u32,
+    /// Configs presentes mas ilegíveis (JSONC, JSON inválido). Seus aliases
+    /// não existem — comportamento de hoje —, mas o número fica visível.
+    pub tsconfig_failed: u32,
+    /// Elos de `extends` (em qualquer profundidade da cadeia) que apontaram
+    /// para um arquivo inexistente/ilegível — passthrough de
+    /// `TsconfigLoadStats::extends_unresolved` (Task 3). Mesma justificativa
+    /// dos dois campos acima: o config de topo carrega normalmente (conta em
+    /// `tsconfig_loaded`) e o elo quebrado é ignorado em silêncio hoje; este
+    /// contador só torna esse silêncio visível, sem mudar o comportamento.
+    pub tsconfig_extends_unresolved: u32,
     pub nodes_by_label: Vec<(String, u32)>,
     pub edges_by_type: Vec<(String, u32)>,
     pub phase_ms: PhaseMs,
@@ -282,7 +299,7 @@ pub fn analyze_full(
     let scanned = scan(root, opts.max_file_size)?;
     let scan_ms = t.elapsed().as_millis() as u64;
 
-    let (tsconfigs, _tsconfig_stats) =
+    let (tsconfigs, tsconfig_stats) =
         TsconfigIndex::load(&scanned.config_files, &root.canonicalize()?);
 
     let t = Instant::now();
@@ -322,6 +339,7 @@ pub fn analyze_full(
     // Task 5: path-resolution de imports.
     let rel_paths: Vec<String> = facts.iter().map(|f| f.rel_path.clone()).collect();
     let file_set_index = FileSetIndex::new(rel_paths);
+    let mut imports_via_alias: u32 = 0;
     let resolutions: Vec<Vec<PathResolution>> = facts
         .iter()
         .map(|f| {
@@ -329,7 +347,21 @@ pub fn analyze_full(
                 .iter()
                 .map(|imp| {
                     let source = import_source_for_path_resolution(f.lang, imp);
-                    resolve_import_path(f.lang, &f.rel_path, &source, &file_set_index, &tsconfigs)
+                    let r = resolve_import_path(
+                        f.lang,
+                        &f.rel_path,
+                        &source,
+                        &file_set_index,
+                        &tsconfigs,
+                    );
+                    if matches!(r, PathResolution::Resolved(_))
+                        && matches!(f.lang, Lang::TypeScript | Lang::Tsx | Lang::JavaScript)
+                        && !source.starts_with('.')
+                        && !source.starts_with('/')
+                    {
+                        imports_via_alias += 1;
+                    }
+                    r
                 })
                 .collect()
         })
@@ -523,6 +555,11 @@ pub fn analyze_full(
         calls_suppressed_ambiguous,
         refs_unresolved,
         calls_without_enclosing,
+        imports_via_alias,
+        jsx_call_sites: parsed.jsx_call_sites,
+        tsconfig_loaded: tsconfig_stats.loaded,
+        tsconfig_failed: tsconfig_stats.failed,
+        tsconfig_extends_unresolved: tsconfig_stats.extends_unresolved,
         nodes_by_label: sorted_counts(nodes_by_label),
         edges_by_type: sorted_counts(edges_by_type),
         phase_ms: PhaseMs {
@@ -613,6 +650,7 @@ mod tests {
             decorators: Vec::new(),
             fetch_calls: Vec::new(),
             syntax_errors: false,
+            jsx_call_sites: 0,
         };
         assert_eq!(total_import_binding_attempts(&[f]), 4);
     }
@@ -692,6 +730,81 @@ mod tests {
         assert_eq!(
             fn_count, 1,
             "só 'top' de normal.py; bundle.js não deve gerar símbolos"
+        );
+    }
+
+    #[test]
+    fn report_conta_alias_e_jsx() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path();
+        std::fs::create_dir_all(p.join("src/components")).unwrap();
+        std::fs::write(
+            p.join("tsconfig.json"),
+            r#"{"compilerOptions":{"baseUrl":"src","paths":{"@c/*":["components/*"]}}}"#,
+        )
+        .unwrap();
+        std::fs::write(
+            p.join("src/components/Botao.tsx"),
+            "export function Botao() { return null; }\n",
+        )
+        .unwrap();
+        std::fs::write(
+            p.join("src/app.tsx"),
+            "import { Botao } from '@c/Botao';\nexport function App() { return <Botao />; }\n",
+        )
+        .unwrap();
+        let (_g, r) = analyze(p, &AnalyzeOptions::default()).unwrap();
+        assert_eq!(r.tsconfig_loaded, 1, "tsconfig nao foi lido");
+        assert_eq!(r.tsconfig_failed, 0);
+        assert!(
+            r.imports_via_alias >= 1,
+            "alias nao contou: {}",
+            r.imports_via_alias
+        );
+        assert!(
+            r.jsx_call_sites >= 1,
+            "jsx nao contou: {}",
+            r.jsx_call_sites
+        );
+        // A aresta E' o objetivo do ciclo: App --CALLS--> Botao.
+        assert!(calls_de(&r) >= 1, "nenhuma CALLS emitida a partir do JSX");
+    }
+
+    /// Contagem de CALLS a partir do report — `edges_by_type` já é montado em
+    /// `analyze_full` percorrendo `graph.edges()` e agrupando por `e.ty`.
+    fn calls_de(r: &AnalyzeReport) -> u32 {
+        r.edges_by_type
+            .iter()
+            .find(|(t, _)| t == "CALLS")
+            .map(|(_, n)| *n)
+            .unwrap_or(0)
+    }
+
+    /// Fixture 1 da spec §5.1: JSX com import RELATIVO, sem nenhum tsconfig.
+    /// Prova a captura isolada — se este falhar mas o de alias passar, o
+    /// problema esta na captura; se for o contrario, esta na resolucao.
+    #[test]
+    fn jsx_com_import_relativo_emite_calls_sem_tsconfig() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path();
+        std::fs::create_dir_all(p.join("src")).unwrap();
+        std::fs::write(
+            p.join("src/Botao.tsx"),
+            "export function Botao() { return null; }\n",
+        )
+        .unwrap();
+        std::fs::write(
+            p.join("src/app.tsx"),
+            "import { Botao } from './Botao';\nexport function App() { return <Botao />; }\n",
+        )
+        .unwrap();
+        let (_g, r) = analyze(p, &AnalyzeOptions::default()).unwrap();
+        assert_eq!(r.tsconfig_loaded, 0, "nao ha tsconfig nesta fixture");
+        assert_eq!(r.imports_via_alias, 0, "nenhum alias envolvido");
+        assert!(r.jsx_call_sites >= 1);
+        assert!(
+            calls_de(&r) >= 1,
+            "JSX com import relativo nao emitiu CALLS"
         );
     }
 }

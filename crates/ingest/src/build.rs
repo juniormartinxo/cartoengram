@@ -274,6 +274,7 @@ mod tests {
                 decorators: Vec::new(),
                 fetch_calls: Vec::new(),
                 syntax_errors: false,
+                jsx_call_sites: 0,
             },
             FileFacts {
                 rel_path: "b.py".to_string(),
@@ -287,6 +288,7 @@ mod tests {
                 decorators: Vec::new(),
                 fetch_calls: Vec::new(),
                 syntax_errors: false,
+                jsx_call_sites: 0,
             },
         ];
         let def_ids = build_graph(&mut g, &facts);

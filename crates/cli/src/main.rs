@@ -237,12 +237,19 @@ fn print_text_report(report: &AnalyzeReport, rss: Option<u64>, persist_ms: u64, 
         println!("  {ty:<14} {n}");
     }
     println!(
-        "imports: resolved={} unresolved={}",
-        report.imports_resolved, report.imports_unresolved
+        "imports: resolved={} unresolved={} via_alias={}",
+        report.imports_resolved, report.imports_unresolved, report.imports_via_alias
     );
     println!(
-        "calls: suprimidos_ambiguos={} refs_unresolved={} sem_enclosing={}",
-        report.calls_suppressed_ambiguous, report.refs_unresolved, report.calls_without_enclosing
+        "calls: suprimidos_ambiguos={} refs_unresolved={} sem_enclosing={} jsx={}",
+        report.calls_suppressed_ambiguous,
+        report.refs_unresolved,
+        report.calls_without_enclosing,
+        report.jsx_call_sites
+    );
+    println!(
+        "tsconfig: loaded={} failed={} extends_unresolved={}",
+        report.tsconfig_loaded, report.tsconfig_failed, report.tsconfig_extends_unresolved
     );
     let p = &report.phase_ms;
     println!(

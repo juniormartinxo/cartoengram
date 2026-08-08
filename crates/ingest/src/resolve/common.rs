@@ -183,6 +183,7 @@ mod tests {
             decorators: Vec::new(),
             fetch_calls: Vec::new(),
             syntax_errors: false,
+            jsx_call_sites: 0,
         }
     }
 
