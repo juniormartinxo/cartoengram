@@ -394,12 +394,29 @@ fn member_field_names(kind: &str) -> Option<(&'static str, &'static str)> {
     }
 }
 
+/// `true` para os dois kinds de tag JSX que `JSX_SUFFIX` (`languages.rs`)
+/// usa como call site: `<Foo />` (self-closing) e `<Foo>...</Foo>`
+/// (opening; NUNCA `jsx_element`, que dobraria a contagem — mesma armadilha
+/// documentada em `languages.rs`). Compartilhado por `is_call_function`,
+/// `is_swallowed_intermediate` e `call_site_context` — as três precisam
+/// reconhecer o mesmo par de kinds como contexto "call-like".
+fn is_jsx_tag(kind: &str) -> bool {
+    matches!(kind, "jsx_self_closing_element" | "jsx_opening_element")
+}
+
 /// `true` se `node` é exatamente o campo `function` de um `call`/
-/// `call_expression` — usado para dedup: um member/attribute/field usado
-/// como alvo de uma chamada (`obj.m()`) já vira `RefKind::Call` no braço de
-/// call; sem esta checagem, o mesmo node casaria de novo via `@access.node`
-/// (que casa qualquer node do kind, dentro ou fora de call) e duplicaria
-/// como um Read espúrio de `m` — a regressão que o brief pede pra evitar.
+/// `call_expression`, OU o campo `name` de uma tag JSX (`<Ns.Botao />`:
+/// `node` é o `member_expression` "Ns.Botao" inteiro) — usado para dedup:
+/// um member/attribute/field usado como alvo de uma chamada (`obj.m()`) ou
+/// como nome de uma tag JSX na forma member já vira `RefKind::Call` no
+/// braço de call (a query JSX de `languages.rs` também captura
+/// `@access.node`/`@call.name` para esse mesmo node — ver `JSX_SUFFIX`);
+/// sem esta checagem, o mesmo node casaria de novo via o padrão genérico
+/// `(member_expression) @access.node` de `TS_QUERY`/`JS_QUERY` (que casa
+/// qualquer member_expression do arquivo, dentro ou fora de call/JSX) e
+/// duplicaria como um Read espúrio de `Botao` — achado de revisão real da
+/// Task 5, defeito Critical já presente no HEAD antes desta task, pin de
+/// teste em `jsx_member_nao_duplica_em_read_fantasma`.
 /// Só olha o pai DIRETO (0 hops) — é o caso "este node em si é o alvo".
 /// Para segmentos intermediários de uma cadeia composta (`svc.api.get()`:
 /// o `svc.api` interno, que não é filho direto de nenhum call), ver
@@ -409,8 +426,9 @@ fn member_field_names(kind: &str) -> Option<(&'static str, &'static str)> {
 fn is_call_function(node: TsNode) -> bool {
     node.parent()
         .map(|p| {
-            matches!(p.kind(), "call" | "call_expression")
-                && p.child_by_field_name("function") == Some(node)
+            (matches!(p.kind(), "call" | "call_expression")
+                && p.child_by_field_name("function") == Some(node))
+                || (is_jsx_tag(p.kind()) && p.child_by_field_name("name") == Some(node))
         })
         .unwrap_or(false)
 }
@@ -466,6 +484,12 @@ fn is_write_target(node: TsNode) -> bool {
 /// a subida ali e não é reconhecida como engolida — não exercitado pelos
 /// vetores desta task; se aparecer em Tasks futuras de ACCESSES, vale
 /// generalizar `member_field_names`/esta função juntas.
+///
+/// Terminação também aceita tag JSX (`<Ns.Sub.Botao />`, hipotético — a
+/// query JSX de hoje só captura a forma member de 1 nível, mas o padrão
+/// genérico `@access.node` casaria `Ns.Sub` como intermediário de qualquer
+/// jeito): mesma checagem estrutural do campo `function` de call, com
+/// `is_jsx_tag`/campo `name` no lugar — ver docstring de `is_call_function`.
 fn is_swallowed_intermediate(node: TsNode) -> bool {
     let mut current = node;
     let mut hops = 0u32;
@@ -473,8 +497,9 @@ fn is_swallowed_intermediate(node: TsNode) -> bool {
         let Some(parent) = current.parent() else {
             return false;
         };
-        let is_call_term = matches!(parent.kind(), "call" | "call_expression")
-            && parent.child_by_field_name("function") == Some(current);
+        let is_call_term = (matches!(parent.kind(), "call" | "call_expression")
+            && parent.child_by_field_name("function") == Some(current))
+            || (is_jsx_tag(parent.kind()) && parent.child_by_field_name("name") == Some(current));
         if is_call_term || is_write_target(current) {
             return hops > 0;
         }
@@ -502,11 +527,19 @@ fn is_swallowed_intermediate(node: TsNode) -> bool {
 /// `new_expression`; tratado como mais um free call: sem receiver — a
 /// "forma construtora" é resolução em `resolve::free_calls`, não um
 /// receiver de verdade —, mas COM aridade real via o campo `arguments` do
-/// próprio `new_expression`) e Rust `struct_expression` (HOTFIX, fast-follow
+/// próprio `new_expression`), Rust `struct_expression` (HOTFIX, fast-follow
 /// SP3 #2 — `cnode` é o campo `name` do próprio `struct_expression`; mesmo
 /// tratamento de free call sem receiver, mas SEM aridade: `struct_expression`
 /// não tem campo `arguments`, `child_by_field_name("arguments")` retorna
-/// `None` naturalmente, que é o comportamento correto).
+/// `None` naturalmente, que é o comportamento correto) e JSX (2026-08-07,
+/// `JSX_SUFFIX` em `languages.rs`): forma simples (`<Foo />` — `cnode` é o
+/// campo `name` direto da tag) é free call, sem receiver e SEM aridade —
+/// JSX usa atributos, não argumentos posicionais, e `arguments` não existe
+/// nessas gramáticas para uma tag, então `None` é o comportamento correto
+/// (aridade desconhecida não elimina candidatos, mesma Opção A do resto do
+/// pipeline); forma member (`<Ns.Botao />` — `cnode` é o `property` do
+/// `member_expression` que é o campo `name` da tag) leva o `object` como
+/// receiver, também sem aridade.
 fn call_site_context<'a>(cnode: TsNode<'a>) -> (Option<TsNode<'a>>, Option<TsNode<'a>>) {
     let is_call = |k: &str| {
         matches!(
@@ -517,6 +550,10 @@ fn call_site_context<'a>(cnode: TsNode<'a>) -> (Option<TsNode<'a>>, Option<TsNod
     let Some(parent) = cnode.parent() else {
         return (None, None);
     };
+    if is_jsx_tag(parent.kind()) {
+        // Forma simples: cnode já é o campo `name` direto da tag.
+        return (None, None);
+    }
     if is_call(parent.kind()) {
         // Free call: cnode já é o campo `function`/`constructor` direto do
         // call/new_expression.
@@ -529,6 +566,11 @@ fn call_site_context<'a>(cnode: TsNode<'a>) -> (Option<TsNode<'a>>, Option<TsNod
         _ => return (None, None),
     };
     let receiver_node = parent.child_by_field_name(receiver_field);
+    // Forma member (`<Ns.Botao />`): o avô é a tag JSX, não um call —
+    // receiver vale, aridade não (mesmo raciocínio da forma simples acima).
+    if parent.parent().is_some_and(|gp| is_jsx_tag(gp.kind())) {
+        return (receiver_node, None);
+    }
     let args = parent
         .parent()
         .filter(|gp| is_call(gp.kind()))
@@ -1472,6 +1514,83 @@ mod tests {
         assert_eq!(f.defs[0].label, NodeLabel::Function);
         assert!(f.defs[0].exported);
         assert!(!f.syntax_errors);
+    }
+
+    #[test]
+    fn jsx_simples_vira_free_call_sem_receiver_nem_aridade() {
+        let f = facts(
+            Lang::Tsx,
+            "export function ChartActions() {\n  return <FilterWrapper />;\n}\n",
+        );
+        let site = f
+            .refs
+            .iter()
+            .find(|r| r.name == "FilterWrapper")
+            .expect("site de FilterWrapper");
+        assert_eq!(site.kind, RefKind::Call);
+        assert!(site.receiver.is_none(), "JSX simples nao tem receiver");
+        // Aridade desconhecida: JSX usa atributos, nao argumentos posicionais.
+        assert!(site.arg_count.is_none());
+    }
+
+    #[test]
+    fn jsx_member_leva_receiver() {
+        let f = facts(
+            Lang::Tsx,
+            "export function A() {\n  return <Ns.Botao />;\n}\n",
+        );
+        let site = f
+            .refs
+            .iter()
+            .find(|r| r.name == "Botao")
+            .expect("site de Botao");
+        assert_eq!(site.kind, RefKind::Call);
+        assert_eq!(site.receiver.as_deref(), Some("Ns"));
+    }
+
+    #[test]
+    fn jsx_com_fechamento_gera_um_site_so() {
+        let f = facts(
+            Lang::Tsx,
+            "export function A() {\n  return <Baz>oi</Baz>;\n}\n",
+        );
+        let n = f.refs.iter().filter(|r| r.name == "Baz").count();
+        assert_eq!(n, 1, "esperado 1 site para <Baz>oi</Baz>, veio {n}");
+    }
+
+    #[test]
+    fn intrinsecos_nao_geram_site() {
+        let f = facts(
+            Lang::Tsx,
+            "export function A() {\n  return <div><span>x</span></div>;\n}\n",
+        );
+        assert!(f.refs.iter().all(|r| r.name != "div" && r.name != "span"));
+    }
+
+    #[test]
+    fn jsx_member_nao_duplica_em_read_fantasma() {
+        // Trabalho extra (review da Task 5): o padrão genérico pré-existente
+        // `(member_expression) @access.node` casa QUALQUER member_expression
+        // do arquivo, inclusive o que agora vive dentro do campo `name:` de
+        // uma tag JSX (`<Ns.Botao />`). Sem ensinar `is_call_function`/
+        // `is_swallowed_intermediate` a reconhecer a tag JSX como contexto
+        // call-like, esse mesmo node member_expression gera DOIS RefSite:
+        // o Call correto (via @call.name/@access.node da query JSX) e um
+        // Read fantasma (via @access.node do padrão genérico) — a mesma
+        // informação contada 2x. Este teste prova que sumiu: exatamente 1
+        // site para "Botao", e é um Call.
+        let f = facts(
+            Lang::Tsx,
+            "export function A() {\n  return <Ns.Botao />;\n}\n",
+        );
+        let botao: Vec<&RefSite> = f.refs.iter().filter(|r| r.name == "Botao").collect();
+        assert_eq!(
+            botao.len(),
+            1,
+            "esperado exatamente 1 RefSite para Botao, veio {:?}",
+            botao
+        );
+        assert_eq!(botao[0].kind, RefKind::Call);
     }
 
     #[test]
