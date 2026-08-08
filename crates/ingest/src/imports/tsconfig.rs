@@ -20,9 +20,27 @@ pub struct TsconfigEntry {
     /// do config que o declarou. `None` quando nenhum config da cadeia
     /// declara `baseUrl`.
     pub base_dir: Option<PathBuf>,
-    /// Patterns na ORDEM DE DECLARAÇÃO, cada um com seus alvos. Ordem importa:
-    /// a estratégia de resolução tenta na sequência e o primeiro que resolve
-    /// vence.
+    /// Diretório ABSOLUTO do config que declarou o `paths` efetivo — o nível
+    /// da cadeia `extends` cujo `paths` "venceu" (o `paths` do filho
+    /// SUBSTITUI o do pai inteiro; nunca faz merge de chaves, então só um
+    /// nível "declara" o `paths` que está em vigor). `None` só quando
+    /// `paths` está vazio em toda a cadeia.
+    ///
+    /// Consumido quando `base_dir` é `None`: a regra do TypeScript (desde a
+    /// 4.1, que permite `paths` sem `baseUrl`) é resolver os alvos de
+    /// `paths` relativos ao diretório do tsconfig que os declarou — NUNCA
+    /// relativos à raiz do repositório crua. Quando `base_dir` está
+    /// presente, ele sempre vence (um `baseUrl` explícito manda mais que a
+    /// origem do `paths`).
+    pub paths_dir: Option<PathBuf>,
+    /// Patterns SEM garantia de ordem específica no vetor — a estratégia de
+    /// resolução NÃO tenta na ordem de declaração. A regra real do
+    /// TypeScript é por ESPECIFICIDADE: pattern exato (sem `*`) sempre vence
+    /// os demais; entre patterns com `*`, vence o de PREFIXO MAIS LONGO antes
+    /// do `*`. Não é ordem de declaração nem ordem alfabética (este `Vec`
+    /// nasce de um `serde_json::Map`/`BTreeMap` sem `preserve_order` — as
+    /// chaves já chegam aqui em ordem alfabética, não na ordem do arquivo) —
+    /// `resolve_via_tsconfig` reordena por especificidade antes de tentar.
     pub paths: Vec<(String, Vec<String>)>,
 }
 
@@ -178,6 +196,7 @@ fn flatten(
     if depth > MAX_EXTENDS_DEPTH {
         return Some(TsconfigEntry {
             base_dir: None,
+            paths_dir: None,
             paths: Vec::new(),
         });
     }
@@ -186,6 +205,7 @@ fn flatten(
         // Ciclo de `extends`: para aqui, sem erro.
         return Some(TsconfigEntry {
             base_dir: None,
+            paths_dir: None,
             paths: Vec::new(),
         });
     }
@@ -202,6 +222,7 @@ fn flatten(
     // Pais primeiro; o filho sobrescreve depois.
     let mut base_dir = None;
     let mut paths = Vec::new();
+    let mut paths_dir: Option<PathBuf> = None;
     if let Some(ext) = &raw.extends {
         let alvos: Vec<&String> = match ext {
             Extends::One(s) => vec![s],
@@ -209,11 +230,18 @@ fn flatten(
         };
         for alvo in alvos {
             let p = dir.join(alvo);
-            // TS aceita `extends` sem `.json`.
-            let p = if p.extension().is_some() {
+            // TS aceita `extends` sem `.json`. ANEXA o sufixo (não substitui
+            // via `with_extension`) — um nome com ponto no meio, tipo
+            // `tsconfig.base`, tem `.base` como "extensão" pra `Path`, e
+            // `with_extension("json")` trocaria pra `tsconfig.json`,
+            // perdendo o `base` e apontando pro arquivo errado (ou
+            // inexistente) — M3 da revisão final.
+            let p = if p.to_string_lossy().ends_with(".json") {
                 p
             } else {
-                p.with_extension("json")
+                let mut s = p.into_os_string();
+                s.push(".json");
+                PathBuf::from(s)
             };
             match flatten(&p, visited, depth + 1, unresolved) {
                 Some(pai) => {
@@ -222,6 +250,7 @@ fn flatten(
                     }
                     if !pai.paths.is_empty() {
                         paths = pai.paths;
+                        paths_dir = pai.paths_dir;
                     }
                 }
                 // Arquivo de `extends` inexistente ou ilegível: ignorado (o
@@ -238,7 +267,8 @@ fn flatten(
         }
         if let Some(m) = co.paths {
             // `paths` do filho SUBSTITUI o do pai inteiro (comportamento do
-            // TypeScript — não faz merge de chaves).
+            // TypeScript — não faz merge de chaves) — e o diretório
+            // declarante vira o DESTE nível, não mais o do pai.
             paths = m
                 .into_iter()
                 .map(|(k, v)| {
@@ -253,10 +283,15 @@ fn flatten(
                     (k, alvos)
                 })
                 .collect();
+            paths_dir = Some(dir.to_path_buf());
         }
     }
 
-    Some(TsconfigEntry { base_dir, paths })
+    Some(TsconfigEntry {
+        base_dir,
+        paths_dir,
+        paths,
+    })
 }
 
 /// Diretório relativo à raiz, separador `/`; raiz vira string vazia.
@@ -450,5 +485,36 @@ mod tests {
     fn index_vazio_nao_resolve_nada() {
         let idx = TsconfigIndex::empty();
         assert!(idx.for_importer("qualquer/a.ts").is_none());
+    }
+
+    #[test]
+    fn extends_sem_sufixo_json_com_ponto_no_nome_resolve() {
+        // M3 (revisão final): `with_extension("json")` via `Path::extension()`
+        // acha ".base" como "extensão" de "tsconfig.base" e substitui em vez
+        // de anexar — o elo se perde. `"extends": "../tsconfig.base"` (sem
+        // `.json`) tem que resolver para `tsconfig.base.json`, não para
+        // `tsconfig.json` (arquivo diferente, que aqui nem existe).
+        let dir = tempfile::tempdir().unwrap();
+        escreve(
+            dir.path(),
+            "tsconfig.base.json",
+            r#"{"compilerOptions":{"paths":{"@base/*":["b/*"]}}}"#,
+        );
+        let cfg = escreve(
+            dir.path(),
+            "app/tsconfig.json",
+            r#"{"extends":"../tsconfig.base"}"#,
+        );
+        let (idx, stats) = TsconfigIndex::load(&[cfg], dir.path());
+        assert_eq!((stats.loaded, stats.failed), (1, 0));
+        assert_eq!(
+            stats.extends_unresolved, 0,
+            "o elo pra tsconfig.base.json tem que resolver, não contar como quebrado"
+        );
+        let e = idx.for_importer("app/a.ts").expect("entry");
+        assert_eq!(
+            e.paths,
+            vec![("@base/*".to_string(), vec!["b/*".to_string()])]
+        );
     }
 }

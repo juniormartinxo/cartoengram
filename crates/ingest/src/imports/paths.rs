@@ -300,8 +300,11 @@ fn resolve_ts_js(
 /// Resolve um bare specifier pelos `paths`/`baseUrl` do tsconfig mais próximo
 /// do importer. PURA: recebe o índice já carregado, não toca disco.
 ///
-/// Ordem: (1) cada pattern que casa, na ordem do entry, e dentro dele cada
-/// alvo — o PRIMEIRO que resolve vence (fidelidade ao oráculo); (2) `baseUrl`
+/// Ordem dos patterns: por ESPECIFICIDADE, não por ordem de declaração nem
+/// alfabética (ver doc de `TsconfigEntry::paths`) — pattern exato (sem `*`)
+/// sempre vence; entre os com `*`, vence o de PREFIXO MAIS LONGO. Dentro de
+/// um pattern casado, os alvos são tentados na ordem declarada — o PRIMEIRO
+/// que resolve vence (fidelidade ao oráculo). Sem pattern casado: `baseUrl`
 /// mais o specifier cru, que cobre `"components/X"` sem alias declarado.
 fn resolve_via_tsconfig(
     importer_rel: &str,
@@ -310,26 +313,71 @@ fn resolve_via_tsconfig(
     tsconfigs: &TsconfigIndex,
 ) -> Option<usize> {
     let entry = tsconfigs.for_importer(importer_rel)?;
-    let base_dir = entry.base_dir.as_ref();
-    for (pattern, alvos) in &entry.paths {
-        let Some(resto) = casa_pattern(pattern, source) else {
-            continue;
-        };
+    let repo_root = tsconfigs.repo_root();
+    // Alvos de `paths` são relativos a `baseUrl` quando declarado; sem
+    // `baseUrl` em NENHUM config da cadeia `extends`, caem para o diretório
+    // do config que declarou o `paths` efetivo — nunca a raiz do repo crua
+    // (Important #1 da revisão final: TS 4.1+ permite `paths` sem
+    // `baseUrl`, resolvido relativo ao próprio tsconfig).
+    let paths_base = entry.base_dir.as_deref().or(entry.paths_dir.as_deref());
+
+    let mut casados: Vec<(usize, &str, &Vec<String>)> = entry
+        .paths
+        .iter()
+        .filter_map(|(pattern, alvos)| {
+            casa_pattern(pattern, source).map(|resto| (pattern_specificity(pattern), resto, alvos))
+        })
+        .collect();
+    // Maior especificidade primeiro; empates preservam a ordem original
+    // (`sort_by_key` é estável) — a spec do TS não define desempate aqui.
+    casados.sort_by_key(|(especificidade, _, _)| std::cmp::Reverse(*especificidade));
+
+    for (_, resto, alvos) in casados {
         for alvo in alvos {
             let expandido = alvo.replacen('*', resto, 1);
-            let base = match base_dir {
-                Some(d) => rel_from_root(&d.join(&expandido), tsconfigs.repo_root())?,
-                None => expandido,
+            // M2 da revisão final: um alvo que não converte pra um caminho
+            // dentro da raiz (`..` além dela, ou base fora da raiz) só é
+            // PULADO — não aborta os patterns/alvos restantes.
+            let Some(base) = tsconfig_target_base(paths_base, &expandido, repo_root) else {
+                continue;
             };
             if let Some(i) = resolve_ts_js_base(&base, files) {
                 return Some(i);
             }
         }
     }
-    // Sem pattern casado: `baseUrl` + specifier cru (`"components/X"`).
-    let d = base_dir?;
-    let base = rel_from_root(&d.join(source), tsconfigs.repo_root())?;
+    // Sem pattern casado: `baseUrl` + specifier cru (`"components/X"`). Exige
+    // `baseUrl` explícito de verdade — `paths_dir` não cobre este ramo (só
+    // entra em jogo quando um pattern de `paths` casou).
+    let base = tsconfig_target_base(entry.base_dir.as_deref(), source, repo_root)?;
     resolve_ts_js_base(&base, files)
+}
+
+/// Ordena patterns de `paths` por especificidade (regra real do TypeScript):
+/// pattern exato (sem `*`) é o mais específico possível (`usize::MAX`);
+/// entre os com `*`, quanto mais longo o prefixo antes dele, mais
+/// específico.
+fn pattern_specificity(pattern: &str) -> usize {
+    match pattern.split_once('*') {
+        Some((prefixo, _)) => prefixo.len(),
+        None => usize::MAX,
+    }
+}
+
+/// Converte um diretório-base ABSOLUTO (`baseUrl` ou o dir do config que
+/// declarou `paths`) mais um alvo relativo (pode ter `./`/`../`, ou vir sem
+/// prefixo) para a convenção de `FileSetIndex` (relativo à raiz do repo,
+/// `/`), normalizando `.`/`..` por segmento em vez de colar textualmente
+/// (M1 da revisão final). `None` quando `dir_abs` está ausente, está fora da
+/// raiz do repo, ou o alvo tenta `..` além dela — o chamador decide se isso
+/// aborta ou só pula o alvo (M2).
+fn tsconfig_target_base(
+    dir_abs: Option<&std::path::Path>,
+    target: &str,
+    repo_root: &std::path::Path,
+) -> Option<String> {
+    let dir_rel = rel_from_root(dir_abs?, repo_root)?;
+    join_relative(&dir_rel, target)
 }
 
 /// Caminho absoluto → convenção de `FileSetIndex` (relativo à raiz, `/`).
@@ -390,9 +438,13 @@ fn first_by_ext(idxs: &[usize], files: &FileSetIndex, exts: &[&str]) -> Option<u
 }
 
 /// Junta `base_dir` (pode ser `""`) com um specifier relativo (`./`/`../`
-/// repetido), normalizando `.`/`..` por segmento. `None` se `..` tentar
-/// subir além da raiz (specifier malformado — vira `HandledUnresolved` no
-/// chamador, não `Unhandled`: a forma É reconhecida, só não produz destino).
+/// repetido, ou segmentos simples sem prefixo), normalizando `.`/`..` por
+/// segmento. `None` se `..` tentar subir além da raiz. Compartilhada por dois
+/// chamadores com a mesma regra de normalização: o caminho relativo de
+/// import (`./`/`../`) — onde `..` além da raiz vira `HandledUnresolved` no
+/// chamador, não `Unhandled` (a forma É reconhecida, só não produz destino)
+/// — e `tsconfig_target_base`, para os alvos de `paths`/`baseUrl` do
+/// tsconfig (M1 da revisão final).
 fn join_relative(base_dir: &str, spec: &str) -> Option<String> {
     let mut segments: Vec<&str> = if base_dir.is_empty() {
         Vec::new()
@@ -883,6 +935,7 @@ mod tests {
                 String::new(),
                 TsconfigEntry {
                     base_dir: Some(std::path::PathBuf::from("/repo/src")),
+                    paths_dir: None,
                     paths: vec![
                         ("@c/*".to_string(), vec!["components/*".to_string()]),
                         (
@@ -1011,5 +1064,195 @@ mod tests {
             ),
             PathResolution::HandledUnresolved
         );
+    }
+
+    // -------------------- tsconfig alias — achados da revisão final --------------------
+    //
+    // Fixtures NOVAS (não reaproveitam `idx_com_alias()`, que só constrói
+    // entries com `base_dir: Some(...)` — foi essa lacuna que deixou o
+    // Important #1 passar despercebido).
+
+    #[test]
+    fn alias_sem_base_url_resolve_relativo_ao_diretorio_do_config() {
+        // Important #1: tsconfig em `apps/web`, SEM `baseUrl`,
+        // "paths":{"@/*":["src/*"]}. O alvo tem que resolver para
+        // `apps/web/src/lib/api.ts` (relativo ao dir do CONFIG), nunca para
+        // `src/lib/api.ts` (relativo à raiz do repo) — o arquivo ERRADO que
+        // o bug escolhia. Os dois arquivos existem no índice para que o
+        // teste falhe pelo motivo certo se a resolução errar o alvo.
+        use crate::imports::tsconfig::TsconfigEntry;
+        let files = FileSetIndex::new(vec![
+            "apps/web/src/lib/api.ts", // alvo CORRETO
+            "src/lib/api.ts",          // alvo ERRADO que o bug escolhia
+            "apps/web/src/page.tsx",
+        ]);
+        let idx = TsconfigIndex::from_entries_for_test(
+            std::path::Path::new("/repo"),
+            vec![(
+                "apps/web".to_string(),
+                TsconfigEntry {
+                    base_dir: None,
+                    paths_dir: Some(std::path::PathBuf::from("/repo/apps/web")),
+                    paths: vec![("@/*".to_string(), vec!["src/*".to_string()])],
+                },
+            )],
+        );
+        let got = resolve_import_path(
+            Lang::TypeScript,
+            "apps/web/src/page.tsx",
+            "@/lib/api",
+            &files,
+            &idx,
+        );
+        assert_eq!(got, PathResolution::Resolved(0));
+    }
+
+    #[test]
+    fn alias_sem_base_url_com_prefixo_ponto_barra_resolve_estilo_next_js() {
+        // Important #1, segunda face: `create-next-app` gera
+        // "paths":{"@/*":["./src/*"]} sem `baseUrl` — a forma de repositório
+        // React mais comum hoje. Alvo prefixado por `./` tem que resolver
+        // igual ao sem prefixo.
+        use crate::imports::tsconfig::TsconfigEntry;
+        let files = FileSetIndex::new(vec!["apps/web/src/lib/api.ts", "apps/web/src/page.tsx"]);
+        let idx = TsconfigIndex::from_entries_for_test(
+            std::path::Path::new("/repo"),
+            vec![(
+                "apps/web".to_string(),
+                TsconfigEntry {
+                    base_dir: None,
+                    paths_dir: Some(std::path::PathBuf::from("/repo/apps/web")),
+                    paths: vec![("@/*".to_string(), vec!["./src/*".to_string()])],
+                },
+            )],
+        );
+        let got = resolve_import_path(
+            Lang::TypeScript,
+            "apps/web/src/page.tsx",
+            "@/lib/api",
+            &files,
+            &idx,
+        );
+        assert_eq!(got, PathResolution::Resolved(0));
+    }
+
+    #[test]
+    fn alias_pattern_mais_especifico_vence_independente_da_ordem_de_declaracao() {
+        // Important #2: patterns não são tentados por ordem de declaração
+        // nem alfabética — vence o de PREFIXO MAIS LONGO. Fixture declara o
+        // pattern curto (`@*`) ANTES do longo (`@zed/*`) de propósito: se o
+        // código caísse em "primeiro que casa, na ordem do Vec" (bug de
+        // ordem de declaração) OU em ordem alfabética (bug real do
+        // `BTreeMap` sem `preserve_order` em produção), "@*" venceria —
+        // errado. Os dois alvos existem no índice — o de "@*" é
+        // "a/zed/thing.ts" (captura o resto INTEIRO após o "@", não só
+        // "thing": `casa_pattern("@*", "@zed/thing")` devolve "zed/thing").
+        use crate::imports::tsconfig::TsconfigEntry;
+        let files = FileSetIndex::new(vec!["a/zed/thing.ts", "z/thing.ts"]);
+        let idx = TsconfigIndex::from_entries_for_test(
+            std::path::Path::new("/repo"),
+            vec![(
+                String::new(),
+                TsconfigEntry {
+                    base_dir: Some(std::path::PathBuf::from("/repo")),
+                    paths_dir: Some(std::path::PathBuf::from("/repo")),
+                    paths: vec![
+                        ("@*".to_string(), vec!["a/*".to_string()]),
+                        ("@zed/*".to_string(), vec!["z/*".to_string()]),
+                    ],
+                },
+            )],
+        );
+        let got = resolve_import_path(Lang::TypeScript, "app.ts", "@zed/thing", &files, &idx);
+        assert_eq!(got, PathResolution::Resolved(1));
+    }
+
+    #[test]
+    fn alias_pattern_exato_vence_pattern_com_estrela_que_tambem_casa() {
+        // Important #2: pattern exato (sem `*`) tem prioridade máxima —
+        // mesmo que um pattern com `*` também casasse o mesmo source.
+        use crate::imports::tsconfig::TsconfigEntry;
+        let files = FileSetIndex::new(vec!["exact-target.ts", "star-target.ts"]);
+        let idx = TsconfigIndex::from_entries_for_test(
+            std::path::Path::new("/repo"),
+            vec![(
+                String::new(),
+                TsconfigEntry {
+                    base_dir: Some(std::path::PathBuf::from("/repo")),
+                    paths_dir: Some(std::path::PathBuf::from("/repo")),
+                    paths: vec![
+                        ("@*".to_string(), vec!["star-target".to_string()]),
+                        ("@lib".to_string(), vec!["exact-target".to_string()]),
+                    ],
+                },
+            )],
+        );
+        let got = resolve_import_path(Lang::TypeScript, "app.ts", "@lib", &files, &idx);
+        assert_eq!(got, PathResolution::Resolved(0));
+    }
+
+    #[test]
+    fn alias_com_ponto_ponto_atravessa_para_fora_do_diretorio_do_config() {
+        // M1: baseUrl="." em `apps/web`, alvo "../../packages/shared/src/*"
+        // — o alias cross-package mais comum de monorepo. `.`/`..` têm que
+        // ser normalizados por segmento, não colados textualmente (o que
+        // produziria "apps/web/../../packages/shared/src/util", que não
+        // casa nada).
+        use crate::imports::tsconfig::TsconfigEntry;
+        let files = FileSetIndex::new(vec!["packages/shared/src/util.ts", "apps/web/src/x.ts"]);
+        let idx = TsconfigIndex::from_entries_for_test(
+            std::path::Path::new("/repo"),
+            vec![(
+                "apps/web".to_string(),
+                TsconfigEntry {
+                    base_dir: Some(std::path::PathBuf::from("/repo/apps/web")),
+                    paths_dir: Some(std::path::PathBuf::from("/repo/apps/web")),
+                    paths: vec![(
+                        "@shared/*".to_string(),
+                        vec!["../../packages/shared/src/*".to_string()],
+                    )],
+                },
+            )],
+        );
+        let got = resolve_import_path(
+            Lang::TypeScript,
+            "apps/web/src/x.ts",
+            "@shared/util",
+            &files,
+            &idx,
+        );
+        assert_eq!(got, PathResolution::Resolved(0));
+    }
+
+    #[test]
+    fn alias_com_alvo_que_escapa_da_raiz_pula_so_esse_alvo_nao_aborta_a_funcao() {
+        // M2: um alvo cujo `..` tenta subir além da raiz do repo não pode
+        // abortar `resolve_via_tsconfig` inteira — só aquele alvo é pulado;
+        // outro pattern que também casa o source continua sendo tentado.
+        // Bônus: o pattern exato (mais específico) é tentado primeiro
+        // (Important #2), então é ELE que precisa falhar sem abortar, pra
+        // que o pattern com `*` (menos específico) ainda tenha a chance de
+        // resolver.
+        use crate::imports::tsconfig::TsconfigEntry;
+        let files = FileSetIndex::new(vec!["ok/thing.ts"]);
+        let idx = TsconfigIndex::from_entries_for_test(
+            std::path::Path::new("/repo"),
+            vec![(
+                String::new(),
+                TsconfigEntry {
+                    base_dir: Some(std::path::PathBuf::from("/repo")),
+                    paths_dir: Some(std::path::PathBuf::from("/repo")),
+                    paths: vec![
+                        (
+                            "@x/thing".to_string(),
+                            vec!["../../../escapa-da-raiz".to_string()],
+                        ),
+                        ("@x/*".to_string(), vec!["ok/*".to_string()]),
+                    ],
+                },
+            )],
+        );
+        let got = resolve_import_path(Lang::TypeScript, "app.ts", "@x/thing", &files, &idx);
+        assert_eq!(got, PathResolution::Resolved(0));
     }
 }
