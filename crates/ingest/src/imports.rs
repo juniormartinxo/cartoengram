@@ -22,3 +22,4 @@
 //!   bounded (cadeias de reexport, inclusive ciclos de import).
 pub mod finalize;
 pub mod paths;
+pub mod tsconfig;
