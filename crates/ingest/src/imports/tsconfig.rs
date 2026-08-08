@@ -5,14 +5,6 @@
 //!
 //! Oráculo: `import-resolvers/standard.ts` + `loadTsconfigPaths` do GitNexus.
 
-// `TsconfigIndex` e o resto da API deste módulo ainda não têm consumidor em
-// código de produção — quem chama `load`/`for_importer`/`repo_root` é a
-// estratégia de alias da Task 4 (`imports::paths`), que ainda não existe.
-// Sem isso, o lint de dead_code derruba o módulo inteiro nesta task
-// intermediária; mesmo padrão já usado em `insight::structures` e
-// `insight::louvain_index` para módulos-base que uma task seguinte consome.
-#![allow(dead_code)]
-
 use serde::Deserialize;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};

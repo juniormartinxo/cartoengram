@@ -26,14 +26,14 @@
 //! Oráculo: `import-resolvers/{resolver-factory.ts,configs/python.ts,
 //! configs/typescript-javascript.ts,configs/rust.ts,standard.ts}`.
 //!
-//! Desvio deliberado e documentado (Global Constraints do plano SP3):
-//! tsconfig paths (aliases de import TS tipo `@app/foo`) ficam FORA de
-//! escopo — qualquer import que dependeria disso vira `HandledUnresolved`
-//! (não `Unhandled`), porque é um caso "reconhecido mas não suportado"
-//! (mesmo bucket de node_modules/stdlib/3rd-party), diferente de "não
-//! reconheci esse padrão" (`Unhandled`, reservado a entradas degeneradas —
-//! ver `resolve_import_path`).
+//! Desvio do SP3 REVOGADO para esta fatia (2026-08-07): `tsconfig paths` e
+//! `baseUrl` passam a ser resolvidos para TS/TSX/JS, via `TsconfigIndex`
+//! recebido como parâmetro. O índice é montado em `imports::tsconfig` (a
+//! única peça que toca disco) — este módulo continua puramente algorítmico.
+//! Um bare specifier que não casa nenhum alias, ou cujo alvo não existe no
+//! índice de arquivos, continua `HandledUnresolved` (node_modules, stdlib).
 
+use crate::imports::tsconfig::TsconfigIndex;
 use crate::languages::Lang;
 use hashbrown::HashMap;
 
@@ -44,8 +44,8 @@ pub enum PathResolution {
     Resolved(usize),
     /// Padrão reconhecido (relativo/`crate::`/`super::`/`self::`/absoluto
     /// por proximidade), mas sem arquivo correspondente no índice — stdlib,
-    /// 3rd-party (node_modules/crate externo) ou tsconfig alias (desvio
-    /// documentado acima).
+    /// 3rd-party (node_modules/crate externo) ou tsconfig alias sem alvo no
+    /// índice de arquivos (desvio documentado acima).
     HandledUnresolved,
     /// Entrada degenerada que não corresponde a nenhum padrão reconhecido
     /// (ex.: `source` vazio) — distinto de `HandledUnresolved`.
@@ -148,6 +148,7 @@ pub fn resolve_import_path(
     importer_rel: &str,
     source: &str,
     files: &FileSetIndex,
+    tsconfigs: &TsconfigIndex,
 ) -> PathResolution {
     if source.is_empty() {
         return PathResolution::Unhandled;
@@ -155,7 +156,7 @@ pub fn resolve_import_path(
     match lang {
         Lang::Python => resolve_python(importer_rel, source, files),
         Lang::TypeScript | Lang::Tsx | Lang::JavaScript => {
-            resolve_ts_js(importer_rel, source, files)
+            resolve_ts_js(importer_rel, source, files, tsconfigs)
         }
         Lang::Rust => resolve_rust(importer_rel, source, files),
     }
@@ -237,22 +238,14 @@ fn resolve_python_absolute(
 
 const TS_JS_EXTS: [&str; 3] = ["ts", "tsx", "js"];
 
-/// Relativo (`./m`, `../a/m`) → tenta, nesta ordem: literal exato (specifier
-/// já com extensão, ex. `./legacy.js`), `m.ts`, `m.tsx`, `m.js`, `m/index.ts`,
-/// `m/index.tsx`, `m/index.js`. Specifier sem `./`/`../` (bare) — pacote de
-/// node_modules OU alias de tsconfig paths (desvio documentado, ver módulo
-/// doc) — sempre `HandledUnresolved`, sem tentar resolver.
-fn resolve_ts_js(importer_rel: &str, source: &str, files: &FileSetIndex) -> PathResolution {
-    if !(source.starts_with("./") || source.starts_with("../")) {
-        return PathResolution::HandledUnresolved;
-    }
-    let Some(base) = join_relative(dirname(importer_rel), source) else {
-        return PathResolution::HandledUnresolved;
-    };
+/// Dado um caminho-base já montado (sem extensão, ou com extensão explícita),
+/// tenta a cadeia de candidatos TS/JS: exato → NodeNext → por stem → `/index`.
+/// Compartilhado pelo caminho relativo e pelo de alias de tsconfig.
+fn resolve_ts_js_base(base: &str, files: &FileSetIndex) -> Option<usize> {
     // Specifier já com extensão explícita (ex. `./legacy.js`) — tentativa
     // literal antes da cadeia de candidatos por stem.
-    if let Some(i) = files.exact(&base) {
-        return PathResolution::Resolved(i);
+    if let Some(i) = files.exact(base) {
+        return Some(i);
     }
     // NodeNext/ESM (hotfix 2026-07-11): specifier com `.js`/`.mjs`/`.cjs`
     // referencia o arquivo EMITIDO; o fonte no repo é `.ts`/`.tsx`/`.mts`/
@@ -260,19 +253,110 @@ fn resolve_ts_js(importer_rel: &str, source: &str, files: &FileSetIndex) -> Path
     // `./x.js` caía em HandledUnresolved porque `by_stem("dir/x.js")` nunca
     // casa com a chave `"dir/x"`). O lookup exato acima continua vencendo
     // quando o `.js` literal existe.
-    if let Some((stem, exts)) = nodenext_stem(&base) {
+    if let Some((stem, exts)) = nodenext_stem(base) {
         if let Some(i) = first_by_ext(files.by_stem(&stem), files, exts) {
+            return Some(i);
+        }
+    }
+    if let Some(i) = first_by_ext(files.by_stem(base), files, &TS_JS_EXTS) {
+        return Some(i);
+    }
+    let index_stem = format!("{base}/index");
+    first_by_ext(files.by_stem(&index_stem), files, &TS_JS_EXTS)
+}
+
+/// Relativo (`./m`, `../a/m`) → tenta, nesta ordem: literal exato (specifier
+/// já com extensão, ex. `./legacy.js`), `m.ts`, `m.tsx`, `m.js`, `m/index.ts`,
+/// `m/index.tsx`, `m/index.js`. Specifier sem `./`/`../` (bare): antes de
+/// desistir, tenta os aliases do tsconfig mais próximo do importer (desvio do
+/// SP3 revogado para esta fatia — ver doc do módulo); sem alias casado, é
+/// pacote de node_modules e vira `HandledUnresolved`.
+fn resolve_ts_js(
+    importer_rel: &str,
+    source: &str,
+    files: &FileSetIndex,
+    tsconfigs: &TsconfigIndex,
+) -> PathResolution {
+    if source.starts_with("./") || source.starts_with("../") {
+        let Some(base) = join_relative(dirname(importer_rel), source) else {
+            return PathResolution::HandledUnresolved;
+        };
+        return match resolve_ts_js_base(&base, files) {
+            Some(i) => PathResolution::Resolved(i),
+            None => PathResolution::HandledUnresolved,
+        };
+    }
+    // Bare specifier: antes de desistir, tenta os aliases do tsconfig mais
+    // próximo do importer (desvio do SP3 revogado para esta fatia — ver doc
+    // do módulo). Absolutos (`/...`) não são cobertos, como antes.
+    if !source.starts_with('/') {
+        if let Some(i) = resolve_via_tsconfig(importer_rel, source, files, tsconfigs) {
             return PathResolution::Resolved(i);
         }
     }
-    if let Some(i) = first_by_ext(files.by_stem(&base), files, &TS_JS_EXTS) {
-        return PathResolution::Resolved(i);
-    }
-    let index_stem = format!("{base}/index");
-    if let Some(i) = first_by_ext(files.by_stem(&index_stem), files, &TS_JS_EXTS) {
-        return PathResolution::Resolved(i);
-    }
     PathResolution::HandledUnresolved
+}
+
+/// Resolve um bare specifier pelos `paths`/`baseUrl` do tsconfig mais próximo
+/// do importer. PURA: recebe o índice já carregado, não toca disco.
+///
+/// Ordem: (1) cada pattern que casa, na ordem do entry, e dentro dele cada
+/// alvo — o PRIMEIRO que resolve vence (fidelidade ao oráculo); (2) `baseUrl`
+/// mais o specifier cru, que cobre `"components/X"` sem alias declarado.
+fn resolve_via_tsconfig(
+    importer_rel: &str,
+    source: &str,
+    files: &FileSetIndex,
+    tsconfigs: &TsconfigIndex,
+) -> Option<usize> {
+    let entry = tsconfigs.for_importer(importer_rel)?;
+    let base_dir = entry.base_dir.as_ref();
+    for (pattern, alvos) in &entry.paths {
+        let Some(resto) = casa_pattern(pattern, source) else {
+            continue;
+        };
+        for alvo in alvos {
+            let expandido = alvo.replacen('*', resto, 1);
+            let base = match base_dir {
+                Some(d) => rel_from_root(&d.join(&expandido), tsconfigs.repo_root())?,
+                None => expandido,
+            };
+            if let Some(i) = resolve_ts_js_base(&base, files) {
+                return Some(i);
+            }
+        }
+    }
+    // Sem pattern casado: `baseUrl` + specifier cru (`"components/X"`).
+    let d = base_dir?;
+    let base = rel_from_root(&d.join(source), tsconfigs.repo_root())?;
+    resolve_ts_js_base(&base, files)
+}
+
+/// Caminho absoluto → convenção de `FileSetIndex` (relativo à raiz, `/`).
+fn rel_from_root(abs: &std::path::Path, repo_root: &std::path::Path) -> Option<String> {
+    Some(
+        abs.strip_prefix(repo_root)
+            .ok()?
+            .to_string_lossy()
+            .replace('\\', "/"),
+    )
+}
+
+/// Se `source` casa `pattern`, devolve o trecho que o `*` capturou (string
+/// vazia para pattern exato, sem `*`). `None` quando não casa.
+fn casa_pattern<'a>(pattern: &str, source: &'a str) -> Option<&'a str> {
+    match pattern.split_once('*') {
+        Some((pre, pos)) => {
+            let meio = source.strip_prefix(pre)?;
+            let meio = if pos.is_empty() {
+                meio
+            } else {
+                meio.strip_suffix(pos)?
+            };
+            Some(meio)
+        }
+        None => (pattern == source).then_some(""),
+    }
 }
 
 /// Se `base` termina em `.js`/`.mjs`/`.cjs`, devolve o stem sem a extensão e
@@ -424,7 +508,13 @@ mod tests {
     fn python_relative_single_dot_resolves_sibling_module() {
         let files = ["pkg/sub/mod_a.py", "pkg/sub/mod_b.py"];
         let idx = index(&files);
-        let got = resolve_import_path(Lang::Python, "pkg/sub/mod_a.py", ".mod_b", &idx);
+        let got = resolve_import_path(
+            Lang::Python,
+            "pkg/sub/mod_a.py",
+            ".mod_b",
+            &idx,
+            &TsconfigIndex::empty(),
+        );
         assert_eq!(
             got,
             PathResolution::Resolved(pos(&files, "pkg/sub/mod_b.py"))
@@ -435,7 +525,13 @@ mod tests {
     fn python_relative_bare_two_dots_resolves_parent_package_init() {
         let files = ["pkg/sub/mod_a.py", "pkg/__init__.py"];
         let idx = index(&files);
-        let got = resolve_import_path(Lang::Python, "pkg/sub/mod_a.py", "..", &idx);
+        let got = resolve_import_path(
+            Lang::Python,
+            "pkg/sub/mod_a.py",
+            "..",
+            &idx,
+            &TsconfigIndex::empty(),
+        );
         assert_eq!(
             got,
             PathResolution::Resolved(pos(&files, "pkg/__init__.py"))
@@ -446,7 +542,13 @@ mod tests {
     fn python_relative_two_dots_with_name_resolves_parent_sibling_package() {
         let files = ["pkg/sub/mod_a.py", "pkg/other_pkg/mod_c/__init__.py"];
         let idx = index(&files);
-        let got = resolve_import_path(Lang::Python, "pkg/sub/mod_a.py", "..other_pkg.mod_c", &idx);
+        let got = resolve_import_path(
+            Lang::Python,
+            "pkg/sub/mod_a.py",
+            "..other_pkg.mod_c",
+            &idx,
+            &TsconfigIndex::empty(),
+        );
         assert_eq!(
             got,
             PathResolution::Resolved(pos(&files, "pkg/other_pkg/mod_c/__init__.py"))
@@ -457,7 +559,13 @@ mod tests {
     fn python_absolute_resolves_by_proximity_up_to_root() {
         let files = ["pkg/sub/deep/mod_a.py", "pkg/util.py"];
         let idx = index(&files);
-        let got = resolve_import_path(Lang::Python, "pkg/sub/deep/mod_a.py", "pkg.util", &idx);
+        let got = resolve_import_path(
+            Lang::Python,
+            "pkg/sub/deep/mod_a.py",
+            "pkg.util",
+            &idx,
+            &TsconfigIndex::empty(),
+        );
         assert_eq!(got, PathResolution::Resolved(pos(&files, "pkg/util.py")));
     }
 
@@ -465,7 +573,13 @@ mod tests {
     fn python_absolute_not_found_is_handled_unresolved() {
         let files = ["pkg/mod_a.py"];
         let idx = index(&files);
-        let got = resolve_import_path(Lang::Python, "pkg/mod_a.py", "os.path", &idx);
+        let got = resolve_import_path(
+            Lang::Python,
+            "pkg/mod_a.py",
+            "os.path",
+            &idx,
+            &TsconfigIndex::empty(),
+        );
         assert_eq!(got, PathResolution::HandledUnresolved);
     }
 
@@ -475,7 +589,13 @@ mod tests {
     fn ts_relative_prefers_ts_over_tsx_when_both_exist() {
         let files = ["src/app.ts", "src/util.ts", "src/util.tsx"];
         let idx = index(&files);
-        let got = resolve_import_path(Lang::TypeScript, "src/app.ts", "./util", &idx);
+        let got = resolve_import_path(
+            Lang::TypeScript,
+            "src/app.ts",
+            "./util",
+            &idx,
+            &TsconfigIndex::empty(),
+        );
         assert_eq!(got, PathResolution::Resolved(pos(&files, "src/util.ts")));
     }
 
@@ -483,7 +603,13 @@ mod tests {
     fn ts_relative_falls_back_to_tsx_when_ts_absent() {
         let files = ["src/app.ts", "src/comp.tsx"];
         let idx = index(&files);
-        let got = resolve_import_path(Lang::TypeScript, "src/app.ts", "./comp", &idx);
+        let got = resolve_import_path(
+            Lang::TypeScript,
+            "src/app.ts",
+            "./comp",
+            &idx,
+            &TsconfigIndex::empty(),
+        );
         assert_eq!(got, PathResolution::Resolved(pos(&files, "src/comp.tsx")));
     }
 
@@ -491,7 +617,13 @@ mod tests {
     fn ts_relative_resolves_index_style_when_no_direct_file() {
         let files = ["src/app.ts", "src/widgets/index.ts"];
         let idx = index(&files);
-        let got = resolve_import_path(Lang::TypeScript, "src/app.ts", "./widgets", &idx);
+        let got = resolve_import_path(
+            Lang::TypeScript,
+            "src/app.ts",
+            "./widgets",
+            &idx,
+            &TsconfigIndex::empty(),
+        );
         assert_eq!(
             got,
             PathResolution::Resolved(pos(&files, "src/widgets/index.ts"))
@@ -502,18 +634,31 @@ mod tests {
     fn ts_bare_specifier_is_handled_unresolved() {
         let files = ["src/app.ts"];
         let idx = index(&files);
-        let got = resolve_import_path(Lang::JavaScript, "src/app.ts", "lodash", &idx);
+        let got = resolve_import_path(
+            Lang::JavaScript,
+            "src/app.ts",
+            "lodash",
+            &idx,
+            &TsconfigIndex::empty(),
+        );
         assert_eq!(got, PathResolution::HandledUnresolved);
     }
 
     #[test]
     fn ts_tsconfig_alias_like_bare_specifier_is_handled_unresolved() {
-        // Desvio deliberado (fora de escopo do SP3): mesmo bucket de
-        // node_modules — não dá pra distinguir sem ler tsconfig.json, e o
-        // design decidiu não tentar.
+        // Sem `TsconfigIndex` carregado (empty), um bare specifier com a
+        // CARA de alias (`@app/...`) cai no mesmo bucket de node_modules —
+        // a resolução de alias real é coberta pelos testes da seção
+        // "tsconfig alias" abaixo, com um índice populado.
         let files = ["src/app.ts", "src/utils/thing.ts"];
         let idx = index(&files);
-        let got = resolve_import_path(Lang::TypeScript, "src/app.ts", "@app/utils/thing", &idx);
+        let got = resolve_import_path(
+            Lang::TypeScript,
+            "src/app.ts",
+            "@app/utils/thing",
+            &idx,
+            &TsconfigIndex::empty(),
+        );
         assert_eq!(got, PathResolution::HandledUnresolved);
     }
 
@@ -521,7 +666,13 @@ mod tests {
     fn ts_relative_explicit_extension_resolves_literal_file() {
         let files = ["src/app.ts", "src/legacy.js"];
         let idx = index(&files);
-        let got = resolve_import_path(Lang::TypeScript, "src/app.ts", "./legacy.js", &idx);
+        let got = resolve_import_path(
+            Lang::TypeScript,
+            "src/app.ts",
+            "./legacy.js",
+            &idx,
+            &TsconfigIndex::empty(),
+        );
         assert_eq!(got, PathResolution::Resolved(pos(&files, "src/legacy.js")));
     }
 
@@ -532,7 +683,13 @@ mod tests {
         // isto caía em HandledUnresolved (o by_stem só conhece "src/core").
         let files = ["src/app.ts", "src/core.ts"];
         let idx = index(&files);
-        let got = resolve_import_path(Lang::TypeScript, "src/app.ts", "./core.js", &idx);
+        let got = resolve_import_path(
+            Lang::TypeScript,
+            "src/app.ts",
+            "./core.js",
+            &idx,
+            &TsconfigIndex::empty(),
+        );
         assert_eq!(got, PathResolution::Resolved(pos(&files, "src/core.ts")));
     }
 
@@ -542,7 +699,13 @@ mod tests {
         // fallback NodeNext).
         let files = ["src/app.ts", "src/dual.js", "src/dual.ts"];
         let idx = index(&files);
-        let got = resolve_import_path(Lang::TypeScript, "src/app.ts", "./dual.js", &idx);
+        let got = resolve_import_path(
+            Lang::TypeScript,
+            "src/app.ts",
+            "./dual.js",
+            &idx,
+            &TsconfigIndex::empty(),
+        );
         assert_eq!(got, PathResolution::Resolved(pos(&files, "src/dual.js")));
     }
 
@@ -557,11 +720,29 @@ mod tests {
             "src/plain.ts",
         ];
         let idx = index(&files);
-        let got = resolve_import_path(Lang::TypeScript, "src/app.ts", "./esm.mjs", &idx);
+        let got = resolve_import_path(
+            Lang::TypeScript,
+            "src/app.ts",
+            "./esm.mjs",
+            &idx,
+            &TsconfigIndex::empty(),
+        );
         assert_eq!(got, PathResolution::Resolved(pos(&files, "src/esm.mts")));
-        let got = resolve_import_path(Lang::TypeScript, "src/app.ts", "./legacy.cjs", &idx);
+        let got = resolve_import_path(
+            Lang::TypeScript,
+            "src/app.ts",
+            "./legacy.cjs",
+            &idx,
+            &TsconfigIndex::empty(),
+        );
         assert_eq!(got, PathResolution::Resolved(pos(&files, "src/legacy.cts")));
-        let got = resolve_import_path(Lang::TypeScript, "src/app.ts", "./plain.cjs", &idx);
+        let got = resolve_import_path(
+            Lang::TypeScript,
+            "src/app.ts",
+            "./plain.cjs",
+            &idx,
+            &TsconfigIndex::empty(),
+        );
         assert_eq!(got, PathResolution::Resolved(pos(&files, "src/plain.ts")));
     }
 
@@ -569,7 +750,13 @@ mod tests {
     fn ts_nodenext_without_candidate_stays_handled_unresolved() {
         let files = ["src/app.ts"];
         let idx = index(&files);
-        let got = resolve_import_path(Lang::TypeScript, "src/app.ts", "./ghost.js", &idx);
+        let got = resolve_import_path(
+            Lang::TypeScript,
+            "src/app.ts",
+            "./ghost.js",
+            &idx,
+            &TsconfigIndex::empty(),
+        );
         assert_eq!(got, PathResolution::HandledUnresolved);
     }
 
@@ -579,7 +766,13 @@ mod tests {
     fn rust_crate_path_resolves_rs_file() {
         let files = ["src/lib.rs", "src/a/b.rs"];
         let idx = index(&files);
-        let got = resolve_import_path(Lang::Rust, "src/lib.rs", "crate::a::b", &idx);
+        let got = resolve_import_path(
+            Lang::Rust,
+            "src/lib.rs",
+            "crate::a::b",
+            &idx,
+            &TsconfigIndex::empty(),
+        );
         assert_eq!(got, PathResolution::Resolved(pos(&files, "src/a/b.rs")));
     }
 
@@ -587,7 +780,13 @@ mod tests {
     fn rust_crate_path_resolves_mod_rs_when_rs_file_absent() {
         let files = ["src/lib.rs", "src/a/b/mod.rs"];
         let idx = index(&files);
-        let got = resolve_import_path(Lang::Rust, "src/lib.rs", "crate::a::b", &idx);
+        let got = resolve_import_path(
+            Lang::Rust,
+            "src/lib.rs",
+            "crate::a::b",
+            &idx,
+            &TsconfigIndex::empty(),
+        );
         assert_eq!(got, PathResolution::Resolved(pos(&files, "src/a/b/mod.rs")));
     }
 
@@ -595,7 +794,13 @@ mod tests {
     fn rust_super_resolves_relative_to_importer_module() {
         let files = ["src/a/b.rs", "src/a/sibling.rs"];
         let idx = index(&files);
-        let got = resolve_import_path(Lang::Rust, "src/a/b.rs", "super::sibling", &idx);
+        let got = resolve_import_path(
+            Lang::Rust,
+            "src/a/b.rs",
+            "super::sibling",
+            &idx,
+            &TsconfigIndex::empty(),
+        );
         assert_eq!(
             got,
             PathResolution::Resolved(pos(&files, "src/a/sibling.rs"))
@@ -606,7 +811,13 @@ mod tests {
     fn rust_self_resolves_relative_to_importer_own_submodule_dir() {
         let files = ["src/a/b.rs", "src/a/b/inner.rs"];
         let idx = index(&files);
-        let got = resolve_import_path(Lang::Rust, "src/a/b.rs", "self::inner", &idx);
+        let got = resolve_import_path(
+            Lang::Rust,
+            "src/a/b.rs",
+            "self::inner",
+            &idx,
+            &TsconfigIndex::empty(),
+        );
         assert_eq!(
             got,
             PathResolution::Resolved(pos(&files, "src/a/b/inner.rs"))
@@ -620,7 +831,13 @@ mod tests {
         // `rust_module_dir`.
         let files = ["src/a/mod.rs", "src/a/x.rs"];
         let idx = index(&files);
-        let got = resolve_import_path(Lang::Rust, "src/a/mod.rs", "self::x", &idx);
+        let got = resolve_import_path(
+            Lang::Rust,
+            "src/a/mod.rs",
+            "self::x",
+            &idx,
+            &TsconfigIndex::empty(),
+        );
         assert_eq!(got, PathResolution::Resolved(pos(&files, "src/a/x.rs")));
     }
 
@@ -628,7 +845,13 @@ mod tests {
     fn rust_external_crate_is_handled_unresolved() {
         let files = ["src/lib.rs"];
         let idx = index(&files);
-        let got = resolve_import_path(Lang::Rust, "src/lib.rs", "serde::Deserialize", &idx);
+        let got = resolve_import_path(
+            Lang::Rust,
+            "src/lib.rs",
+            "serde::Deserialize",
+            &idx,
+            &TsconfigIndex::empty(),
+        );
         assert_eq!(got, PathResolution::HandledUnresolved);
     }
 
@@ -640,10 +863,153 @@ mod tests {
         let idx = index(&files);
         for lang in [Lang::Python, Lang::TypeScript, Lang::JavaScript, Lang::Rust] {
             assert_eq!(
-                resolve_import_path(lang, "src/app.ts", "", &idx),
+                resolve_import_path(lang, "src/app.ts", "", &idx, &TsconfigIndex::empty()),
                 PathResolution::Unhandled,
                 "{lang:?} deveria tratar source vazio como Unhandled"
             );
         }
+    }
+
+    // -------------------- tsconfig alias --------------------
+
+    fn idx_com_alias() -> crate::imports::tsconfig::TsconfigIndex {
+        // Índice montado na mão, SEM disco (contrato deste módulo), na forma
+        // que o loader produz: `base_dir` absoluto e patterns na ordem de
+        // declaração. Raiz fictícia `/repo`, `baseUrl` = `src`.
+        use crate::imports::tsconfig::{TsconfigEntry, TsconfigIndex};
+        TsconfigIndex::from_entries_for_test(
+            std::path::Path::new("/repo"),
+            vec![(
+                String::new(),
+                TsconfigEntry {
+                    base_dir: Some(std::path::PathBuf::from("/repo/src")),
+                    paths: vec![
+                        ("@c/*".to_string(), vec!["components/*".to_string()]),
+                        (
+                            "@multi/*".to_string(),
+                            vec!["nao-existe/*".to_string(), "real/*".to_string()],
+                        ),
+                        ("@exato".to_string(), vec!["exato/alvo.ts".to_string()]),
+                    ],
+                },
+            )],
+        )
+    }
+
+    #[test]
+    fn alias_resolve_para_o_arquivo_real() {
+        let files = FileSetIndex::new(vec!["src/components/Botao.tsx", "src/app.tsx"]);
+        assert_eq!(
+            resolve_import_path(
+                Lang::Tsx,
+                "src/app.tsx",
+                "@c/Botao",
+                &files,
+                &idx_com_alias()
+            ),
+            PathResolution::Resolved(0)
+        );
+    }
+
+    #[test]
+    fn alias_com_multiplos_alvos_primeiro_que_resolve_vence() {
+        let files = FileSetIndex::new(vec!["src/real/X.ts", "src/app.ts"]);
+        assert_eq!(
+            resolve_import_path(
+                Lang::TypeScript,
+                "src/app.ts",
+                "@multi/X",
+                &files,
+                &idx_com_alias()
+            ),
+            PathResolution::Resolved(0)
+        );
+    }
+
+    #[test]
+    fn alias_exato_sem_estrela() {
+        let files = FileSetIndex::new(vec!["src/exato/alvo.ts", "src/app.ts"]);
+        assert_eq!(
+            resolve_import_path(
+                Lang::TypeScript,
+                "src/app.ts",
+                "@exato",
+                &files,
+                &idx_com_alias()
+            ),
+            PathResolution::Resolved(0)
+        );
+    }
+
+    #[test]
+    fn base_url_sem_pattern_casado() {
+        // "components/Botao" nao casa nenhum pattern, mas resolve por baseUrl.
+        let files = FileSetIndex::new(vec!["src/components/Botao.tsx", "src/app.tsx"]);
+        assert_eq!(
+            resolve_import_path(
+                Lang::Tsx,
+                "src/app.tsx",
+                "components/Botao",
+                &files,
+                &idx_com_alias()
+            ),
+            PathResolution::Resolved(0)
+        );
+    }
+
+    #[test]
+    fn alias_para_diretorio_resolve_index() {
+        let files = FileSetIndex::new(vec!["src/components/Card/index.tsx", "src/app.tsx"]);
+        assert_eq!(
+            resolve_import_path(
+                Lang::Tsx,
+                "src/app.tsx",
+                "@c/Card",
+                &files,
+                &idx_com_alias()
+            ),
+            PathResolution::Resolved(0)
+        );
+    }
+
+    #[test]
+    fn bare_de_node_modules_continua_handled_unresolved() {
+        let files = FileSetIndex::new(vec!["src/app.tsx"]);
+        assert_eq!(
+            resolve_import_path(Lang::Tsx, "src/app.tsx", "react", &files, &idx_com_alias()),
+            PathResolution::HandledUnresolved
+        );
+    }
+
+    #[test]
+    fn relativo_ignora_o_indice_de_alias() {
+        // Caminho relativo nunca consulta tsconfig — comportamento intacto.
+        let files = FileSetIndex::new(vec!["src/util.ts", "src/app.ts"]);
+        assert_eq!(
+            resolve_import_path(
+                Lang::TypeScript,
+                "src/app.ts",
+                "./util",
+                &files,
+                &idx_com_alias()
+            ),
+            PathResolution::Resolved(0)
+        );
+    }
+
+    #[test]
+    fn indice_vazio_preserva_o_comportamento_antigo() {
+        use crate::imports::tsconfig::TsconfigIndex;
+        let files = FileSetIndex::new(vec!["src/components/Botao.tsx", "src/app.tsx"]);
+        assert_eq!(
+            resolve_import_path(
+                Lang::Tsx,
+                "src/app.tsx",
+                "@c/Botao",
+                &files,
+                &TsconfigIndex::empty()
+            ),
+            PathResolution::HandledUnresolved
+        );
     }
 }

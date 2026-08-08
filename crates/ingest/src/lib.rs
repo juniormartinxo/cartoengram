@@ -14,6 +14,7 @@ pub mod surface;
 pub use build::build_graph;
 pub use imports::finalize::{ImportGraphOutput, finalize_imports};
 pub use imports::paths::{FileSetIndex, PathResolution, resolve_import_path};
+pub use imports::tsconfig::{TsconfigEntry, TsconfigIndex, TsconfigLoadStats};
 pub use languages::{Lang, LangBundle};
 pub use parse::{
     DecoratorCapture, DefFact, FetchCapture, FileFacts, ImplBlock, ImportFact, ImportKind,

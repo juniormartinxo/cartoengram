@@ -1,6 +1,7 @@
 use crate::build::build_graph;
 use crate::imports::finalize::finalize_imports;
 use crate::imports::paths::{FileSetIndex, PathResolution, resolve_import_path};
+use crate::imports::tsconfig::TsconfigIndex;
 use crate::languages::Lang;
 use crate::parse::{
     DecoratorCapture, FetchCapture, FileFacts, ImportFact, ImportKind, parse_files,
@@ -281,6 +282,9 @@ pub fn analyze_full(
     let scanned = scan(root, opts.max_file_size)?;
     let scan_ms = t.elapsed().as_millis() as u64;
 
+    let (tsconfigs, _tsconfig_stats) =
+        TsconfigIndex::load(&scanned.config_files, &root.canonicalize()?);
+
     let t = Instant::now();
     let mut graph = KnowledgeGraph::new();
     build_structure(&mut graph, &scanned.files);
@@ -325,7 +329,7 @@ pub fn analyze_full(
                 .iter()
                 .map(|imp| {
                     let source = import_source_for_path_resolution(f.lang, imp);
-                    resolve_import_path(f.lang, &f.rel_path, &source, &file_set_index)
+                    resolve_import_path(f.lang, &f.rel_path, &source, &file_set_index, &tsconfigs)
                 })
                 .collect()
         })
