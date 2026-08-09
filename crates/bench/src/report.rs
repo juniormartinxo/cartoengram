@@ -12,12 +12,18 @@ use serde::Serialize;
 use crate::extract::Counts;
 use crate::runner::RunStatus;
 
-/// A ressalva metodológica (design §3): por que a comparação de hoje não é
-/// simétrica em escopo, e por que isso é esperado e não deve ser confundido
-/// com o gap de memória/tempo (que é estrutural).
+/// A ressalva metodológica (design §3): o que a comparação mede e o que ela
+/// NÃO mede, para que o número de tempo/RSS não seja lido como se os dois
+/// lados fizessem o mesmo trabalho.
+///
+/// **Este texto tem data de validade e já venceu uma vez.** A redação
+/// original (SP-Bench, 2026-07-08) afirmava que o cartoengram "não faz
+/// nenhuma dessas coisas" — verdade em SP1+SP2, falso a partir do SP3. Ficou
+/// no rodapé de todo relatório por um mês desqualificando o próprio resultado
+/// na direção errada. Ao mudar o escopo do indexador, reveja este texto.
 ///
 /// Presente nos 3 formatos de saída (texto, JSON, markdown), sempre.
-pub const CAVEAT: &str = "RESSALVA METODOLÓGICA: mesmo sem --embeddings, o GitNexus roda por padrão MRO, resolução de imports/heranças, CALLS cross-file, communities (Leiden) e processes. O cartoengram no estágio atual (SP1+SP2) ainda não faz nenhuma dessas coisas — isso é esperado e declarado, não um bug. A comparação é hoje-vs-hoje: o gap de ESCOPO encolhe a cada SP futuro do cartoengram, mas isso não deve ser confundido com o gap de MEMÓRIA/TEMPO, que é estrutural (Rust vs Node) e não desaparece conforme o escopo se equipara.";
+pub const CAVEAT: &str = "RESSALVA METODOLÓGICA: os dois lados fazem hoje trabalho comparável no `analyze` sem `--embeddings` — resolução de imports/heranças, MRO, CALLS cross-file, communities (Leiden) e processes existem dos dois lados desde o SP3/SP6 do cartoengram, e desde o SP7 também routes/tools. O que ainda difere: (a) o GitNexus indexa Markdown/Vue, que o cartoengram não parseia (5 linguagens: Python/TS/TSX/JS/Rust) — isso explica sozinho o gap de NÓS em repositórios dominados por documentação, como o d3; (b) o GitNexus faz PDG/taint, fora do escopo v1; (c) o cartoengram não segue `references` de project TypeScript. Contagem de nós/arestas NÃO é medida de qualidade aqui: mais nós pode ser mais cobertura ou só outra unidade de contagem, e este benchmark não julga fidelidade — para isso existe a comparação de qualidade contra o oráculo. O gap de MEMÓRIA/TEMPO é o que este relatório mede, e é estrutural (Rust vs Node), não um efeito de escopo.";
 
 /// Subconjunto de `RunResult` sem o stdout cru (que pode ser grande e não
 /// interessa ao relatório final — só as contagens já extraídas dele).
