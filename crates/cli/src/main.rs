@@ -80,7 +80,8 @@ enum Cmd {
         /// UID do símbolo vindo de outra saída (lookup sem ambiguidade).
         #[arg(long)]
         uid: Option<String>,
-        /// Sufixo de path para desambiguar nomes comuns.
+        /// Sufixo de path para desambiguar nomes comuns. Ignorado quando não
+        /// casa arquivo nenhum, para que um hint errado não esconda o símbolo.
         #[arg(long)]
         file_path: Option<String>,
         /// Filtra por kind (ex.: Function, Class, Method).
@@ -116,7 +117,8 @@ enum Cmd {
         /// UID do símbolo alvo (lookup sem ambiguidade).
         #[arg(long)]
         target_uid: Option<String>,
-        /// Sufixo de path para desambiguar nomes comuns.
+        /// Sufixo de path para desambiguar nomes comuns. Ignorado quando não
+        /// casa arquivo nenhum, para que um hint errado não esconda o símbolo.
         #[arg(long)]
         file_path: Option<String>,
         /// Filtra por kind (ex.: Function, Class, Method).

@@ -2,6 +2,13 @@
 //! uid (lookup direto pela tabela do prefixo) ou name exato (+ hints de
 //! file_path/kind). Ambiguidade devolve candidatos ranqueados por grau de
 //! entrada — nunca escolha silenciosa (spec §5).
+//!
+//! `file_path` é HINT de desambiguação, não filtro duro: quando não casa
+//! arquivo nenhum, a busca é refeita sem ele. Com nome único a resposta é a
+//! mesma que seria dada sem hint — não há entre o que escolher, logo não há
+//! escolha silenciosa. Com nome ambíguo voltam os candidatos, com nota
+//! dizendo que o hint foi ignorado (mandar tentar `file_path` de novo seria
+//! mandar repetir o que acabou de falhar).
 
 use crate::repos::run_query;
 use cartoengram_store::{ReadHandle, cypher_str_escape, symbol_tables};
@@ -52,8 +59,15 @@ pub struct Candidate {
 #[derive(Debug)]
 pub enum Resolved {
     One(SymbolRow),
-    Candidates(Vec<Candidate>),
-    NotFound { suggestions: Vec<SymbolRow> },
+    Candidates {
+        cands: Vec<Candidate>,
+        /// `file_path` foi passado, não casou nada, e a busca foi refeita sem
+        /// ele — reapresentá-lo não vai desambiguar.
+        hint_relaxed: bool,
+    },
+    NotFound {
+        suggestions: Vec<SymbolRow>,
+    },
 }
 
 /// Tabela do prefixo do uid (`Function:a.py:top@1` → `Function`), validada
@@ -94,6 +108,28 @@ fn tables_for_kind(kind: Option<&str>) -> anyhow::Result<Vec<&'static str>> {
     }
 }
 
+/// Símbolos de `tables` com `name` exato, restritos pelo fragmento de WHERE
+/// já montado em `file_filter` (string vazia = sem restrição de arquivo).
+async fn by_exact_name(
+    handle: &Arc<ReadHandle>,
+    tables: &[&'static str],
+    name_esc: &str,
+    file_filter: &str,
+) -> anyhow::Result<Vec<SymbolRow>> {
+    let mut found = Vec::new();
+    for table in tables {
+        let cy = format!(
+            "MATCH (n:`{table}`) WHERE n.name = '{name_esc}'{file_filter} \
+             RETURN {SYMBOL_COLS}"
+        );
+        let rows = run_query(Arc::clone(handle), cy).await?;
+        for row in &rows.rows {
+            found.push(SymbolRow::from_row(table, row));
+        }
+    }
+    Ok(found)
+}
+
 pub async fn resolve_symbol(
     handle: &Arc<ReadHandle>,
     name: Option<&str>,
@@ -130,16 +166,12 @@ pub async fn resolve_symbol(
         .map(|f| format!(" AND n.filePath ENDS WITH '{}'", cypher_str_escape(f)))
         .unwrap_or_default();
 
-    let mut found: Vec<SymbolRow> = Vec::new();
-    for table in &tables {
-        let cy = format!(
-            "MATCH (n:`{table}`) WHERE n.name = '{name_esc}'{file_filter} \
-             RETURN {SYMBOL_COLS}"
-        );
-        let rows = run_query(Arc::clone(handle), cy).await?;
-        for row in &rows.rows {
-            found.push(SymbolRow::from_row(table, row));
-        }
+    let mut found = by_exact_name(handle, &tables, &name_esc, &file_filter).await?;
+    // Hint que não casa arquivo nenhum não pode apagar um símbolo que existe:
+    // refaz sem ele e deixa o `match` abaixo decidir entre One e Candidates.
+    let hint_relaxed = found.is_empty() && !file_filter.is_empty();
+    if hint_relaxed {
+        found = by_exact_name(handle, &tables, &name_esc, "").await?;
     }
 
     match found.len() {
@@ -192,7 +224,10 @@ pub async fn resolve_symbol(
                     .then_with(|| a.symbol.file_path.cmp(&b.symbol.file_path))
                     .then_with(|| a.symbol.uid.cmp(&b.symbol.uid))
             });
-            Ok(Resolved::Candidates(cands))
+            Ok(Resolved::Candidates {
+                cands,
+                hint_relaxed,
+            })
         }
     }
 }
@@ -201,12 +236,20 @@ pub async fn resolve_symbol(
 pub fn unresolved_payload(resolved: &Resolved) -> Option<serde_json::Value> {
     match resolved {
         Resolved::One(_) => None,
-        Resolved::Candidates(cands) => Some(json!({
+        Resolved::Candidates {
+            cands,
+            hint_relaxed,
+        } => Some(json!({
             "candidates": cands
                 .iter()
                 .map(|c| json!({"symbol": c.symbol.to_json(), "score": c.score}))
                 .collect::<Vec<_>>(),
-            "note": "ambiguous symbol — pass `uid`, or narrow with `file_path`/`kind`",
+            "note": if *hint_relaxed {
+                "ambiguous symbol — `file_path` matched no file and was ignored; \
+                 pass `uid`, or a `file_path` that is a suffix of the real path"
+            } else {
+                "ambiguous symbol — pass `uid`, or narrow with `file_path`/`kind`"
+            },
         })),
         Resolved::NotFound { suggestions } => Some(json!({
             "found": false,

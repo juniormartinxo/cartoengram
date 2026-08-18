@@ -142,3 +142,26 @@ async fn schema_resource_documents_surface_layer() {
         assert!(text.contains(rel), "schema documenta {rel}: {text}");
     }
 }
+
+#[tokio::test]
+async fn impact_aceita_file_path_de_diretorio() {
+    let (_tmp, client, server) = surface_server().await;
+
+    // Shape real do base-v2: o símbolo mora em `<dir>/route.ts` e o hint que o
+    // chamador passa é o DIRETÓRIO. `filePath ENDS WITH '<dir>'` não casa, e
+    // isso zerava o impact de um símbolo que existe e tem nome único.
+    let (err, text) = call(
+        &client,
+        "impact",
+        serde_json::json!({"target": "GET", "file_path": "app/api/users",
+                           "direction": "upstream"}),
+    )
+    .await;
+    assert!(!err, "{text}");
+    let p = payload(&text);
+    assert_eq!(p["target"]["name"], "GET", "{p}");
+    assert_eq!(p["target"]["filePath"], "app/api/users/route.ts", "{p}");
+
+    let _ = client.cancel().await;
+    server.abort();
+}

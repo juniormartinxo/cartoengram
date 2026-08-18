@@ -234,3 +234,51 @@ async fn trace_shortest_path_and_no_path() {
     let _ = client.cancel().await;
     server.abort();
 }
+
+#[tokio::test]
+async fn file_path_que_nao_casa_nao_apaga_simbolo_unico() {
+    let (_tmp, client, server) = fixture_server().await;
+
+    // `top` é único no grafo. Um `file_path` que não casa arquivo nenhum é
+    // hint ruim, não veredito: a resposta tem de ser a mesma que sem hint.
+    let (err, text) = call(
+        &client,
+        "context",
+        serde_json::json!({"name": "top", "file_path": "src/a.py"}),
+    )
+    .await;
+    assert!(!err, "{text}");
+    let p = payload(&text);
+    assert_eq!(p["symbol"]["name"], "top", "{p}");
+    assert_eq!(p["symbol"]["filePath"], "a.py", "{p}");
+
+    // Nome ambíguo + hint que não casa → candidatos (nunca escolha
+    // silenciosa), e a nota NÃO pode mandar tentar de novo com `file_path`,
+    // que é exatamente o que acabou de falhar.
+    let (err, text) = call(
+        &client,
+        "context",
+        serde_json::json!({"name": "greet", "file_path": "nao/existe"}),
+    )
+    .await;
+    assert!(!err, "{text}");
+    let p = payload(&text);
+    assert_eq!(p["candidates"].as_array().unwrap().len(), 2, "{p}");
+    assert!(
+        p["note"].as_str().unwrap().contains("matched no file"),
+        "nota deve dizer que o hint não casou: {p}"
+    );
+
+    // O relaxamento é do hint, não do nome: nome inexistente segue NotFound.
+    let (err, text) = call(
+        &client,
+        "context",
+        serde_json::json!({"name": "helpe", "file_path": "src/a.py"}),
+    )
+    .await;
+    assert!(!err, "{text}");
+    assert_eq!(payload(&text)["found"], false);
+
+    let _ = client.cancel().await;
+    server.abort();
+}

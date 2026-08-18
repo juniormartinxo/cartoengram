@@ -18,7 +18,8 @@ pub struct ContextArgs {
     /// Direct symbol UID from prior tool results (zero-ambiguity lookup).
     #[serde(default)]
     pub uid: Option<String>,
-    /// File path suffix to disambiguate common names.
+    /// File path suffix to disambiguate common names. Ignored when it
+    /// matches no file, so a wrong hint never hides an existing symbol.
     #[serde(default)]
     pub file_path: Option<String>,
     /// Kind filter to disambiguate (e.g. 'Function', 'Class', 'Method').
