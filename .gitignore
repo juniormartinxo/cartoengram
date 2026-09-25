@@ -2,7 +2,6 @@
 Cargo.lock.orig
 *.profraw
 .gitnexus/
-.superpowers/
 .cartoengram/
 docs/status/
-docs/superpowers/
+docs/archive/

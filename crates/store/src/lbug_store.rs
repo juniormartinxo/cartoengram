@@ -80,8 +80,8 @@ pub struct PersistStats {
 /// universal: um repositório muito maior pode reproduzir o mesmo "Buffer
 /// manager exception" observado aqui a 64/128MiB, exigindo revisão desta
 /// constante (e possivelmente de `MAX_NUM_THREADS`) quando SP3+ indexar
-/// corpora maiores. Ver `.superpowers/sdd/task-7-fix-report.md` para o
-/// processo de calibração completo.
+/// corpora maiores. Ver `docs/archive/specs/2026-07-07-sp2-aceitacao.md`
+/// para os resultados da calibração.
 ///
 /// HOTFIX (2026-07-08): subido de 160MiB para 224MiB (+40% de margem) após o
 /// crash de persist observado no repo `zellij` — um bundle JS minificado de
@@ -97,7 +97,7 @@ pub struct PersistStats {
 /// calibrado para o corpus GitNexus) sem custar RSS além do orçamento de
 /// <500MB da spec SP2 — reverificado empiricamente contra zellij (com o
 /// guard do Task 1 ativo) e contra GitNexus (não-regressão) neste mesmo
-/// hotfix; ver `.superpowers/sdd/task-2-report.md` para os números medidos.
+/// hotfix; ver `docs/archive/specs/2026-07-08-hotfix-buffer-pool-minified-resultados.md`.
 pub const BUFFER_POOL_SIZE_BYTES: u64 = 224 * 1024 * 1024;
 
 /// Máximo de threads usados pelo engine lbug para executar queries/COPY.
@@ -106,7 +106,7 @@ pub const BUFFER_POOL_SIZE_BYTES: u64 = 224 * 1024 * 1024;
 /// nesta máquina), o que infla o RSS de pico proporcionalmente ao
 /// paralelismo. Limitar a 2 foi necessário (junto com `BUFFER_POOL_SIZE_BYTES`
 /// acima) para manter margem confortável sob o orçamento de RSS de <500MB —
-/// ver `.superpowers/sdd/task-7-fix-report.md` §Fix 2 (não degradou o
+/// ver `docs/archive/specs/2026-07-07-sp2-aceitacao.md` (não degradou o
 /// `persist_ms`, medido antes/depois).
 pub const MAX_NUM_THREADS: u64 = 2;
 
@@ -433,7 +433,7 @@ mod buffer_pool_regression_tests {
     /// que não roda em CI. Isto NÃO substitui a recalibração empírica: se
     /// alguém precisar mudar esses valores de propósito (ex.: para um corpus
     /// maior no SP3+), deve atualizar este teste E re-medir RSS/persist_ms
-    /// contra um corpus real — ver `.superpowers/sdd/task-7-fix-report.md`.
+    /// contra um corpus real — ver `docs/archive/specs/2026-07-07-sp2-aceitacao.md`.
     #[test]
     fn buffer_pool_constants_tripwire() {
         assert_eq!(

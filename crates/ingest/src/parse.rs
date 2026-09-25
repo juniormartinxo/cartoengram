@@ -249,7 +249,7 @@ pub struct ParseOutput {
 /// bundle JS minificado de ~290KB numa única linha; o parser extraía ~604
 /// "métodos" dessa linha, cada um herdando o arquivo inteiro como `content`
 /// no CSV de persistência (~190MB), estourando o buffer pool do lbug no
-/// persist — ver `docs/superpowers/specs/2026-07-07-sp-benchmark-aceitacao.md`.
+/// persist — ver `docs/archive/specs/2026-07-07-sp-benchmark-aceitacao.md`.
 const MAX_LINE_LEN: usize = 5_000;
 
 /// `true` se alguma linha de `source` exceder `MAX_LINE_LEN` — sinal de
