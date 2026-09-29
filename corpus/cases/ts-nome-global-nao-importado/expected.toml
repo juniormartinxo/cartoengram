@@ -1,0 +1,12 @@
+id = "ts-nome-global-nao-importado"
+language = "typescript"
+construct = "homonimo"
+kind = "negative"
+description = "Chamada a um global do ambiente com o mesmo nome de um export de outro módulo que não é importado."
+relations = ["CALLS"]
+
+[[forbid]]
+rel = "CALLS"
+from = "Function:b.ts:clean@2"
+to = "Function:a.ts:sanitize@1"
+why = "b.ts não importa a.ts; sanitize (b.ts:3) é um global do ambiente, fora do repositório"

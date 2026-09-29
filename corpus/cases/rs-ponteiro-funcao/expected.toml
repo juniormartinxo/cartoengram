@@ -1,0 +1,22 @@
+id = "rs-ponteiro-funcao"
+language = "rust"
+construct = "alvo-ambiguo"
+kind = "inconclusive"
+description = "Ponteiro de função escolhido por condição."
+relations = ["CALLS"]
+
+[limitation]
+kind = "ambiguous-target"
+why = "f (src/lib.rs:10) é escolhido em tempo de execução"
+
+[[forbid]]
+rel = "CALLS"
+from = "Function:src/lib.rs:pick@9"
+to = "Function:src/lib.rs:fast@1"
+why = "f(x) (src/lib.rs:11) é fast ou slow conforme flag"
+
+[[forbid]]
+rel = "CALLS"
+from = "Function:src/lib.rs:pick@9"
+to = "Function:src/lib.rs:slow@5"
+why = "f(x) (src/lib.rs:11) é fast ou slow conforme flag"

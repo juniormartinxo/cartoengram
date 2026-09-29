@@ -1,0 +1,22 @@
+id = "tsx-componente-dinamico"
+language = "tsx"
+construct = "alvo-ambiguo"
+kind = "inconclusive"
+description = "Componente escolhido por condição em tempo de execução."
+relations = ["CALLS"]
+
+[limitation]
+kind = "ambiguous-target"
+why = "View (views.tsx:10) depende de props em tempo de execução"
+
+[[forbid]]
+rel = "CALLS"
+from = "Function:views.tsx:Gallery@9"
+to = "Function:views.tsx:Grid@1"
+why = "<View /> (views.tsx:11) é Grid ou List conforme props.compact"
+
+[[forbid]]
+rel = "CALLS"
+from = "Function:views.tsx:Gallery@9"
+to = "Function:views.tsx:List@5"
+why = "<View /> (views.tsx:11) é Grid ou List conforme props.compact"

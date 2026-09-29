@@ -1,0 +1,32 @@
+id = "rs-homonimo-modulos"
+language = "rust"
+construct = "homonimo"
+kind = "negative"
+description = "Duas funções compute em módulos irmãos; só uma é trazida por `use`."
+relations = ["CALLS", "IMPORTS"]
+
+[[expect]]
+rel = "IMPORTS"
+from = "File:src/lib.rs"
+to = "File:src/fast.rs"
+why = "src/lib.rs:4 `use fast::compute`"
+construct = "use-entre-modulos"
+
+[[expect]]
+rel = "CALLS"
+from = "Function:src/lib.rs:run@6"
+to = "Function:src/fast.rs:compute@1"
+why = "src/lib.rs:7 compute(x), trazida de fast"
+construct = "use-entre-modulos"
+
+[[forbid]]
+rel = "CALLS"
+from = "Function:src/lib.rs:run@6"
+to = "Function:src/slow.rs:compute@1"
+why = "slow::compute nunca é importada"
+
+[[forbid]]
+rel = "IMPORTS"
+from = "File:src/lib.rs"
+to = "File:src/slow.rs"
+why = "`mod slow;` declara o módulo, mas nada é importado dele"

@@ -1,0 +1,39 @@
+id = "ts-chamada-local"
+language = "typescript"
+construct = "chamada-local"
+kind = "positive"
+description = "Função livre, métodos via this, new e chamadas em variável local dentro e fora de arrow anônima."
+relations = ["CALLS"]
+
+[[expect]]
+rel = "CALLS"
+from = "Method:cart.ts:add@8"
+to = "Function:cart.ts:round@1"
+why = "cart.ts:9 chama round(price), definida em cart.ts:1"
+
+[[expect]]
+rel = "CALLS"
+from = "Method:cart.ts:total@12"
+to = "Method:cart.ts:sum@16"
+why = "cart.ts:13 chama this.sum(), definido em cart.ts:16"
+
+[[expect]]
+rel = "CALLS"
+from = "Function:cart.ts:checkout@21"
+to = "Class:cart.ts:Cart@5"
+why = "cart.ts:22 `new Cart()`"
+construct = "instanciacao"
+
+[[expect]]
+rel = "CALLS"
+from = "Function:cart.ts:checkout@21"
+to = "Method:cart.ts:add@8"
+why = "cart.ts:23 cart.add(p) dentro da arrow anônima de checkout; cart = new Cart()"
+construct = "receptor-por-atribuicao"
+
+[[expect]]
+rel = "CALLS"
+from = "Function:cart.ts:checkout@21"
+to = "Method:cart.ts:total@12"
+why = "cart.ts:24 cart.total(); cart = new Cart()"
+construct = "receptor-por-atribuicao"

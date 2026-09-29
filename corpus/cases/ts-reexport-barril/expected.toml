@@ -1,0 +1,48 @@
+id = "ts-reexport-barril"
+language = "typescript"
+construct = "reexport"
+kind = "positive"
+description = "Barril index.ts com re-export nomeado e `export *`; o consumidor importa do barril."
+relations = ["CALLS", "IMPORTS"]
+
+[[expect]]
+rel = "IMPORTS"
+from = "File:app.ts"
+to = "File:lib/index.ts"
+why = "app.ts:1 importa de './lib', resolvido para lib/index.ts"
+
+[[expect]]
+rel = "IMPORTS"
+from = "File:lib/index.ts"
+to = "File:lib/format.ts"
+why = "lib/index.ts:1 `export { formatDate } from './format'`"
+
+[[expect]]
+rel = "IMPORTS"
+from = "File:lib/index.ts"
+to = "File:lib/parse.ts"
+why = "lib/index.ts:2 `export * from './parse'`"
+
+[[expect]]
+rel = "CALLS"
+from = "Function:app.ts:roundTrip@3"
+to = "Function:lib/format.ts:formatDate@1"
+why = "app.ts:4 chama formatDate, re-exportado por lib/index.ts:1 de lib/format.ts:1"
+
+[[expect]]
+rel = "CALLS"
+from = "Function:app.ts:roundTrip@3"
+to = "Function:lib/parse.ts:parseDate@1"
+why = "app.ts:4 chama parseDate, re-exportado por `export *` (lib/index.ts:2) de lib/parse.ts:1"
+
+[[forbid]]
+rel = "IMPORTS"
+from = "File:app.ts"
+to = "File:lib/format.ts"
+why = "app.ts só nomeia './lib'; a ligação com format.ts é do barril"
+
+[[forbid]]
+rel = "IMPORTS"
+from = "File:app.ts"
+to = "File:lib/parse.ts"
+why = "app.ts só nomeia './lib'; a ligação com parse.ts é do barril"

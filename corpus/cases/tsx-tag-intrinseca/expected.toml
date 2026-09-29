@@ -1,0 +1,25 @@
+id = "tsx-tag-intrinseca"
+language = "tsx"
+construct = "jsx-tag-intrinseca"
+kind = "negative"
+description = "Tags intrínsecas minúsculas (<input>, <button>) homônimas de funções locais."
+relations = ["CALLS"]
+
+[[expect]]
+rel = "CALLS"
+from = "Function:Form.tsx:input@5"
+to = "Function:Form.tsx:button@1"
+why = "Form.tsx:6 chama button() explicitamente"
+construct = "chamada-local"
+
+[[forbid]]
+rel = "CALLS"
+from = "Function:Form.tsx:Form@9"
+to = "Function:Form.tsx:button@1"
+why = "<button> em Form.tsx:13 é elemento HTML intrínseco, não a função local"
+
+[[forbid]]
+rel = "CALLS"
+from = "Function:Form.tsx:Form@9"
+to = "Function:Form.tsx:input@5"
+why = "<input /> em Form.tsx:12 é elemento HTML intrínseco, não a função local"

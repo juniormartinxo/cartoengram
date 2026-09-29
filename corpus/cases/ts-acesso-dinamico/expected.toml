@@ -1,0 +1,22 @@
+id = "ts-acesso-dinamico"
+language = "typescript"
+construct = "dinamico"
+kind = "inconclusive"
+description = "Método escolhido por índice calculado em objeto literal."
+relations = ["CALLS"]
+
+[limitation]
+kind = "dynamic"
+why = "acesso por índice calculado (actions.ts:11) não tem alvo estático"
+
+[[forbid]]
+rel = "CALLS"
+from = "Function:actions.ts:perform@10"
+to = "Method:actions.ts:open@2"
+why = "actions[name]() (actions.ts:11) depende de name em tempo de execução"
+
+[[forbid]]
+rel = "CALLS"
+from = "Function:actions.ts:perform@10"
+to = "Method:actions.ts:close@5"
+why = "actions[name]() (actions.ts:11) depende de name em tempo de execução"

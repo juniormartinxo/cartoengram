@@ -1,0 +1,18 @@
+id = "py-sombreamento-import"
+language = "python"
+construct = "sombreamento"
+kind = "negative"
+description = "Definição local posterior ao import sombreia o nome importado."
+relations = ["CALLS"]
+
+[[expect]]
+rel = "CALLS"
+from = "Function:app.py:greet@8"
+to = "Function:app.py:format_name@4"
+why = "app.py:9 chama format_name; a def de app.py:4 rebinda o nome importado em app.py:1"
+
+[[forbid]]
+rel = "CALLS"
+from = "Function:app.py:greet@8"
+to = "Function:helpers.py:format_name@1"
+why = "o import de app.py:1 foi sombreado por app.py:4 antes da chamada"

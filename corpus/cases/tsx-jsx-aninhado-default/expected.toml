@@ -1,0 +1,33 @@
+id = "tsx-jsx-aninhado-default"
+language = "tsx"
+construct = "jsx-consumidor"
+kind = "positive"
+description = "Componente default com filho JSX; os dois usos pertencem ao componente que renderiza."
+relations = ["CALLS", "IMPORTS"]
+
+[[expect]]
+rel = "IMPORTS"
+from = "File:Page.tsx"
+to = "File:Card.tsx"
+why = "Page.tsx:1 importa o default de './Card'"
+construct = "import-entre-arquivos"
+
+[[expect]]
+rel = "IMPORTS"
+from = "File:Page.tsx"
+to = "File:Title.tsx"
+why = "Page.tsx:2 importa de './Title'"
+construct = "import-entre-arquivos"
+
+[[expect]]
+rel = "CALLS"
+from = "Function:Page.tsx:Page@4"
+to = "Function:Card.tsx:Card@1"
+why = "Page.tsx:6 <Card>…</Card>; Card é o default export de Card.tsx:1"
+construct = "import-default"
+
+[[expect]]
+rel = "CALLS"
+from = "Function:Page.tsx:Page@4"
+to = "Function:Title.tsx:Title@1"
+why = "Page.tsx:7 <Title /> aninhado em Card; o consumidor continua sendo Page"

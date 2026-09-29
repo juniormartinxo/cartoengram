@@ -1,0 +1,25 @@
+id = "js-heranca-super"
+language = "javascript"
+construct = "heranca"
+kind = "positive"
+description = "Classe que estende classe importada e chama super.metodo()."
+relations = ["CALLS", "IMPORTS", "EXTENDS"]
+
+[[expect]]
+rel = "IMPORTS"
+from = "File:dog.js"
+to = "File:animal.js"
+why = "dog.js:1 importa de './animal.js'"
+construct = "import-entre-arquivos"
+
+[[expect]]
+rel = "EXTENDS"
+from = "Class:dog.js:Dog@3"
+to = "Class:animal.js:Animal@1"
+why = "dog.js:3 `extends Animal`"
+
+[[expect]]
+rel = "CALLS"
+from = "Method:dog.js:speak@4"
+to = "Method:animal.js:speak@2"
+why = "dog.js:5 super.speak() chama Animal.speak (animal.js:2)"

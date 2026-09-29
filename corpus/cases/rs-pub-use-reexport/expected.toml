@@ -1,0 +1,44 @@
+id = "rs-pub-use-reexport"
+language = "rust"
+construct = "reexport"
+kind = "positive"
+description = "`pub use` na raiz do crate consumido por `use crate::…` e pelo binário via nome do crate."
+relations = ["CALLS", "IMPORTS"]
+
+[[expect]]
+rel = "IMPORTS"
+from = "File:src/lib.rs"
+to = "File:src/inner.rs"
+why = "src/lib.rs:4 `pub use inner::encode`"
+
+[[expect]]
+rel = "IMPORTS"
+from = "File:src/app.rs"
+to = "File:src/lib.rs"
+why = "src/app.rs:1 `use crate::encode` resolve pela raiz do crate (src/lib.rs:4)"
+
+[[expect]]
+rel = "IMPORTS"
+from = "File:src/bin/tool.rs"
+to = "File:src/lib.rs"
+why = "src/bin/tool.rs:1 `use crate_under_test::encode`; crate_under_test é o pacote de Cargo.toml:2, cuja lib é src/lib.rs"
+construct = "use-pelo-nome-do-crate"
+
+[[expect]]
+rel = "CALLS"
+from = "Function:src/lib.rs:encode_all@6"
+to = "Function:src/inner.rs:encode@1"
+why = "src/lib.rs:7 encode(*b) dentro da closure; encode trazido por src/lib.rs:4 de src/inner.rs:1"
+
+[[expect]]
+rel = "CALLS"
+from = "Function:src/app.rs:encode_one@3"
+to = "Function:src/inner.rs:encode@1"
+why = "src/app.rs:4 encode(7), via o re-export de src/lib.rs:4"
+
+[[expect]]
+rel = "CALLS"
+from = "Function:src/bin/tool.rs:main@3"
+to = "Function:src/inner.rs:encode@1"
+why = "src/bin/tool.rs:4 encode(1), via o re-export de src/lib.rs:4"
+construct = "use-pelo-nome-do-crate"

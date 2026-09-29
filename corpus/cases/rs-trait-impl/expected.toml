@@ -1,0 +1,12 @@
+id = "rs-trait-impl"
+language = "rust"
+construct = "trait-impl"
+kind = "positive"
+description = "`impl Trait for Struct` no mesmo arquivo."
+relations = ["IMPLEMENTS"]
+
+[[expect]]
+rel = "IMPLEMENTS"
+from = "Struct:src/lib.rs:Page@5"
+to = "Trait:src/lib.rs:Render@1"
+why = "src/lib.rs:9 `impl Render for Page`"

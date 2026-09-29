@@ -1,0 +1,272 @@
+# Locais de referência anotados em código real, com commits fixados.
+# Mundo aberto: mede-se só se o vínculo anotado existe (e se as armadilhas
+# listadas não existem). Não é estimativa de precisão global.
+#
+# Cada vínculo foi anotado lendo o código no commit fixado (git show
+# <commit>:<arquivo>), antes da primeira execução do corpus.
+
+[[repo]]
+name = "gitnexus"
+path_env = "CARTOENGRAM_GITNEXUS_ROOT"
+default_path = "~/apps/community/GitNexus"
+commit = "06ce60beb67494cac7801c0bdf97a4e9a4b65862"
+
+[[repo]]
+name = "cartoengram"
+path_env = "CARTOENGRAM_SELF_ROOT"
+default_path = "."
+commit = "1ac4ce060668edbd46d3beb44745c1cc6da57cd4"
+
+# ------------------------------------------------------------------ GitNexus
+
+[[sample]]
+id = "gn-jsx-header"
+repo = "gitnexus"
+language = "tsx"
+construct = "jsx-consumidor"
+rel = "CALLS"
+from = "Function:gitnexus-web/src/App.tsx:AppContent@54"
+to = "Function:gitnexus-web/src/components/Header.tsx:Header@56"
+why = "App.tsx:365 renderiza <Header> no retorno de AppContent (const arrow em App.tsx:54); Header importado em App.tsx:5 e definido em components/Header.tsx:56"
+
+[[sample]]
+id = "gn-jsx-statusbar"
+repo = "gitnexus"
+language = "tsx"
+construct = "jsx-consumidor"
+rel = "CALLS"
+from = "Function:gitnexus-web/src/App.tsx:AppContent@54"
+to = "Function:gitnexus-web/src/components/StatusBar.tsx:StatusBar@7"
+why = "App.tsx:427 renderiza <StatusBar />; importado em App.tsx:9 e definido em components/StatusBar.tsx:7"
+
+[[sample]]
+id = "gn-jsx-filetree"
+repo = "gitnexus"
+language = "tsx"
+construct = "jsx-consumidor"
+rel = "CALLS"
+from = "Function:gitnexus-web/src/App.tsx:AppContent@54"
+to = "Function:gitnexus-web/src/components/FileTreePanel.tsx:FileTreePanel@221"
+why = "App.tsx:409 renderiza <FileTreePanel />; importado em App.tsx:10 e definido em components/FileTreePanel.tsx:221"
+
+[[sample]]
+id = "gn-jsx-local"
+repo = "gitnexus"
+language = "tsx"
+construct = "jsx-consumidor"
+rel = "CALLS"
+from = "Function:gitnexus-web/src/App.tsx:App@473"
+to = "Function:gitnexus-web/src/App.tsx:AppContent@54"
+why = "App.tsx:479 renderiza <AppContent /> dentro de App (App.tsx:473); AppContent definido no mesmo arquivo em App.tsx:54"
+
+[[sample]]
+id = "gn-tsx-chamada-importada"
+repo = "gitnexus"
+language = "tsx"
+construct = "import-entre-arquivos"
+rel = "CALLS"
+from = "Function:gitnexus-web/src/App.tsx:AppContent@54"
+to = "Function:gitnexus-web/src/lib/graph-load-decision.ts:parseSkipGraphParam@78"
+why = "App.tsx:204 chama parseSkipGraphParam dentro do callback anônimo de useEffect em AppContent; importado em App.tsx:31, definido em lib/graph-load-decision.ts:78"
+
+[[sample]]
+id = "gn-tsx-import-componente"
+repo = "gitnexus"
+language = "tsx"
+construct = "import-entre-arquivos"
+rel = "IMPORTS"
+from = "File:gitnexus-web/src/App.tsx"
+to = "File:gitnexus-web/src/components/Header.tsx"
+why = "App.tsx:5 `import { Header } from './components/Header'`"
+
+[[sample]]
+id = "gn-reexport-reset"
+repo = "gitnexus"
+language = "typescript"
+construct = "reexport"
+rel = "CALLS"
+from = "Function:gitnexus/src/cli/auto-sync.ts:autoSyncCommand@14"
+to = "Function:gitnexus/src/core/auto-sync/state.ts:resetAutoSyncState@41"
+why = "cli/auto-sync.ts:20 chama resetAutoSyncState, importado do barril core/auto-sync/index.js (cli/auto-sync.ts:4-12), que o re-exporta de ./state.js (index.ts:22); definido em state.ts:41"
+
+[[sample]]
+id = "gn-reexport-config"
+repo = "gitnexus"
+language = "typescript"
+construct = "reexport"
+rel = "CALLS"
+from = "Function:gitnexus/src/cli/auto-sync.ts:initWatchConfig@88"
+to = "Function:gitnexus/src/core/auto-sync/config.ts:getAutoSyncConfigPath@61"
+why = "cli/auto-sync.ts:89 chama getAutoSyncConfigPath, re-exportado por core/auto-sync/index.ts:3 de ./config.js; definido em config.ts:61"
+
+[[sample]]
+id = "gn-import-barril"
+repo = "gitnexus"
+language = "typescript"
+construct = "reexport"
+rel = "IMPORTS"
+from = "File:gitnexus/src/cli/auto-sync.ts"
+to = "File:gitnexus/src/core/auto-sync/index.ts"
+why = "cli/auto-sync.ts:12 importa de '../core/auto-sync/index.js' (NodeNext: .js resolve para index.ts)"
+
+[[sample]]
+id = "gn-reexport-arquivo"
+repo = "gitnexus"
+language = "typescript"
+construct = "reexport"
+rel = "IMPORTS"
+from = "File:gitnexus/src/core/auto-sync/index.ts"
+to = "File:gitnexus/src/core/auto-sync/state.ts"
+why = "core/auto-sync/index.ts:15-30 `export { … } from './state.js'`"
+
+[[sample]]
+id = "gn-chamada-entre-arquivos"
+repo = "gitnexus"
+language = "typescript"
+construct = "import-entre-arquivos"
+rel = "CALLS"
+from = "Method:gitnexus/src/core/group/service.ts:groupStatus@877"
+to = "Function:gitnexus/src/core/git-staleness.ts:checkStaleness@88"
+why = "core/group/service.ts:982 chama checkStaleness dentro do método groupStatus (service.ts:877); importado em service.ts:8 de '../git-staleness.js', definido em git-staleness.ts:88"
+
+[[sample]]
+id = "gn-import-staleness"
+repo = "gitnexus"
+language = "typescript"
+construct = "import-entre-arquivos"
+rel = "IMPORTS"
+from = "File:gitnexus/src/core/group/service.ts"
+to = "File:gitnexus/src/core/git-staleness.ts"
+why = "core/group/service.ts:8 `import { checkStaleness } from '../git-staleness.js'`"
+
+[[sample]]
+id = "gn-heranca-concreta"
+repo = "gitnexus"
+language = "typescript"
+construct = "heranca"
+rel = "EXTENDS"
+from = "Class:gitnexus/src/server/validation.ts:ForbiddenError@38"
+to = "Class:gitnexus/src/server/validation.ts:BadRequestError@29"
+why = "server/validation.ts:38 `class ForbiddenError extends BadRequestError`; BadRequestError em validation.ts:29"
+
+[[sample]]
+id = "gn-heranca-abstrata"
+repo = "gitnexus"
+language = "typescript"
+construct = "classe-abstrata"
+rel = "EXTENDS"
+from = "Class:gitnexus/src/core/ingestion/cfg/visitors/go-harvest.ts:GoHarvester@98"
+to = "Class:gitnexus/src/core/ingestion/cfg/visitors/scope-tree-harvest.ts:ScopeTreeHarvester@55"
+why = "go-harvest.ts:98 `class GoHarvester extends ScopeTreeHarvester`; importado em go-harvest.ts:71; `export abstract class ScopeTreeHarvester` em scope-tree-harvest.ts:55"
+
+# --------------------------------------------------------------- cartoengram
+
+[[sample]]
+id = "ce-caminho-qualificado-context"
+repo = "cartoengram"
+language = "rust"
+construct = "caminho-qualificado"
+rel = "CALLS"
+from = "Function:crates/cli/src/main.rs:run@690"
+to = "Function:crates/mcp/src/cli_bridge.rs:context@37"
+why = "crates/cli/src/main.rs:906 chama cartoengram_mcp::cli_bridge::context(…) dentro de run (main.rs:690); definido em crates/mcp/src/cli_bridge.rs:37"
+
+[[sample]]
+id = "ce-caminho-qualificado-cypher"
+repo = "cartoengram"
+language = "rust"
+construct = "caminho-qualificado"
+rel = "CALLS"
+from = "Function:crates/cli/src/main.rs:run@690"
+to = "Function:crates/mcp/src/cli_bridge.rs:cypher@75"
+why = "crates/cli/src/main.rs:921 chama cartoengram_mcp::cli_bridge::cypher(…); definido em crates/mcp/src/cli_bridge.rs:75"
+
+[[sample]]
+id = "ce-use-crate-reexport"
+repo = "cartoengram"
+language = "rust"
+construct = "use-pelo-nome-do-crate"
+rel = "CALLS"
+from = "Function:crates/cli/src/main.rs:run@690"
+to = "Function:crates/store/src/registry.rs:registry_dir@16"
+why = "crates/cli/src/main.rs:757 chama registry_dir(), trazido por `use cartoengram_store::{… registry_dir}` (main.rs:4-6); crates/store/src/lib.rs:20 re-exporta de registry, definido em registry.rs:16"
+
+[[sample]]
+id = "ce-chamada-local"
+repo = "cartoengram"
+language = "rust"
+construct = "chamada-local"
+rel = "CALLS"
+from = "Function:crates/cli/src/main.rs:run@690"
+to = "Function:crates/cli/src/main.rs:print_list@619"
+why = "crates/cli/src/main.rs:1016 chama print_list(&entries); definida em main.rs:619"
+
+[[sample]]
+id = "ce-import-crate"
+repo = "cartoengram"
+language = "rust"
+construct = "use-pelo-nome-do-crate"
+rel = "IMPORTS"
+from = "File:crates/cli/src/main.rs"
+to = "File:crates/store/src/lib.rs"
+why = "crates/cli/src/main.rs:4-6 `use cartoengram_store::{…}`; a raiz da lib cartoengram-store é crates/store/src/lib.rs"
+
+[[sample]]
+id = "ce-pub-use"
+repo = "cartoengram"
+language = "rust"
+construct = "reexport"
+rel = "IMPORTS"
+from = "File:crates/store/src/lib.rs"
+to = "File:crates/store/src/registry.rs"
+why = "crates/store/src/lib.rs:20 `pub use registry::{RegistryEntry, list_repos, registry_dir, upsert_repo}`"
+
+[[sample]]
+id = "ce-use-modulo"
+repo = "cartoengram"
+language = "rust"
+construct = "use-entre-modulos"
+rel = "IMPORTS"
+from = "File:crates/mcp/src/cli_bridge.rs"
+to = "File:crates/mcp/src/repos.rs"
+why = "crates/mcp/src/cli_bridge.rs:11 `use crate::repos::RepoManager`"
+
+[[sample]]
+id = "ce-chamada-local-bridge"
+repo = "cartoengram"
+language = "rust"
+construct = "chamada-local"
+rel = "CALLS"
+from = "Function:crates/mcp/src/cli_bridge.rs:context@37"
+to = "Function:crates/mcp/src/cli_bridge.rs:run_sync@22"
+why = "crates/mcp/src/cli_bridge.rs:42 chama run_sync(…) em context; definida em cli_bridge.rs:22"
+
+[[sample]]
+id = "ce-funcao-associada-importada"
+repo = "cartoengram"
+language = "rust"
+construct = "use-entre-modulos"
+rel = "CALLS"
+from = "Function:crates/mcp/src/cli_bridge.rs:run_sync@22"
+to = "Method:crates/mcp/src/repos.rs:new@152"
+why = "crates/mcp/src/cli_bridge.rs:32 RepoManager::new(…); RepoManager trazido por cli_bridge.rs:11, new definido em crates/mcp/src/repos.rs:152"
+
+[[sample]]
+id = "ce-caminho-qualificado-crate"
+repo = "cartoengram"
+language = "rust"
+construct = "caminho-qualificado"
+rel = "CALLS"
+from = "Function:crates/mcp/src/cli_bridge.rs:context@37"
+to = "Function:crates/mcp/src/tools/context.rs:run@99"
+why = "crates/mcp/src/cli_bridge.rs:43 crate::tools::context::run(…) dentro da closure de context; definido em crates/mcp/src/tools/context.rs:99"
+
+[[sample]]
+id = "ce-self-metodo"
+repo = "cartoengram"
+language = "rust"
+construct = "chamada-local"
+rel = "CALLS"
+from = "Method:crates/mcp/src/repos.rs:resolve@250"
+to = "Method:crates/mcp/src/repos.rs:open_entry@306"
+why = "crates/mcp/src/repos.rs:303 self.open_entry(entry) em resolve (repos.rs:250); open_entry definido em repos.rs:306 no mesmo impl RepoManager"

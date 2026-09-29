@@ -1,0 +1,18 @@
+id = "js-commonjs-require"
+language = "javascript"
+construct = "commonjs-require"
+kind = "positive"
+description = "require com caminho literal e desestruturação; module.exports."
+relations = ["CALLS", "IMPORTS"]
+
+[[expect]]
+rel = "IMPORTS"
+from = "File:main.js"
+to = "File:util.js"
+why = "main.js:1 require('./util')"
+
+[[expect]]
+rel = "CALLS"
+from = "Function:main.js:run@3"
+to = "Function:util.js:double@1"
+why = "main.js:4 double(n); double vem de require('./util') (main.js:1), exportado em util.js:5"

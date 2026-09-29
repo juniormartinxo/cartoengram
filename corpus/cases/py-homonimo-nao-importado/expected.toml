@@ -1,0 +1,25 @@
+id = "py-homonimo-nao-importado"
+language = "python"
+construct = "homonimo"
+kind = "negative"
+description = "Duas funções load em arquivos distintos; só a importada é chamada; menção em string não é chamada."
+relations = ["CALLS"]
+
+[[expect]]
+rel = "CALLS"
+from = "Function:c.py:read_config@4"
+to = "Function:a.py:load@1"
+why = "c.py:5 chama load, importado de a em c.py:1"
+construct = "import-entre-arquivos"
+
+[[forbid]]
+rel = "CALLS"
+from = "Function:c.py:read_config@4"
+to = "Function:b.py:load@1"
+why = "b.load nunca é importado em c.py"
+
+[[forbid]]
+rel = "CALLS"
+from = "Function:c.py:describe@8"
+to = "Function:a.py:load@1"
+why = "c.py:9 só menciona load() dentro de uma string"

@@ -1,0 +1,12 @@
+id = "js-parametro-sombreia-import"
+language = "javascript"
+construct = "sombreamento"
+kind = "negative"
+description = "Parâmetro com o nome de uma função importada; a chamada usa o parâmetro."
+relations = ["CALLS"]
+
+[[forbid]]
+rel = "CALLS"
+from = "Function:task.js:withTransport@3"
+to = "Function:notify.js:send@1"
+why = "task.js:4 chama o parâmetro send (task.js:3), que sombreia o import de task.js:1"

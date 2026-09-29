@@ -1,0 +1,39 @@
+id = "rs-chamada-local"
+language = "rust"
+construct = "chamada-local"
+kind = "positive"
+description = "Função livre, método via self, função associada (Counter::new), literal de struct e método em variável local."
+relations = ["CALLS"]
+
+[[expect]]
+rel = "CALLS"
+from = "Method:src/lib.rs:new@6"
+to = "Struct:src/lib.rs:Counter@1"
+why = "src/lib.rs:7 literal `Counter { value: 0 }` instancia Counter (src/lib.rs:1)"
+construct = "instanciacao"
+
+[[expect]]
+rel = "CALLS"
+from = "Method:src/lib.rs:bump@10"
+to = "Function:src/lib.rs:step@20"
+why = "src/lib.rs:11 step(self.value)"
+
+[[expect]]
+rel = "CALLS"
+from = "Method:src/lib.rs:bump@10"
+to = "Method:src/lib.rs:current@15"
+why = "src/lib.rs:12 self.current()"
+
+[[expect]]
+rel = "CALLS"
+from = "Function:src/lib.rs:count_twice@24"
+to = "Method:src/lib.rs:new@6"
+why = "src/lib.rs:25 Counter::new() (src/lib.rs:6)"
+construct = "funcao-associada"
+
+[[expect]]
+rel = "CALLS"
+from = "Function:src/lib.rs:count_twice@24"
+to = "Method:src/lib.rs:bump@10"
+why = "src/lib.rs:26-27 c.bump(); c = Counter::new()"
+construct = "receptor-por-atribuicao"

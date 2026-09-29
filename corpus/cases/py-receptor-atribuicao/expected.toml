@@ -1,0 +1,51 @@
+id = "py-receptor-atribuicao"
+language = "python"
+construct = "receptor-por-atribuicao"
+kind = "positive"
+description = "Métodos homônimos em classes distintas; o receptor é inferido pela atribuição anterior."
+relations = ["CALLS", "IMPORTS"]
+
+[[expect]]
+rel = "IMPORTS"
+from = "File:billing.py"
+to = "File:models.py"
+why = "billing.py:1 `from models import Invoice, Receipt`"
+construct = "import-entre-arquivos"
+
+[[expect]]
+rel = "CALLS"
+from = "Function:billing.py:invoice_total@4"
+to = "Class:models.py:Invoice@1"
+why = "billing.py:5 instancia Invoice()"
+construct = "instanciacao"
+
+[[expect]]
+rel = "CALLS"
+from = "Function:billing.py:invoice_total@4"
+to = "Method:models.py:total@2"
+why = "billing.py:6 doc.total() com doc = Invoice() (billing.py:5); Invoice.total em models.py:2"
+
+[[expect]]
+rel = "CALLS"
+from = "Function:billing.py:receipt_total@9"
+to = "Class:models.py:Receipt@6"
+why = "billing.py:10 instancia Receipt()"
+construct = "instanciacao"
+
+[[expect]]
+rel = "CALLS"
+from = "Function:billing.py:receipt_total@9"
+to = "Method:models.py:total@7"
+why = "billing.py:11 doc.total() com doc = Receipt() (billing.py:10); Receipt.total em models.py:7"
+
+[[forbid]]
+rel = "CALLS"
+from = "Function:billing.py:invoice_total@4"
+to = "Method:models.py:total@7"
+why = "doc em invoice_total é Invoice, nunca Receipt"
+
+[[forbid]]
+rel = "CALLS"
+from = "Function:billing.py:receipt_total@9"
+to = "Method:models.py:total@2"
+why = "doc em receipt_total é Receipt, nunca Invoice"

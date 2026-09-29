@@ -1,0 +1,39 @@
+id = "js-chamada-local"
+language = "javascript"
+construct = "chamada-local"
+kind = "positive"
+description = "Função livre, métodos via this, new e chamadas em variável local dentro e fora de arrow anônima."
+relations = ["CALLS"]
+
+[[expect]]
+rel = "CALLS"
+from = "Method:queue.js:push@10"
+to = "Method:queue.js:size@15"
+why = "queue.js:12 this.size()"
+
+[[expect]]
+rel = "CALLS"
+from = "Method:queue.js:size@15"
+to = "Function:queue.js:clamp@1"
+why = "queue.js:16 clamp(...)"
+
+[[expect]]
+rel = "CALLS"
+from = "Function:queue.js:fill@20"
+to = "Class:queue.js:Queue@5"
+why = "queue.js:21 `new Queue()`"
+construct = "instanciacao"
+
+[[expect]]
+rel = "CALLS"
+from = "Function:queue.js:fill@20"
+to = "Method:queue.js:push@10"
+why = "queue.js:22 q.push(v) dentro da arrow anônima de fill; q = new Queue()"
+construct = "receptor-por-atribuicao"
+
+[[expect]]
+rel = "CALLS"
+from = "Function:queue.js:fill@20"
+to = "Method:queue.js:size@15"
+why = "queue.js:23 q.size(); q = new Queue()"
+construct = "receptor-por-atribuicao"

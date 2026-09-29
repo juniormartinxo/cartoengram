@@ -1,0 +1,32 @@
+id = "ts-import-nomeado-alias-namespace"
+language = "typescript"
+construct = "import-entre-arquivos"
+kind = "positive"
+description = "Import default, nomeado com alias e namespace do mesmo módulo."
+relations = ["CALLS", "IMPORTS"]
+
+[[expect]]
+rel = "IMPORTS"
+from = "File:calc.ts"
+to = "File:math.ts"
+why = "calc.ts:1-2 importam de './math'"
+
+[[expect]]
+rel = "CALLS"
+from = "Function:calc.ts:compute@4"
+to = "Function:math.ts:neg@9"
+why = "calc.ts:5 chama neg, default export de math.ts:9"
+construct = "import-default"
+
+[[expect]]
+rel = "CALLS"
+from = "Function:calc.ts:compute@4"
+to = "Function:math.ts:add@1"
+why = "calc.ts:5 chama plus, alias de add (calc.ts:1; math.ts:1)"
+
+[[expect]]
+rel = "CALLS"
+from = "Function:calc.ts:compute@4"
+to = "Function:math.ts:mul@5"
+why = "calc.ts:5 chama m.mul; m é o namespace de './math' (calc.ts:2)"
+construct = "import-namespace"
