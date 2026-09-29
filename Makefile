@@ -1,4 +1,4 @@
-.PHONY: install fmt lint test equivalence equivalence-real gate
+.PHONY: install fmt lint test equivalence equivalence-real corpus gate
 
 install:
 	cargo install --path crates/cli --force
@@ -27,5 +27,14 @@ equivalence-real:
 	CARTOENGRAM_REQUIRE_EQUIVALENCE=1 \
 	  cargo test -p cartoengram-insight --release --test equivalence -- --ignored
 
+# corpus de qualificação: falha se as divergências diferirem de
+# corpus/baseline/known-failures.toml (ver corpus/README.md). O relatório
+# desta execução vai para target/corpus, sem tocar na linha de base.
+corpus:
+	cargo build --release -p cartoengram-cli -p cartoengram-bench
+	target/release/cartoengram-bench corpus \
+	  --cartoengram-bin target/release/cartoengram \
+	  --no-gitnexus --out-dir target/corpus --check
+
 # comando de fim de ciclo
-gate: lint test equivalence
+gate: lint test equivalence corpus
