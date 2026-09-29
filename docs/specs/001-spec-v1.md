@@ -2,11 +2,13 @@
 
 **Status:** rascunho para revisão · **Data:** 2026-07-05 · **Fase seguinte:** planos de implementação (apenas após aprovação desta spec)
 
+> **Revisão de escopo — 2026-09-25:** o [mapa de decisões](../adr/README.md) consolida Q1–Q16, concretizadas na [spec técnica #1](https://github.com/juniormartinxo/cartoengram/issues/1). A entrega inicial atende Claude Code e Codex via MCP e skills em Linux x86_64, com `setup`, `doctor` e `uninstall`, análise individual por repositório, criação e atualização automáticas do índice sob demanda, espera configurável de 5 s com continuidade e resultados parciais com limites explícitos. A análise entre repositórios fica para expansão futura prevista na arquitetura. A correção será qualificada pelo código e pelo uso real nos clientes. O restante deste documento preserva a base histórica onde não conflitante com os ADRs e a nova spec; o [plano da revisão](../plans/001-consultas-confiaveis/README.md) foi aprovado e publicado, e a implementação permanece pendente.
+
 ## 1. Visão e posicionamento
 
 cartoengram é um **sucessor independente** do GitNexus, reescrito em Rust: um indexador de código que constrói um grafo de conhecimento (símbolos, chamadas, imports, heranças, comunidades, processos) consultável por agentes de IA via MCP, CLI e Cypher.
 
-"Sucessor independente" significa: **não** é um substituto drop-in do GitNexus. O GitNexus serve como **oráculo de validação** durante o porte (comparação de resultados em fixtures controladas), mas o schema, os formatos em disco e o produto podem divergir quando houver justificativa registrada.
+"Sucessor independente" significa: **não** é um substituto drop-in do GitNexus. O GitNexus serve como **comparador de validação** durante o porte, mas o schema, os formatos em disco e o produto podem divergir quando houver justificativa registrada. Conforme o [ADR 0004](../adr/0004-qualificar-pelo-codigo-e-pelo-uso-real.md), divergências serão julgadas por respostas esperadas verificadas no próprio código.
 
 ### Motivação (resumo da análise de 2026-07-05)
 
@@ -22,8 +24,8 @@ O GitNexus (TypeScript/Node, ~204k LOC core) atinge limites estruturais do V8: p
 | O2 | Estabilidade | Zero crashes numa suíte de stress (indexar em loop: zellij, d3, echarts, claude-code, GitNexus) |
 | O3 | Velocidade | `analyze` completo do repo GitNexus **≤ 50%** do wall time do GitNexus na mesma máquina |
 | O4 | Consultável por agentes | Tools MCP núcleo funcionais: `query`, `context`, `impact`, `cypher`, `trace`, `list_repos`, `detect_changes` |
-| O5 | Validação contra oráculo | Fixtures controladas: contagens exatas de nós estruturais/definições vs GitNexus; tolerância ±5% em arestas CALLS |
-| O6 | Distribuição simples | Binário único via `cargo build --release`; sem runtime externo, sem postinstall |
+| O5 | Correção verificada no código | Corpus versionado nas cinco linguagens; medir relações perdidas e indevidas; GitNexus como comparador, conforme ADR 0004 |
+| O6 | Distribuição simples | Executável via `cargo build --release` para Linux x86_64; instalação e dependências nativas validadas; núcleo sem runtime Node nem postinstall |
 
 ### Não-objetivos da v1 (adiados, não descartados)
 
@@ -88,8 +90,8 @@ Extensibilidade: trait `LanguageProvider` (porta do conceito do GitNexus: querie
 |---|---|---|
 | M0 | Workspace + `graph` compacto + scan/parse das 5 linguagens + CLI `analyze` com stats (nós/arestas/RSS/tempos) | Indexa GitNexus e a si mesmo sem crash; asserts de layout no CI |
 | M1 | `store`: schema LadybugDB + bulk load + atomic swap + `cartoengram.json` + registry | `.cartoengram/` consultável via Cypher manualmente; O1 medido |
-| M2 | Resolução: imports (3 tiers de confiança), scope-resolution, heranças + MRO, CALLS cross-file | O5 (oráculo) verde em fixtures; contagens documentadas |
-| M3 | MCP server com tools núcleo (O4) + staleness (lastCommit vs HEAD) | Agente real (Claude Code) consegue query/context/impact no cartoengram |
+| M2 | Resolução: imports (3 tiers de confiança), scope-resolution, heranças + MRO, CALLS cross-file | O5 qualificado por respostas verificadas no código; comparações com GitNexus documentadas |
+| M3 | MCP server com tools núcleo (O4) + staleness (lastCommit vs HEAD), no marco original | A revisão exige também mudanças sem commit e uso real em Claude Code e Codex; ver ADRs 0003 e 0004 |
 | M4 | Busca híbrida: FTS + embeddings incrementais + RRF | Paridade qualitativa de ranking com GitNexus em queries de teste |
 | M5 | Communities (Leiden) + processes + routes/tools básicos | O2 (stress) e O3 (velocidade) medidos e reportados |
 

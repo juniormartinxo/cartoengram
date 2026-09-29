@@ -1,0 +1,405 @@
+{
+  "verified_on": "2026-09-25",
+  "parent": "https://github.com/juniormartinxo/cartoengram/issues/1",
+  "approved_in_session": true,
+  "skill": "to-tickets",
+  "issues": [
+    {
+      "key": "T01",
+      "number": 2,
+      "database_id": 5590154392,
+      "url": "https://github.com/juniormartinxo/cartoengram/issues/2",
+      "title": "Congelar o corpus de correção e relevância",
+      "state": "OPEN",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "blocked_by": [],
+      "comments": 0,
+      "assignees": [
+        "juniormartinxo"
+      ],
+      "criteria": 6,
+      "body_sha256": "9c117f783a28a6bda51dabdc414d28c788549b864adb5a38cfc114b4151ebc67"
+    },
+    {
+      "key": "T02",
+      "number": 3,
+      "database_id": 5590154683,
+      "url": "https://github.com/juniormartinxo/cartoengram/issues/3",
+      "title": "Selecionar e isolar repositórios e worktrees",
+      "state": "OPEN",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "blocked_by": [],
+      "comments": 0,
+      "assignees": [
+        "juniormartinxo"
+      ],
+      "criteria": 6,
+      "body_sha256": "30664ffa1813d5d7c2b24241b406515633e99ebe6188508dd4b68cc2527fccb4"
+    },
+    {
+      "key": "T03",
+      "number": 4,
+      "database_id": 5590154880,
+      "url": "https://github.com/juniormartinxo/cartoengram/issues/4",
+      "title": "Indexar uma captura coerente do código",
+      "state": "OPEN",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "blocked_by": [
+        3
+      ],
+      "comments": 0,
+      "assignees": [
+        "juniormartinxo"
+      ],
+      "criteria": 6,
+      "body_sha256": "e924d92b4e35f023e3eaab42e9ed67c9612024bf5df399995be4056176d08a6a"
+    },
+    {
+      "key": "T04",
+      "number": 5,
+      "database_id": 5590155030,
+      "url": "https://github.com/juniormartinxo/cartoengram/issues/5",
+      "title": "Publicar gerações sem interromper leitores",
+      "state": "OPEN",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "blocked_by": [
+        4
+      ],
+      "comments": 0,
+      "assignees": [
+        "juniormartinxo"
+      ],
+      "criteria": 7,
+      "body_sha256": "5c3c953534fd3aff37e257262a5615f25770d29f2320d1b99a4968fe8c8cdc1d"
+    },
+    {
+      "key": "T05",
+      "number": 6,
+      "database_id": 5590155340,
+      "url": "https://github.com/juniormartinxo/cartoengram/issues/6",
+      "title": "Unificar as respostas e a busca de CLI e MCP",
+      "state": "OPEN",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "blocked_by": [
+        5
+      ],
+      "comments": 0,
+      "assignees": [
+        "juniormartinxo"
+      ],
+      "criteria": 7,
+      "body_sha256": "e8bb6871875f65dee90e171446309f3980634139ae154f4e0013184538660cd0"
+    },
+    {
+      "key": "T06",
+      "number": 7,
+      "database_id": 5590155935,
+      "url": "https://github.com/juniormartinxo/cartoengram/issues/7",
+      "title": "Atualizar sob demanda com espera e retomada",
+      "state": "OPEN",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "blocked_by": [
+        6
+      ],
+      "comments": 0,
+      "assignees": [
+        "juniormartinxo"
+      ],
+      "criteria": 8,
+      "body_sha256": "802c857e4721d9ac30907674b1657c23d757ab2d75c5fb9377a278e2ed97f03f"
+    },
+    {
+      "key": "T07",
+      "number": 8,
+      "database_id": 5590156177,
+      "url": "https://github.com/juniormartinxo/cartoengram/issues/8",
+      "title": "Recuperar falhas e conservar a continuidade",
+      "state": "OPEN",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "blocked_by": [
+        7
+      ],
+      "comments": 0,
+      "assignees": [
+        "juniormartinxo"
+      ],
+      "criteria": 7,
+      "body_sha256": "be8996c4c43179356d87db5e4ee903b69b30ca2da78c8179579c310f1c5ba8ab"
+    },
+    {
+      "key": "T08",
+      "number": 9,
+      "database_id": 5590156401,
+      "url": "https://github.com/juniormartinxo/cartoengram/issues/9",
+      "title": "Explicar resultados parciais e limites do impacto",
+      "state": "OPEN",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "blocked_by": [
+        2,
+        6
+      ],
+      "comments": 0,
+      "assignees": [
+        "juniormartinxo"
+      ],
+      "criteria": 6,
+      "body_sha256": "5370d99c38e7a67e3dd942be0e61e44695a0ef4372d484ef7122cc7e2d50c542"
+    },
+    {
+      "key": "T09",
+      "number": 10,
+      "database_id": 5590156552,
+      "url": "https://github.com/juniormartinxo/cartoengram/issues/10",
+      "title": "Alinhar conteúdo e alterações à versão analisada",
+      "state": "OPEN",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "blocked_by": [
+        6
+      ],
+      "comments": 0,
+      "assignees": [
+        "juniormartinxo"
+      ],
+      "criteria": 6,
+      "body_sha256": "0dcb4e33ce6170cba2f133ffede3db852e159c680c21aba2e1dd21749d4c081b"
+    },
+    {
+      "key": "T10",
+      "number": 11,
+      "database_id": 5590156697,
+      "url": "https://github.com/juniormartinxo/cartoengram/issues/11",
+      "title": "Preservar opções e explicitar degradação semântica",
+      "state": "OPEN",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "blocked_by": [
+        8
+      ],
+      "comments": 0,
+      "assignees": [
+        "juniormartinxo"
+      ],
+      "criteria": 6,
+      "body_sha256": "06414548b327356ea916a62eef1bfd8cb15756761e19b08d9d923d3edb1299f3"
+    },
+    {
+      "key": "T11",
+      "number": 12,
+      "database_id": 5590156846,
+      "url": "https://github.com/juniormartinxo/cartoengram/issues/12",
+      "title": "Qualificar relações Python contra o corpus",
+      "state": "OPEN",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "blocked_by": [
+        9
+      ],
+      "comments": 0,
+      "assignees": [
+        "juniormartinxo"
+      ],
+      "criteria": 5,
+      "body_sha256": "4977fe3145b76a771941915a4c266dbbafa8734971b61fb9d9dc4bba935e01f4"
+    },
+    {
+      "key": "T12",
+      "number": 13,
+      "database_id": 5590157180,
+      "url": "https://github.com/juniormartinxo/cartoengram/issues/13",
+      "title": "Qualificar relações Rust contra o corpus",
+      "state": "OPEN",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "blocked_by": [
+        9
+      ],
+      "comments": 0,
+      "assignees": [
+        "juniormartinxo"
+      ],
+      "criteria": 5,
+      "body_sha256": "8b89494dbadac76b6a2b978fbee1b5ce7f1287c6f5a88cf6681eef52d6036047"
+    },
+    {
+      "key": "T13",
+      "number": 14,
+      "database_id": 5590158652,
+      "url": "https://github.com/juniormartinxo/cartoengram/issues/14",
+      "title": "Qualificar relações JavaScript e TypeScript",
+      "state": "OPEN",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "blocked_by": [
+        9
+      ],
+      "comments": 0,
+      "assignees": [
+        "juniormartinxo"
+      ],
+      "criteria": 5,
+      "body_sha256": "c5ec3be6ba2d34ca3fbb43dde8307f88d087b69d0c933d65188d79e5690f0148"
+    },
+    {
+      "key": "T14",
+      "number": 15,
+      "database_id": 5590158936,
+      "url": "https://github.com/juniormartinxo/cartoengram/issues/15",
+      "title": "Qualificar TSX e a atribuição de usos JSX",
+      "state": "OPEN",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "blocked_by": [
+        9
+      ],
+      "comments": 0,
+      "assignees": [
+        "juniormartinxo"
+      ],
+      "criteria": 5,
+      "body_sha256": "dfed57142766d450bf9231fc2ea79f81c00802565f498f729c71d6681e94c228"
+    },
+    {
+      "key": "T15",
+      "number": 16,
+      "database_id": 5590159091,
+      "url": "https://github.com/juniormartinxo/cartoengram/issues/16",
+      "title": "Qualificar a relevância da busca nas duas interfaces",
+      "state": "OPEN",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "blocked_by": [
+        2,
+        11
+      ],
+      "comments": 0,
+      "assignees": [
+        "juniormartinxo"
+      ],
+      "criteria": 6,
+      "body_sha256": "d2281c167c903bce3ddb8dc294cf06c697963d0d2d68bf4a8774505928fde64a"
+    },
+    {
+      "key": "T16",
+      "number": 17,
+      "database_id": 5590159255,
+      "url": "https://github.com/juniormartinxo/cartoengram/issues/17",
+      "title": "Instalar, diagnosticar e remover a integração Claude Code",
+      "state": "OPEN",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "blocked_by": [
+        8,
+        10
+      ],
+      "comments": 0,
+      "assignees": [
+        "juniormartinxo"
+      ],
+      "criteria": 7,
+      "body_sha256": "f426dea9c17ae83af3cf0cdf98a8ca0c6c97cf3ec17c60056f60c83831f41607"
+    },
+    {
+      "key": "T17",
+      "number": 18,
+      "database_id": 5590159411,
+      "url": "https://github.com/juniormartinxo/cartoengram/issues/18",
+      "title": "Integrar Codex e reconciliar os dois clientes",
+      "state": "OPEN",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "blocked_by": [
+        17
+      ],
+      "comments": 0,
+      "assignees": [
+        "juniormartinxo"
+      ],
+      "criteria": 7,
+      "body_sha256": "8fcc124121a22a9a9a3efa00c21122fd2fb1ada3a7e3cc169260044bae754181"
+    },
+    {
+      "key": "T18",
+      "number": 19,
+      "database_id": 5590159553,
+      "url": "https://github.com/juniormartinxo/cartoengram/issues/19",
+      "title": "Medir desempenho e estabilidade com escopo comparável",
+      "state": "OPEN",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "blocked_by": [
+        10,
+        12,
+        13,
+        14,
+        15,
+        16
+      ],
+      "comments": 0,
+      "assignees": [
+        "juniormartinxo"
+      ],
+      "criteria": 7,
+      "body_sha256": "0eec84a4935ad2164b8010d64e8e013f5a3a53325626eb9d6b9a2ee4a97c08bf"
+    },
+    {
+      "key": "T19",
+      "number": 20,
+      "database_id": 5590159697,
+      "url": "https://github.com/juniormartinxo/cartoengram/issues/20",
+      "title": "Qualificar a entrega e o uso real em Claude Code e Codex",
+      "state": "OPEN",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "blocked_by": [
+        18,
+        19
+      ],
+      "comments": 0,
+      "assignees": [
+        "juniormartinxo"
+      ],
+      "criteria": 9,
+      "body_sha256": "6815d0732a2de369adfef8b4a9d6a2eae94fdc89bc717282fb38ba23779c2f86"
+    }
+  ],
+  "issue_count": 19,
+  "dependency_count": 26,
+  "criteria_count": 121,
+  "unblocked": [
+    2,
+    3
+  ],
+  "unassigned_frontier": [],
+  "native_sub_issues_verified": true,
+  "native_dependencies_verified": true,
+  "bodies_titles_labels_verified": true,
+  "parent_body_title_state_labels_comments_unchanged": true
+}
