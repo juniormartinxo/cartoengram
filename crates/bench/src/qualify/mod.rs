@@ -200,6 +200,10 @@ pub struct RepoInfo {
     pub name: String,
     pub commit: String,
     pub source: String,
+    /// `ok` ou a falha do `analyze` — uma falha não aborta o relatório:
+    /// vira divergência e as amostras/consultas do repo ficam `not-run`.
+    pub analysis: String,
+    pub gitnexus: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -241,6 +245,9 @@ pub struct Tally {
     pub missing: usize,
     /// Só casos sintéticos (mundo fechado).
     pub unexpected: usize,
+    /// Amostras cujo repositório não pôde ser analisado: fora do
+    /// denominador, e nunca contadas como aprovadas.
+    pub not_run: usize,
     pub precision: Option<f64>,
     pub recall: Option<f64>,
 }
@@ -393,8 +400,18 @@ fn execute(
         copy_dir(&case.dir.join("src"), &repo)?;
 
         let home = dir.join("carto-home");
-        carto.analyze(&home, &repo)?;
-        let actual = in_scope(case, &carto.relations(&home, &repo)?);
+        let tag = format!("case/{}", case.id);
+        let actual = match carto
+            .analyze(&home, &repo)
+            .and_then(|_| carto.relations(&home, &repo))
+        {
+            Ok(rels) => in_scope(case, &rels),
+            Err(e) => {
+                eprintln!("  falha: {e:#}");
+                divergences.push(format!("{tag}/analyze-failed"));
+                Vec::new()
+            }
+        };
         let expected: Vec<Relation> = case.expect.iter().map(|e| e.relation()).collect();
         let forbidden: Vec<Relation> = case.forbid.iter().map(|e| e.relation()).collect();
         let outcome = compare(&expected, &forbidden, &actual, true);
@@ -404,14 +421,20 @@ fn execute(
                 let gn_repo = dir.join(format!("gn-{}", case.id));
                 copy_dir(&case.dir.join("src"), &gn_repo)?;
                 let gn_home = dir.join("gn-home");
-                gn.analyze(&gn_home, &gn_repo)?;
-                let gn_actual = in_scope(case, &gn.relations(&gn_home, &gn_repo)?);
-                Some(compare(&expected, &forbidden, &gn_actual, true))
+                match gn
+                    .analyze(&gn_home, &gn_repo)
+                    .and_then(|_| gn.relations(&gn_home, &gn_repo))
+                {
+                    Ok(rels) => Some(compare(&expected, &forbidden, &in_scope(case, &rels), true)),
+                    Err(e) => {
+                        eprintln!("  aviso: comparador falhou em {}: {e:#}", case.id);
+                        None
+                    }
+                }
             }
             None => None,
         };
 
-        let tag = format!("case/{}", case.id);
         for r in &outcome.missing {
             divergences.push(format!("{tag}/missing/{}", rel_key(r)));
         }
@@ -446,7 +469,6 @@ fn execute(
     let base = corpus.root.parent().unwrap_or(Path::new(".")).to_path_buf();
     let mut repo_infos = Vec::new();
     let mut real_rels: BTreeMap<String, Vec<Relation>> = BTreeMap::new();
-    let mut real_gn: BTreeMap<String, Vec<Relation>> = BTreeMap::new();
     let mut real_dirs: BTreeMap<String, (PathBuf, PathBuf)> = BTreeMap::new();
     let mut gn_real_dirs: BTreeMap<String, (PathBuf, PathBuf)> = BTreeMap::new();
     for r in &corpus.repos {
@@ -457,28 +479,75 @@ fn execute(
         let repo = work.join(format!("real-{}", r.name)).join(&r.name);
         materialize(&src, &r.commit, &repo)?;
         let home = work.join(format!("real-{}", r.name)).join("carto-home");
-        carto.analyze(&home, &repo)?;
-        real_rels.insert(r.name.clone(), carto.relations(&home, &repo)?);
-        real_dirs.insert(r.name.clone(), (home, repo));
-        if let Some(gn) = gn {
+        let analysis = match carto
+            .analyze(&home, &repo)
+            .and_then(|_| carto.relations(&home, &repo))
+        {
+            Ok(rels) => {
+                real_rels.insert(r.name.clone(), rels);
+                real_dirs.insert(r.name.clone(), (home, repo));
+                "ok".to_string()
+            }
+            Err(e) => {
+                eprintln!("  falha: {e:#}");
+                divergences.push(format!("repo/{}/analyze-failed", r.name));
+                format!("falhou: {e:#}")
+            }
+        };
+        let gitnexus = gn.map(|gn| {
             let gn_repo = work.join(format!("gn-real-{}", r.name)).join(&r.name);
-            materialize(&src, &r.commit, &gn_repo)?;
             let gn_home = work.join(format!("gn-real-{}", r.name)).join("gn-home");
-            gn.analyze(&gn_home, &gn_repo)?;
-            real_gn.insert(r.name.clone(), gn.relations(&gn_home, &gn_repo)?);
-            gn_real_dirs.insert(r.name.clone(), (gn_home, gn_repo));
-        }
+            let result =
+                materialize(&src, &r.commit, &gn_repo).and_then(|_| gn.analyze(&gn_home, &gn_repo));
+            match result {
+                Ok(()) => {
+                    gn_real_dirs.insert(r.name.clone(), (gn_home, gn_repo));
+                    "ok".to_string()
+                }
+                Err(e) => {
+                    eprintln!("  aviso: comparador falhou em {}: {e:#}", r.name);
+                    format!("falhou: {e:#}")
+                }
+            }
+        });
         repo_infos.push(RepoInfo {
             name: r.name.clone(),
             commit: r.commit.clone(),
             source: src.display().to_string(),
+            analysis,
+            gitnexus,
         });
     }
 
     let mut samples = Vec::new();
     for s in &corpus.samples {
-        let actual = &real_rels[&s.repo];
         let expected = s.relation();
+        let gitnexus = gn_real_dirs.get(&s.repo).map(|(gn_home, gn_repo)| {
+            let gn = gn.expect("dirs só existem com gn");
+            match gn.relations_from(gn_home, gn_repo, &s.rel, &s.from) {
+                Ok(gn_actual) => {
+                    let o = compare(std::slice::from_ref(&expected), &[], &gn_actual, false);
+                    sample_status(&o).0.to_string()
+                }
+                Err(e) => format!("falhou: {e:#}"),
+            }
+        });
+        let Some(actual) = real_rels.get(&s.repo) else {
+            divergences.push(format!("sample/{}/not-run", s.id));
+            samples.push(SampleReport {
+                id: s.id.clone(),
+                repo: s.repo.clone(),
+                language: s.language.clone(),
+                construct: s.construct.clone(),
+                category: sample_category(s).map(str::to_string),
+                relation: expected,
+                status: "not-run".to_string(),
+                observed: None,
+                forbidden_hits: Vec::new(),
+                gitnexus,
+            });
+            continue;
+        };
         let forbidden: Vec<Relation> = s.forbid.iter().map(|e| e.relation()).collect();
         let outcome = compare(std::slice::from_ref(&expected), &forbidden, actual, false);
         let (status, observed) = sample_status(&outcome);
@@ -489,10 +558,6 @@ fn execute(
         for f in &outcome.forbidden_hits {
             divergences.push(format!("{tag}/forbidden/{}", rel_key(f)));
         }
-        let gitnexus = real_gn.get(&s.repo).map(|gn_actual| {
-            let o = compare(std::slice::from_ref(&expected), &[], gn_actual, false);
-            sample_status(&o).0.to_string()
-        });
         samples.push(SampleReport {
             id: s.id.clone(),
             repo: s.repo.clone(),
@@ -510,18 +575,11 @@ fn execute(
     // --- busca ---
     let mut search = Vec::new();
     for set in &corpus.query_sets {
-        let (home, repo) = &real_dirs[&set.repo];
         let mut queries = Vec::new();
         let mut observed_note = None;
-        for q in &set.query {
-            let (hits, note) = carto.search(home, repo, &q.text, set.top_k)?;
-            observed_note = observed_note.or(note);
-            let first = first_relevant(&hits, &q.relevant, set.top_k);
-            if first.is_none() {
-                divergences.push(format!("search/{}/{}/miss", set.set, q.id));
-            }
-            let (gitnexus_top, gitnexus_first_relevant) = match gn_real_dirs.get(&set.repo) {
-                Some((gn_home, gn_repo)) => match gn
+        let gn_search = |q: &model::Query| match gn_real_dirs.get(&set.repo) {
+            Some((gn_home, gn_repo)) => {
+                match gn
                     .expect("dirs só existem com gn")
                     .search(gn_home, gn_repo, &q.text)
                 {
@@ -533,9 +591,45 @@ fn execute(
                         eprintln!("aviso: busca do gitnexus falhou em {}: {e:#}", q.id);
                         (None, None)
                     }
-                },
-                None => (None, None),
-            };
+                }
+            }
+            None => (None, None),
+        };
+        let Some((home, repo)) = real_dirs.get(&set.repo) else {
+            for q in &set.query {
+                divergences.push(format!("search/{}/{}/not-run", set.set, q.id));
+                let (gitnexus_top, gitnexus_first_relevant) = gn_search(q);
+                queries.push(QueryReport {
+                    id: q.id.clone(),
+                    text: q.text.clone(),
+                    top: Vec::new(),
+                    first_relevant: None,
+                    gitnexus_top,
+                    gitnexus_first_relevant,
+                });
+            }
+            search.push(SearchSetReport {
+                set: set.set.clone(),
+                repo: set.repo.clone(),
+                mode: set.mode.clone(),
+                observed_note: Some(format!("não executado: análise de {} falhou", set.repo)),
+                top_k: set.top_k,
+                conceptual: set.conceptual,
+                origin: set.origin.clone(),
+                hits: 0,
+                total: queries.len(),
+                queries,
+            });
+            continue;
+        };
+        for q in &set.query {
+            let (hits, note) = carto.search(home, repo, &q.text, set.top_k)?;
+            observed_note = observed_note.or(note);
+            let first = first_relevant(&hits, &q.relevant, set.top_k);
+            if first.is_none() {
+                divergences.push(format!("search/{}/{}/miss", set.set, q.id));
+            }
+            let (gitnexus_top, gitnexus_first_relevant) = gn_search(q);
             queries.push(QueryReport {
                 id: q.id.clone(),
                 text: q.text.clone(),
@@ -674,6 +768,10 @@ fn metrics(corpus: &Corpus, cases: &[CaseReport], samples: &[SampleReport]) -> M
     }
     for s in samples {
         let t = m.samples_by_language.entry(s.language.clone()).or_default();
+        if s.status == "not-run" {
+            t.not_run += 1;
+            continue;
+        }
         t.expected += 1;
         match s.status.as_str() {
             "exact" => t.exact += 1,

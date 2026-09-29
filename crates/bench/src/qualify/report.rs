@@ -19,12 +19,13 @@ fn pct(v: Option<f64>) -> String {
 fn tally_row(out: &mut String, key: &str, t: &Tally) {
     let _ = writeln!(
         out,
-        "| {key} | {} | {} | {} | {} | {} | {} | {} |",
+        "| {key} | {} | {} | {} | {} | {} | {} | {} | {} |",
         t.expected,
         t.exact,
         t.granularity,
         t.missing,
         t.unexpected,
+        t.not_run,
         pct(t.precision),
         pct(t.recall)
     );
@@ -52,13 +53,20 @@ pub fn render_markdown(r: &Report) -> String {
     );
     let _ = writeln!(s, "- Commit do corpus: `{}`", r.corpus_commit);
     for repo in &r.repos {
-        let _ = writeln!(s, "- Repositório `{}` em `{}`", repo.name, repo.commit);
+        let _ = writeln!(
+            s,
+            "- Repositório `{}` em `{}` — análise: {}; GitNexus: {}",
+            repo.name,
+            repo.commit,
+            repo.analysis,
+            repo.gitnexus.as_deref().unwrap_or("ausente")
+        );
     }
     let _ = writeln!(s, "- Divergências: {}\n", r.divergences.len());
     let _ = writeln!(s, "> {NOTE}\n");
 
     let _ = writeln!(s, "## Casos sintéticos positivos por linguagem\n");
-    let head = "| Escopo | Esperadas | Exatas | Granularidade | Ausentes | Indevidas | Precisão | Recall |\n|---|---|---|---|---|---|---|---|";
+    let head = "| Escopo | Esperadas | Exatas | Granularidade | Ausentes | Indevidas | Não executadas | Precisão | Recall |\n|---|---|---|---|---|---|---|---|---|";
     let _ = writeln!(s, "{head}");
     for (k, t) in &r.metrics.cases_by_language {
         tally_row(&mut s, k, t);
@@ -98,15 +106,16 @@ pub fn render_markdown(r: &Report) -> String {
 
     let _ = writeln!(
         s,
-        "\n## Casos\n\n| Caso | Tipo | Suporte | Esperadas | Exatas | Gran. | Ausentes | Indevidas | Armadilhas | Limitação | GitNexus (exatas/ausentes/indevidas) |\n|---|---|---|---|---|---|---|---|---|---|---|"
+        "\n## Casos\n\n| Caso | Tipo | Suporte | Esperadas | Exatas | Gran. | Ausentes | Indevidas | Armadilhas | Limitação | GitNexus (exatas/gran./ausentes/indevidas) |\n|---|---|---|---|---|---|---|---|---|---|---|"
     );
     for c in &r.cases {
         let o = &c.outcome;
         let gn = c.gitnexus.as_ref().map_or("ausente".to_string(), |g| {
             format!(
-                "{}/{}/{}",
+                "{}/{}/{}/{}",
                 g.exact.len(),
-                g.missing.len() + g.granularity.len(),
+                g.granularity.len(),
+                g.missing.len(),
                 g.unexpected.len()
             )
         });

@@ -37,6 +37,10 @@ fn run(cmd: &mut Command, what: &str) -> Result<String> {
 /// linha em silêncio.
 pub fn parse_cypher_payload(payload: &str) -> Result<Vec<Vec<String>>> {
     let v: Value = serde_json::from_str(payload.trim()).context("payload do cypher não é JSON")?;
+    // o gitnexus imprime `[]` quando não há linhas
+    if v.as_array().is_some_and(|a| a.is_empty()) {
+        return Ok(Vec::new());
+    }
     let md = v["markdown"]
         .as_str()
         .context("payload do cypher sem markdown")?;
@@ -210,6 +214,49 @@ impl Gitnexus<'_> {
         Ok(rels)
     }
 
+    /// Arestas `rel` que saem do nó de origem `from` (id no formato do
+    /// cartoengram), filtradas no servidor por arquivo e nome. Nos
+    /// repositórios reais a consulta completa não serve: o stdout do
+    /// `gitnexus cypher` é cortado em 64 KiB quando vai para um pipe.
+    pub fn relations_from(
+        &self,
+        home: &Path,
+        repo: &Path,
+        rel: &str,
+        from: &str,
+    ) -> Result<Vec<Relation>> {
+        let q = |s: &str| s.replace('\\', "\\\\").replace('\'', "\\'");
+        let filter = match from.split_once(':') {
+            Some(("File", path)) => format!("a.id = 'File:{}'", q(path)),
+            _ => {
+                let file = super::model::node_file(from).unwrap_or_default();
+                let name = from
+                    .rsplit_once('@')
+                    .map_or(from, |(pn, _)| pn)
+                    .rsplit_once(':')
+                    .map_or("", |(_, n)| n);
+                format!("a.filePath = '{}' AND a.name = '{}'", q(file), q(name))
+            }
+        };
+        let stmt = format!(
+            "MATCH (a)-[r:CodeRelation]->(b) WHERE {filter} AND r.type = '{}' \
+             RETURN a.id, a.startLine, r.type, b.id, b.startLine",
+            q(rel)
+        );
+        let out = run(
+            self.cmd(home).current_dir(repo).arg("cypher").arg(stmt),
+            "gitnexus cypher",
+        )?;
+        Ok(parse_cypher_payload(&out)?
+            .into_iter()
+            .map(|row| Relation {
+                from: normalize_gitnexus_id(&row[0], &row[1]),
+                rel: row[2].clone(),
+                to: normalize_gitnexus_id(&row[3], &row[4]),
+            })
+            .collect())
+    }
+
     /// Busca do gitnexus (`query`), reduzida aos símbolos definidos na
     /// ordem em que aparecem no payload. Comparador informativo.
     pub fn search(&self, home: &Path, repo: &Path, text: &str) -> Result<Vec<Hit>> {
@@ -257,13 +304,26 @@ fn collect_hits(v: &Value, out: &mut Vec<Hit>) {
     }
 }
 
+/// O gitnexus identifica símbolos como `Label:caminho:Dono.nome#aridade`,
+/// sem linha, e usa `startLine` 0-based. Normaliza para o formato do
+/// cartoengram (`Label:caminho:nome@linha`); o dono e a aridade saem do id
+/// — diferenças que restarem (ex.: `Function` × `Method` em Rust) são
+/// julgadas como granularidade.
 pub fn normalize_gitnexus_id(id: &str, start_line: &str) -> String {
-    if id.starts_with("File:") || id.starts_with("Folder:") {
+    let Some((label, rest)) = id.split_once(':') else {
+        return id.to_string();
+    };
+    if label == "File" || label == "Folder" {
         return id.to_string();
     }
+    let Some((path, name)) = rest.rsplit_once(':') else {
+        return id.to_string();
+    };
+    let name = name.split('#').next().unwrap_or(name);
+    let name = name.rsplit('.').next().unwrap_or(name);
     match start_line.parse::<u32>() {
-        Ok(line) => format!("{id}@{}", line + 1),
-        Err(_) => id.to_string(),
+        Ok(line) => format!("{label}:{path}:{name}@{}", line + 1),
+        Err(_) => format!("{label}:{path}:{name}"),
     }
 }
 
@@ -295,6 +355,7 @@ mod tests {
 
         let empty = r#"{"markdown":"(empty result)","row_count":0}"#;
         assert!(parse_cypher_payload(empty).unwrap().is_empty());
+        assert!(parse_cypher_payload("[]").unwrap().is_empty());
     }
 
     #[test]
@@ -304,5 +365,13 @@ mod tests {
             "Function:a.py:use@4"
         );
         assert_eq!(normalize_gitnexus_id("File:a.py", "0"), "File:a.py");
+        assert_eq!(
+            normalize_gitnexus_id("Method:app.py:Report.render#0", "8"),
+            "Method:app.py:render@9"
+        );
+        assert_eq!(
+            normalize_gitnexus_id("Function:src/lib.rs:Counter.new#0", "5"),
+            "Function:src/lib.rs:new@6"
+        );
     }
 }
