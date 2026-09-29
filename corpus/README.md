@@ -18,14 +18,19 @@ As respostas esperadas vêm da leitura do código de cada caso. Elas não vêm d
 ## Como executar
 
 ```sh
-make corpus                     # catraca contra known-failures (sem GitNexus)
+make corpus        # catraca dos casos sintéticos (autocontida; entra no `gate`)
+make corpus-full   # catraca do corpus inteiro: amostras reais e busca (exige os checkouts)
 cargo build --release -p cartoengram-cli -p cartoengram-bench
 target/release/cartoengram-bench corpus \
-  --cartoengram-bin target/release/cartoengram   # relatório completo, com GitNexus se disponível
+  --cartoengram-bin target/release/cartoengram   # linha de base completa, com GitNexus se disponível
 target/release/cartoengram-bench corpus --validate-only   # só a estrutura
 ```
 
+- `--scope synthetic` roda só os casos sintéticos. Ele não depende de nenhum checkout, e a catraca compara apenas as divergências `case/…`.
+- `--scope all` (padrão) inclui as amostras reais e a busca. Esse escopo indexa o GitNexus em escala real e por isso fica fora do `gate`, como o `equivalence-real`.
+
 Entradas:
+- Nada aborta o relatório. Uma falha de `analyze`, um commit fixado que não pode ser extraído ou uma consulta que falha viram divergência, e o que dependia deles é marcado como não executado.
 - O executor usa o binário `cartoengram` informado. Cada caso é analisado numa cópia temporária, com `CARTOENGRAM_HOME` isolado, e lido pelo `cypher` do índice persistido (LadybugDB).
 - Os repositórios reais são extraídos por `git archive` no commit fixado, a partir de `CARTOENGRAM_GITNEXUS_ROOT` (default `~/apps/community/GitNexus`) e `CARTOENGRAM_SELF_ROOT` (default: este repositório).
 - O comparador roda `gitnexus analyze --force --skip-git --index-only` com `GITNEXUS_HOME` temporário, então não toca no registro do usuário. Sem `gitnexus` no PATH, a coluna dele sai como "ausente", nunca como aprovada. `--no-gitnexus` desliga o comparador.
@@ -67,9 +72,13 @@ Entradas:
 | Classe | Quando |
 |---|---|
 | Exata | Tipo, origem e destino idênticos. |
-| Granularidade | Os mesmos símbolos por nome e arquivo, mas com outro label ou linha; a origem atribuída ao `File`; ou o construtor no lugar do tipo. É diferença de identidade, não ausência. |
+| Granularidade | O mesmo símbolo (arquivo, nome e linha) com outro label; a origem atribuída ao `File`; ou o construtor no lugar do tipo. É diferença de identidade, não ausência. Homônimos no mesmo arquivo (linhas diferentes) são símbolos distintos: uma aresta para o homônimo errado é indevida. |
 | Ausente | Nenhuma das anteriores. |
 | Indevida | Aresta observada sem expectativa correspondente. Só existe em mundo fechado. |
+
+As armadilhas (`forbid`) só casam com o mesmo símbolo, sem atribuição ao arquivo nem troca pelo construtor.
+
+O relatório publica duas taxas. As **estritas** contam só as relações exatas. As **com granularidade** contam também a granularidade como relação encontrada. Ausentes são os falsos negativos e indevidas são os falsos positivos, por linguagem, somando casos positivos e negativos.
 
 `construct` numa relação sobrepõe a construção do caso nas métricas. Isso é usado quando a fixture mistura construções, por exemplo `obj.m()` com receptor inferido por atribuição dentro de um caso de chamada local.
 

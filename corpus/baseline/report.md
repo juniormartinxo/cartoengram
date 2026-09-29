@@ -1,86 +1,97 @@
 # Linha de base do corpus de qualificação
 
 - Data: 2026-09-29
+- Escopo: casos sintéticos, repositórios reais e busca
 - cartoengram: `cartoengram 0.1.0`
 - GitNexus (comparador): `1.6.8`
-- Commit do corpus: `f5f0e91fb3012cacbc54b44bd5674d5bc41cd4d5`
+- Commit do corpus: `7e8a68498ba3512451499096291ffa2fa7402eaa`
 - Repositório `gitnexus` em `06ce60beb67494cac7801c0bdf97a4e9a4b65862` — análise: ok; GitNexus: ok
 - Repositório `cartoengram` em `1ac4ce060668edbd46d3beb44745c1cc6da57cd4` — análise: ok; GitNexus: ok
 - Divergências: 59
 
-> As amostras e casos medem só o que declaram: não são estimativa de precisão global. Casos sintéticos são julgados em mundo fechado (toda aresta dos tipos julgados precisa estar prevista); amostras reais, em mundo aberto (só o vínculo anotado e as armadilhas). "Granularidade" significa que a relação existe entre os mesmos símbolos por nome e arquivo, mas com outro label, outra linha ou atribuída ao arquivo — é diferença de identidade, não ausência. O GitNexus é comparador, não gabarito.
+> As amostras e casos medem só o que declaram: não são estimativa de precisão global. Casos sintéticos são julgados em mundo fechado (toda aresta dos tipos julgados precisa estar prevista); amostras reais, em mundo aberto (só o vínculo anotado e as armadilhas). "Granularidade" é a mesma relação noutra identidade — os mesmos símbolos (arquivo, nome e linha) com outro label, o construtor no lugar do tipo, ou a origem atribuída ao arquivo; homônimos no mesmo arquivo são símbolos distintos. As taxas estritas contam só relações exatas; as "c/ gran." contam também a granularidade como relação encontrada. O GitNexus é comparador, não gabarito.
+
+## Todos os casos sintéticos por linguagem
+
+| Escopo | Esperadas | Exatas | Granularidade | Ausentes (FN) | Indevidas (FP) | Não executadas | Precisão estrita | Precisão c/ gran. | Recall estrito | Recall c/ gran. |
+|---|---|---|---|---|---|---|---|---|---|---|
+| javascript | 15 | 8 | 1 | 6 | 3 | 0 | 67% | 75% | 53% | 60% |
+| python | 24 | 19 | 0 | 5 | 1 | 0 | 95% | 95% | 79% | 79% |
+| rust | 19 | 10 | 0 | 9 | 0 | 0 | 100% | 100% | 53% | 53% |
+| tsx | 14 | 13 | 0 | 1 | 0 | 0 | 100% | 100% | 93% | 93% |
+| typescript | 23 | 19 | 0 | 4 | 3 | 0 | 86% | 86% | 83% | 83% |
 
 ## Casos sintéticos positivos por linguagem
 
-| Escopo | Esperadas | Exatas | Granularidade | Ausentes | Indevidas | Não executadas | Precisão | Recall |
-|---|---|---|---|---|---|---|---|---|
-| javascript | 15 | 8 | 1 | 6 | 2 | 0 | 73% | 53% |
-| python | 21 | 16 | 0 | 5 | 1 | 0 | 94% | 76% |
-| rust | 17 | 10 | 0 | 7 | 0 | 0 | 100% | 59% |
-| tsx | 11 | 10 | 0 | 1 | 0 | 0 | 100% | 91% |
-| typescript | 22 | 18 | 0 | 4 | 2 | 0 | 90% | 82% |
+| Escopo | Esperadas | Exatas | Granularidade | Ausentes (FN) | Indevidas (FP) | Não executadas | Precisão estrita | Precisão c/ gran. | Recall estrito | Recall c/ gran. |
+|---|---|---|---|---|---|---|---|---|---|---|
+| javascript | 15 | 8 | 1 | 6 | 2 | 0 | 73% | 82% | 53% | 60% |
+| python | 21 | 16 | 0 | 5 | 1 | 0 | 94% | 94% | 76% | 76% |
+| rust | 17 | 10 | 0 | 7 | 0 | 0 | 100% | 100% | 59% | 59% |
+| tsx | 11 | 10 | 0 | 1 | 0 | 0 | 100% | 100% | 91% | 91% |
+| typescript | 22 | 18 | 0 | 4 | 2 | 0 | 90% | 90% | 82% | 82% |
 
 ## Casos sintéticos positivos por construção
 
-| Escopo | Esperadas | Exatas | Granularidade | Ausentes | Indevidas | Não executadas | Precisão | Recall |
-|---|---|---|---|---|---|---|---|---|
-| javascript / chamada-local | 2 | 2 | 0 | 0 | 1 | 0 | 67% | 100% |
-| javascript / commonjs-require | 2 | 1 | 0 | 1 | 0 | 0 | 100% | 50% |
-| javascript / heranca | 2 | 0 | 0 | 2 | 1 | 0 | 0% | 0% |
-| javascript / import-default | 1 | 1 | 0 | 0 | 0 | 0 | 100% | 100% |
-| javascript / import-entre-arquivos | 4 | 3 | 0 | 1 | 0 | 0 | 100% | 75% |
-| javascript / instanciacao | 1 | 0 | 1 | 0 | 0 | 0 | 0% | 0% |
-| javascript / jsx-consumidor | 1 | 1 | 0 | 0 | 0 | 0 | 100% | 100% |
-| javascript / receptor-por-atribuicao | 2 | 0 | 0 | 2 | 0 | 0 | — | 0% |
-| python / chamada-local | 2 | 2 | 0 | 0 | 0 | 0 | 100% | 100% |
-| python / heranca | 2 | 2 | 0 | 0 | 0 | 0 | 100% | 100% |
-| python / import-de-modulo-qualificado | 1 | 1 | 0 | 0 | 0 | 0 | 100% | 100% |
-| python / import-de-submodulo | 1 | 0 | 0 | 1 | 0 | 0 | — | 0% |
-| python / import-entre-arquivos | 8 | 8 | 0 | 0 | 1 | 0 | 89% | 100% |
-| python / instanciacao | 3 | 3 | 0 | 0 | 0 | 0 | 100% | 100% |
-| python / receptor-por-atribuicao | 3 | 0 | 0 | 3 | 0 | 0 | — | 0% |
-| python / tipo-anotado | 1 | 0 | 0 | 1 | 0 | 0 | — | 0% |
-| rust / caminho-qualificado | 1 | 0 | 0 | 1 | 0 | 0 | — | 0% |
-| rust / chamada-local | 2 | 2 | 0 | 0 | 0 | 0 | 100% | 100% |
-| rust / funcao-associada | 1 | 1 | 0 | 0 | 0 | 0 | 100% | 100% |
-| rust / instanciacao | 1 | 1 | 0 | 0 | 0 | 0 | 100% | 100% |
-| rust / receptor-por-atribuicao | 1 | 0 | 0 | 1 | 0 | 0 | — | 0% |
-| rust / reexport | 4 | 2 | 0 | 2 | 0 | 0 | 100% | 50% |
-| rust / trait-impl | 1 | 1 | 0 | 0 | 0 | 0 | 100% | 100% |
-| rust / use-entre-modulos | 4 | 2 | 0 | 2 | 0 | 0 | 100% | 50% |
-| rust / use-pelo-nome-do-crate | 2 | 1 | 0 | 1 | 0 | 0 | 100% | 50% |
-| tsx / import-default | 1 | 0 | 0 | 1 | 0 | 0 | — | 0% |
-| tsx / import-entre-arquivos | 6 | 6 | 0 | 0 | 0 | 0 | 100% | 100% |
-| tsx / jsx-consumidor | 3 | 3 | 0 | 0 | 0 | 0 | 100% | 100% |
-| tsx / jsx-membro-namespace | 1 | 1 | 0 | 0 | 0 | 0 | 100% | 100% |
-| typescript / alias-tsconfig | 2 | 2 | 0 | 0 | 1 | 0 | 67% | 100% |
-| typescript / chamada-local | 2 | 2 | 0 | 0 | 1 | 0 | 67% | 100% |
-| typescript / classe-abstrata | 2 | 1 | 0 | 1 | 0 | 0 | 100% | 50% |
-| typescript / heranca | 3 | 3 | 0 | 0 | 0 | 0 | 100% | 100% |
-| typescript / import-default | 1 | 0 | 0 | 1 | 0 | 0 | — | 0% |
-| typescript / import-entre-arquivos | 3 | 3 | 0 | 0 | 0 | 0 | 100% | 100% |
-| typescript / import-namespace | 1 | 1 | 0 | 0 | 0 | 0 | 100% | 100% |
-| typescript / instanciacao | 1 | 1 | 0 | 0 | 0 | 0 | 100% | 100% |
-| typescript / receptor-por-atribuicao | 2 | 0 | 0 | 2 | 0 | 0 | — | 0% |
-| typescript / reexport | 5 | 5 | 0 | 0 | 0 | 0 | 100% | 100% |
+| Escopo | Esperadas | Exatas | Granularidade | Ausentes (FN) | Indevidas (FP) | Não executadas | Precisão estrita | Precisão c/ gran. | Recall estrito | Recall c/ gran. |
+|---|---|---|---|---|---|---|---|---|---|---|
+| javascript / chamada-local | 2 | 2 | 0 | 0 | 1 | 0 | 67% | 67% | 100% | 100% |
+| javascript / commonjs-require | 2 | 1 | 0 | 1 | 0 | 0 | 100% | 100% | 50% | 50% |
+| javascript / heranca | 2 | 0 | 0 | 2 | 1 | 0 | 0% | 0% | 0% | 0% |
+| javascript / import-default | 1 | 1 | 0 | 0 | 0 | 0 | 100% | 100% | 100% | 100% |
+| javascript / import-entre-arquivos | 4 | 3 | 0 | 1 | 0 | 0 | 100% | 100% | 75% | 75% |
+| javascript / instanciacao | 1 | 0 | 1 | 0 | 0 | 0 | 0% | 100% | 0% | 100% |
+| javascript / jsx-consumidor | 1 | 1 | 0 | 0 | 0 | 0 | 100% | 100% | 100% | 100% |
+| javascript / receptor-por-atribuicao | 2 | 0 | 0 | 2 | 0 | 0 | — | — | 0% | 0% |
+| python / chamada-local | 2 | 2 | 0 | 0 | 0 | 0 | 100% | 100% | 100% | 100% |
+| python / heranca | 2 | 2 | 0 | 0 | 0 | 0 | 100% | 100% | 100% | 100% |
+| python / import-de-modulo-qualificado | 1 | 1 | 0 | 0 | 0 | 0 | 100% | 100% | 100% | 100% |
+| python / import-de-submodulo | 1 | 0 | 0 | 1 | 0 | 0 | — | — | 0% | 0% |
+| python / import-entre-arquivos | 8 | 8 | 0 | 0 | 1 | 0 | 89% | 89% | 100% | 100% |
+| python / instanciacao | 3 | 3 | 0 | 0 | 0 | 0 | 100% | 100% | 100% | 100% |
+| python / receptor-por-atribuicao | 3 | 0 | 0 | 3 | 0 | 0 | — | — | 0% | 0% |
+| python / tipo-anotado | 1 | 0 | 0 | 1 | 0 | 0 | — | — | 0% | 0% |
+| rust / caminho-qualificado | 1 | 0 | 0 | 1 | 0 | 0 | — | — | 0% | 0% |
+| rust / chamada-local | 2 | 2 | 0 | 0 | 0 | 0 | 100% | 100% | 100% | 100% |
+| rust / funcao-associada | 1 | 1 | 0 | 0 | 0 | 0 | 100% | 100% | 100% | 100% |
+| rust / instanciacao | 1 | 1 | 0 | 0 | 0 | 0 | 100% | 100% | 100% | 100% |
+| rust / receptor-por-atribuicao | 1 | 0 | 0 | 1 | 0 | 0 | — | — | 0% | 0% |
+| rust / reexport | 4 | 2 | 0 | 2 | 0 | 0 | 100% | 100% | 50% | 50% |
+| rust / trait-impl | 1 | 1 | 0 | 0 | 0 | 0 | 100% | 100% | 100% | 100% |
+| rust / use-entre-modulos | 4 | 2 | 0 | 2 | 0 | 0 | 100% | 100% | 50% | 50% |
+| rust / use-pelo-nome-do-crate | 2 | 1 | 0 | 1 | 0 | 0 | 100% | 100% | 50% | 50% |
+| tsx / import-default | 1 | 0 | 0 | 1 | 0 | 0 | — | — | 0% | 0% |
+| tsx / import-entre-arquivos | 6 | 6 | 0 | 0 | 0 | 0 | 100% | 100% | 100% | 100% |
+| tsx / jsx-consumidor | 3 | 3 | 0 | 0 | 0 | 0 | 100% | 100% | 100% | 100% |
+| tsx / jsx-membro-namespace | 1 | 1 | 0 | 0 | 0 | 0 | 100% | 100% | 100% | 100% |
+| typescript / alias-tsconfig | 2 | 2 | 0 | 0 | 1 | 0 | 67% | 67% | 100% | 100% |
+| typescript / chamada-local | 2 | 2 | 0 | 0 | 1 | 0 | 67% | 67% | 100% | 100% |
+| typescript / classe-abstrata | 2 | 1 | 0 | 1 | 0 | 0 | 100% | 100% | 50% | 50% |
+| typescript / heranca | 3 | 3 | 0 | 0 | 0 | 0 | 100% | 100% | 100% | 100% |
+| typescript / import-default | 1 | 0 | 0 | 1 | 0 | 0 | — | — | 0% | 0% |
+| typescript / import-entre-arquivos | 3 | 3 | 0 | 0 | 0 | 0 | 100% | 100% | 100% | 100% |
+| typescript / import-namespace | 1 | 1 | 0 | 0 | 0 | 0 | 100% | 100% | 100% | 100% |
+| typescript / instanciacao | 1 | 1 | 0 | 0 | 0 | 0 | 100% | 100% | 100% | 100% |
+| typescript / receptor-por-atribuicao | 2 | 0 | 0 | 2 | 0 | 0 | — | — | 0% | 0% |
+| typescript / reexport | 5 | 5 | 0 | 0 | 0 | 0 | 100% | 100% | 100% | 100% |
 
-## Relações fabricadas em casos negativos e inconclusivos
+## Casos negativos e inconclusivos por linguagem
 
-| Linguagem | Indevidas |
-|---|---|
-| javascript | 1 |
-| python | 0 |
-| rust | 0 |
-| tsx | 0 |
-| typescript | 1 |
+| Escopo | Esperadas | Exatas | Granularidade | Ausentes (FN) | Indevidas (FP) | Não executadas | Precisão estrita | Precisão c/ gran. | Recall estrito | Recall c/ gran. |
+|---|---|---|---|---|---|---|---|---|---|---|
+| javascript | 0 | 0 | 0 | 0 | 1 | 0 | 0% | 0% | — | — |
+| python | 3 | 3 | 0 | 0 | 0 | 0 | 100% | 100% | 100% | 100% |
+| rust | 2 | 0 | 0 | 2 | 0 | 0 | — | — | 0% | 0% |
+| tsx | 3 | 3 | 0 | 0 | 0 | 0 | 100% | 100% | 100% | 100% |
+| typescript | 1 | 1 | 0 | 0 | 1 | 0 | 50% | 50% | 100% | 100% |
 
-## Amostras reais por linguagem (recall; mundo aberto)
+## Amostras reais por linguagem (mundo aberto: sem precisão)
 
-| Escopo | Esperadas | Exatas | Granularidade | Ausentes | Indevidas | Não executadas | Precisão | Recall |
-|---|---|---|---|---|---|---|---|---|
-| rust | 11 | 4 | 0 | 7 | 0 | 0 | — | 36% |
-| tsx | 6 | 6 | 0 | 0 | 0 | 0 | — | 100% |
-| typescript | 8 | 7 | 0 | 1 | 0 | 0 | — | 88% |
+| Escopo | Esperadas | Exatas | Granularidade | Ausentes (FN) | Indevidas (FP) | Não executadas | Precisão estrita | Precisão c/ gran. | Recall estrito | Recall c/ gran. |
+|---|---|---|---|---|---|---|---|---|---|---|
+| rust | 11 | 4 | 0 | 7 | 0 | 0 | — | — | 36% | 36% |
+| tsx | 6 | 6 | 0 | 0 | 0 | 0 | — | — | 100% | 100% |
+| typescript | 8 | 7 | 0 | 1 | 0 | 0 | — | — | 88% | 88% |
 
 ## Construções declaradas sem amostra
 
@@ -171,7 +182,7 @@
 
 **js-require-dinamico** (javascript, dinamico)
 
-- limitação: indisponível: o produto ainda não indica limitação por consulta (#9)
+- limitação: indisponível: o produto ainda não indica limitação por consulta (CRT-9)
 
 **py-chamada-local** (python, chamada-local)
 
@@ -179,11 +190,11 @@
 
 **py-duck-typing** (python, alvo-ambiguo)
 
-- limitação: indisponível: o produto ainda não indica limitação por consulta (#9)
+- limitação: indisponível: o produto ainda não indica limitação por consulta (CRT-9)
 
 **py-getattr-dinamico** (python, dinamico)
 
-- limitação: indisponível: o produto ainda não indica limitação por consulta (#9)
+- limitação: indisponível: o produto ainda não indica limitação por consulta (CRT-9)
 
 **py-import-entre-arquivos** (python, import-entre-arquivos)
 
@@ -214,7 +225,7 @@
 
 **rs-ponteiro-funcao** (rust, alvo-ambiguo)
 
-- limitação: indisponível: o produto ainda não indica limitação por consulta (#9)
+- limitação: indisponível: o produto ainda não indica limitação por consulta (CRT-9)
 
 **rs-pub-use-reexport** (rust, reexport)
 
@@ -229,7 +240,7 @@
 
 **ts-acesso-dinamico** (typescript, dinamico)
 
-- limitação: indisponível: o produto ainda não indica limitação por consulta (#9)
+- limitação: indisponível: o produto ainda não indica limitação por consulta (CRT-9)
 
 **ts-alias-tsconfig** (typescript, alias-tsconfig)
 
@@ -255,7 +266,7 @@
 
 **tsx-componente-dinamico** (tsx, alvo-ambiguo)
 
-- limitação: indisponível: o produto ainda não indica limitação por consulta (#9)
+- limitação: indisponível: o produto ainda não indica limitação por consulta (CRT-9)
 
 **tsx-jsx-aninhado-default** (tsx, jsx-consumidor)
 
@@ -314,7 +325,7 @@
 ### `sp5-aceitas` — 4/10 com resultado relevante no top 5
 
 - Modo declarado: lexical · observado: BM25-only — run `cartoengram analyze --embeddings` for semantic search
-- Origem: aceitação SP5 (2026-07-11), modo híbrido na época
+- Origem: aceitação SP5 (2026-07-11, commit 8b5968e), modo híbrido na época
 
 | Consulta | cartoengram | GitNexus | Top do cartoengram |
 |---|---|---|---|

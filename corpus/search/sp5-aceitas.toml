@@ -1,5 +1,6 @@
-# Casos de busca aceitos no SP5 (docs/archive/specs/2026-07-11-sp5-aceitacao.md
-# §3, 9/10 no top 5). Preservados com o alvo anotado na época; os caminhos
+# Casos de busca aceitos no SP5 (§3 da aceitação, 9/10 no top 5). O documento
+# não é mais versionado; a tabela está em
+# `git show 8b5968e:docs/superpowers/specs/2026-07-11-sp5-aceitacao.md`. Preservados com o alvo anotado na época; os caminhos
 # foram conferidos no commit fixado do GitNexus. A aceitação original usou o
 # modo híbrido (BM25 + embeddings); aqui são medidos no modo lexical, que é
 # o que funciona sem download (spec #1, US29).
@@ -8,7 +9,7 @@ repo = "gitnexus"
 mode = "lexical"
 top_k = 5
 conceptual = false
-origin = "aceitação SP5 (2026-07-11), modo híbrido na época"
+origin = "aceitação SP5 (2026-07-11, commit 8b5968e), modo híbrido na época"
 
 [[query]]
 id = "sp5-01"

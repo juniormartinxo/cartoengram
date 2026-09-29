@@ -205,14 +205,22 @@ pub struct Query {
     pub why: String,
 }
 
+/// Modo da busca medida: `lexical` (BM25, índice sem embeddings) ou
+/// `hybrid` (BM25 + vetores).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SearchMode {
+    Lexical,
+    Hybrid,
+}
+
 /// `corpus/search/<conjunto>.toml`.
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct QuerySet {
     pub set: String,
     pub repo: String,
-    /// `lexical` (BM25, índice sem embeddings) ou `hybrid`.
-    pub mode: String,
+    pub mode: SearchMode,
     pub top_k: usize,
     /// Consultas conceituais novas (contam para o mínimo de dez) ou casos
     /// preservados de uma aceitação anterior.
@@ -390,7 +398,7 @@ impl Corpus {
                     ));
                 }
                 for id in [&e.from, &e.to] {
-                    if let Err(msg) = check_node_id(id) {
+                    if let Err(msg) = NodeId::parse(id) {
                         p.push(format!("{tag}: {msg}"));
                     } else if let Some(file) = node_file(id) {
                         if !case.dir.join("src").join(file).is_file() {
@@ -462,7 +470,7 @@ impl Corpus {
                 p.push(format!("{tag}: sem justificativa"));
             }
             for id in [&s.from, &s.to] {
-                if let Err(msg) = check_node_id(id) {
+                if let Err(msg) = NodeId::parse(id) {
                     p.push(format!("{tag}: {msg}"));
                 }
             }
@@ -488,9 +496,6 @@ impl Corpus {
         for set in &self.query_sets {
             if !repo_names.contains(set.repo.as_str()) {
                 p.push(format!("busca {}: repo desconhecido {}", set.set, set.repo));
-            }
-            if set.mode != "lexical" && set.mode != "hybrid" {
-                p.push(format!("busca {}: modo desconhecido {}", set.set, set.mode));
             }
             if set.top_k == 0 {
                 p.push(format!("busca {}: top_k zero", set.set));
@@ -545,43 +550,74 @@ pub fn sample_category(s: &Sample) -> Option<&'static str> {
     }
 }
 
-/// `Label:caminho:nome@linha` ou `File:caminho`.
-pub fn check_node_id(id: &str) -> std::result::Result<(), String> {
-    let Some((label, rest)) = id.split_once(':') else {
-        return Err(format!("id sem label: {id}"));
-    };
-    if label.is_empty() || !label.chars().all(|c| c.is_ascii_alphabetic()) {
-        return Err(format!("label inválido em {id}"));
-    }
-    if label == "File" {
-        if rest.is_empty() {
-            return Err(format!("File sem caminho: {id}"));
+/// Id de nó no formato do cartoengram: `Label:caminho:nome@linha` (linha
+/// 1-based da declaração) ou `File:caminho`. Único lugar que interpreta
+/// esse formato.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NodeId<'a> {
+    pub label: &'a str,
+    pub file: &'a str,
+    /// `None` para `File`.
+    pub name: Option<&'a str>,
+    /// `None` para `File`.
+    pub line: Option<u32>,
+}
+
+impl<'a> NodeId<'a> {
+    pub fn parse(id: &'a str) -> std::result::Result<Self, String> {
+        let Some((label, rest)) = id.split_once(':') else {
+            return Err(format!("id sem label: {id}"));
+        };
+        if label.is_empty() || !label.chars().all(|c| c.is_ascii_alphabetic()) {
+            return Err(format!("label inválido em {id}"));
         }
-        return Ok(());
+        if label == "File" {
+            if rest.is_empty() {
+                return Err(format!("File sem caminho: {id}"));
+            }
+            return Ok(NodeId {
+                label,
+                file: rest,
+                name: None,
+                line: None,
+            });
+        }
+        let Some((path_name, line)) = rest.rsplit_once('@') else {
+            return Err(format!("id sem @linha: {id}"));
+        };
+        let line = match line.parse::<u32>() {
+            Ok(l) if l > 0 => l,
+            _ => return Err(format!("linha inválida (1-based) em {id}")),
+        };
+        let Some((file, name)) = path_name.rsplit_once(':') else {
+            return Err(format!("id sem nome: {id}"));
+        };
+        if file.is_empty() || name.is_empty() {
+            return Err(format!("id incompleto: {id}"));
+        }
+        Ok(NodeId {
+            label,
+            file,
+            name: Some(name),
+            line: Some(line),
+        })
     }
-    let Some((path_name, line)) = rest.rsplit_once('@') else {
-        return Err(format!("id sem @linha: {id}"));
-    };
-    if line.parse::<u32>().map_or(true, |l| l == 0) {
-        return Err(format!("linha inválida (1-based) em {id}"));
+
+    pub fn is_file(&self) -> bool {
+        self.label == "File"
     }
-    let Some((path, name)) = path_name.rsplit_once(':') else {
-        return Err(format!("id sem nome: {id}"));
-    };
-    if path.is_empty() || name.is_empty() {
-        return Err(format!("id incompleto: {id}"));
+
+    /// Mesmo símbolo do código — arquivo, nome e linha iguais —, admitindo
+    /// label diferente (ex.: `Function` × `Method`). Homônimos no mesmo
+    /// arquivo têm linhas diferentes e NÃO são o mesmo símbolo.
+    pub fn same_symbol(&self, other: &NodeId) -> bool {
+        self.file == other.file && self.name == other.name && self.line == other.line
     }
-    Ok(())
 }
 
 /// Caminho do arquivo de um id bem formado.
 pub fn node_file(id: &str) -> Option<&str> {
-    let (label, rest) = id.split_once(':')?;
-    if label == "File" {
-        return Some(rest);
-    }
-    let (path_name, _) = rest.rsplit_once('@')?;
-    Some(path_name.rsplit_once(':')?.0)
+    NodeId::parse(id).ok().map(|n| n.file)
 }
 
 #[cfg(test)]
@@ -590,11 +626,16 @@ mod tests {
 
     #[test]
     fn node_ids_are_checked() {
-        assert!(check_node_id("Function:a/b.py:run@3").is_ok());
-        assert!(check_node_id("File:a/b.py").is_ok());
-        assert!(check_node_id("Function:a/b.py:run").is_err());
-        assert!(check_node_id("Function:a/b.py:run@0").is_err());
-        assert!(check_node_id("a/b.py:run@3").is_err());
+        let f = NodeId::parse("Function:a/b.py:run@3").unwrap();
+        assert_eq!((f.file, f.name, f.line), ("a/b.py", Some("run"), Some(3)));
+        assert!(NodeId::parse("File:a/b.py").unwrap().is_file());
+        assert!(NodeId::parse("Function:a/b.py:run").is_err());
+        assert!(NodeId::parse("Function:a/b.py:run@0").is_err());
+        assert!(NodeId::parse("a/b.py:run@3").is_err());
+        let m = NodeId::parse("Method:a/b.py:run@3").unwrap();
+        let other = NodeId::parse("Method:a/b.py:run@7").unwrap();
+        assert!(f.same_symbol(&m));
+        assert!(!m.same_symbol(&other));
         assert_eq!(node_file("Method:src/x.ts:go@9"), Some("src/x.ts"));
         assert_eq!(node_file("File:src/x.ts"), Some("src/x.ts"));
     }

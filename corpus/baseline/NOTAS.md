@@ -2,7 +2,7 @@
 
 Linha de base: [`report.md`](report.md), com 59 divergências registradas em [`known-failures.toml`](known-failures.toml).
 
-A execução usou o cartoengram em `f5f0e91` e o GitNexus 1.6.8 como comparador. Os repositórios reais estão fixados em GitNexus `06ce60be` e cartoengram `1ac4ce06`.
+A execução usou o cartoengram desta branch e o GitNexus 1.6.8 como comparador. Os repositórios reais estão fixados em GitNexus `06ce60be` e cartoengram `1ac4ce06`. Depois do review do PR #21, a regra de identidade do comparador passou a exigir o mesmo símbolo (arquivo, nome e linha) para granularidade e armadilhas, e o relatório passou a publicar as taxas estritas e com granularidade. A nova execução reproduziu as mesmas 59 divergências.
 
 Cada divergência foi relida contra o código. Nenhuma expectativa mudou depois da execução. As expectativas estão congeladas desde o commit `e82843c`, anterior à primeira medição.
 

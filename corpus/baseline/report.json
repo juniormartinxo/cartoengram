@@ -1,8 +1,9 @@
 {
   "date": "2026-09-29",
+  "scope": "all",
   "cartoengram_version": "cartoengram 0.1.0",
   "gitnexus_version": "1.6.8",
-  "corpus_commit": "f5f0e91fb3012cacbc54b44bd5674d5bc41cd4d5",
+  "corpus_commit": "7e8a68498ba3512451499096291ffa2fa7402eaa",
   "repos": [
     {
       "name": "gitnexus",
@@ -413,7 +414,7 @@
         "unexpected": [],
         "forbidden_hits": []
       },
-      "limitation_signal": "indisponível: o produto ainda não indica limitação por consulta (#9)",
+      "limitation_signal": "indisponível: o produto ainda não indica limitação por consulta (CRT-9)",
       "gitnexus": {
         "exact": [],
         "granularity": [],
@@ -509,7 +510,7 @@
         "unexpected": [],
         "forbidden_hits": []
       },
-      "limitation_signal": "indisponível: o produto ainda não indica limitação por consulta (#9)",
+      "limitation_signal": "indisponível: o produto ainda não indica limitação por consulta (CRT-9)",
       "gitnexus": {
         "exact": [],
         "granularity": [],
@@ -541,7 +542,7 @@
         "unexpected": [],
         "forbidden_hits": []
       },
-      "limitation_signal": "indisponível: o produto ainda não indica limitação por consulta (#9)",
+      "limitation_signal": "indisponível: o produto ainda não indica limitação por consulta (CRT-9)",
       "gitnexus": {
         "exact": [],
         "granularity": [],
@@ -845,18 +846,7 @@
           }
         ],
         "unexpected": [],
-        "forbidden_hits": [
-          {
-            "rel": "CALLS",
-            "from": "Function:billing.py:invoice_total@4",
-            "to": "Method:models.py:total@7"
-          },
-          {
-            "rel": "CALLS",
-            "from": "Function:billing.py:receipt_total@9",
-            "to": "Method:models.py:total@2"
-          }
-        ]
+        "forbidden_hits": []
       }
     },
     {
@@ -1165,7 +1155,7 @@
         "unexpected": [],
         "forbidden_hits": []
       },
-      "limitation_signal": "indisponível: o produto ainda não indica limitação por consulta (#9)",
+      "limitation_signal": "indisponível: o produto ainda não indica limitação por consulta (CRT-9)",
       "gitnexus": {
         "exact": [],
         "granularity": [],
@@ -1390,7 +1380,7 @@
         "unexpected": [],
         "forbidden_hits": []
       },
-      "limitation_signal": "indisponível: o produto ainda não indica limitação por consulta (#9)",
+      "limitation_signal": "indisponível: o produto ainda não indica limitação por consulta (CRT-9)",
       "gitnexus": {
         "exact": [],
         "granularity": [],
@@ -1915,7 +1905,7 @@
         "unexpected": [],
         "forbidden_hits": []
       },
-      "limitation_signal": "indisponível: o produto ainda não indica limitação por consulta (#9)",
+      "limitation_signal": "indisponível: o produto ainda não indica limitação por consulta (CRT-9)",
       "gitnexus": {
         "exact": [],
         "granularity": [],
@@ -2711,6 +2701,68 @@
     }
   ],
   "metrics": {
+    "cases_all_by_language": {
+      "javascript": {
+        "expected": 15,
+        "exact": 8,
+        "granularity": 1,
+        "missing": 6,
+        "unexpected": 3,
+        "not_run": 0,
+        "precision": 0.6666666666666666,
+        "precision_with_granularity": 0.75,
+        "recall": 0.5333333333333333,
+        "recall_with_granularity": 0.6
+      },
+      "python": {
+        "expected": 24,
+        "exact": 19,
+        "granularity": 0,
+        "missing": 5,
+        "unexpected": 1,
+        "not_run": 0,
+        "precision": 0.95,
+        "precision_with_granularity": 0.95,
+        "recall": 0.7916666666666666,
+        "recall_with_granularity": 0.7916666666666666
+      },
+      "rust": {
+        "expected": 19,
+        "exact": 10,
+        "granularity": 0,
+        "missing": 9,
+        "unexpected": 0,
+        "not_run": 0,
+        "precision": 1.0,
+        "precision_with_granularity": 1.0,
+        "recall": 0.5263157894736842,
+        "recall_with_granularity": 0.5263157894736842
+      },
+      "tsx": {
+        "expected": 14,
+        "exact": 13,
+        "granularity": 0,
+        "missing": 1,
+        "unexpected": 0,
+        "not_run": 0,
+        "precision": 1.0,
+        "precision_with_granularity": 1.0,
+        "recall": 0.9285714285714286,
+        "recall_with_granularity": 0.9285714285714286
+      },
+      "typescript": {
+        "expected": 23,
+        "exact": 19,
+        "granularity": 0,
+        "missing": 4,
+        "unexpected": 3,
+        "not_run": 0,
+        "precision": 0.8636363636363636,
+        "precision_with_granularity": 0.8636363636363636,
+        "recall": 0.8260869565217391,
+        "recall_with_granularity": 0.8260869565217391
+      }
+    },
     "cases_by_language": {
       "javascript": {
         "expected": 15,
@@ -2720,7 +2772,9 @@
         "unexpected": 2,
         "not_run": 0,
         "precision": 0.7272727272727273,
-        "recall": 0.5333333333333333
+        "precision_with_granularity": 0.8181818181818182,
+        "recall": 0.5333333333333333,
+        "recall_with_granularity": 0.6
       },
       "python": {
         "expected": 21,
@@ -2730,7 +2784,9 @@
         "unexpected": 1,
         "not_run": 0,
         "precision": 0.9411764705882353,
-        "recall": 0.7619047619047619
+        "precision_with_granularity": 0.9411764705882353,
+        "recall": 0.7619047619047619,
+        "recall_with_granularity": 0.7619047619047619
       },
       "rust": {
         "expected": 17,
@@ -2740,7 +2796,9 @@
         "unexpected": 0,
         "not_run": 0,
         "precision": 1.0,
-        "recall": 0.5882352941176471
+        "precision_with_granularity": 1.0,
+        "recall": 0.5882352941176471,
+        "recall_with_granularity": 0.5882352941176471
       },
       "tsx": {
         "expected": 11,
@@ -2750,7 +2808,9 @@
         "unexpected": 0,
         "not_run": 0,
         "precision": 1.0,
-        "recall": 0.9090909090909091
+        "precision_with_granularity": 1.0,
+        "recall": 0.9090909090909091,
+        "recall_with_granularity": 0.9090909090909091
       },
       "typescript": {
         "expected": 22,
@@ -2760,7 +2820,9 @@
         "unexpected": 2,
         "not_run": 0,
         "precision": 0.9,
-        "recall": 0.8181818181818182
+        "precision_with_granularity": 0.9,
+        "recall": 0.8181818181818182,
+        "recall_with_granularity": 0.8181818181818182
       }
     },
     "cases_by_construct": {
@@ -2772,7 +2834,9 @@
         "unexpected": 1,
         "not_run": 0,
         "precision": 0.6666666666666666,
-        "recall": 1.0
+        "precision_with_granularity": 0.6666666666666666,
+        "recall": 1.0,
+        "recall_with_granularity": 1.0
       },
       "javascript / commonjs-require": {
         "expected": 2,
@@ -2782,7 +2846,9 @@
         "unexpected": 0,
         "not_run": 0,
         "precision": 1.0,
-        "recall": 0.5
+        "precision_with_granularity": 1.0,
+        "recall": 0.5,
+        "recall_with_granularity": 0.5
       },
       "javascript / heranca": {
         "expected": 2,
@@ -2792,7 +2858,9 @@
         "unexpected": 1,
         "not_run": 0,
         "precision": 0.0,
-        "recall": 0.0
+        "precision_with_granularity": 0.0,
+        "recall": 0.0,
+        "recall_with_granularity": 0.0
       },
       "javascript / import-default": {
         "expected": 1,
@@ -2802,7 +2870,9 @@
         "unexpected": 0,
         "not_run": 0,
         "precision": 1.0,
-        "recall": 1.0
+        "precision_with_granularity": 1.0,
+        "recall": 1.0,
+        "recall_with_granularity": 1.0
       },
       "javascript / import-entre-arquivos": {
         "expected": 4,
@@ -2812,7 +2882,9 @@
         "unexpected": 0,
         "not_run": 0,
         "precision": 1.0,
-        "recall": 0.75
+        "precision_with_granularity": 1.0,
+        "recall": 0.75,
+        "recall_with_granularity": 0.75
       },
       "javascript / instanciacao": {
         "expected": 1,
@@ -2822,7 +2894,9 @@
         "unexpected": 0,
         "not_run": 0,
         "precision": 0.0,
-        "recall": 0.0
+        "precision_with_granularity": 1.0,
+        "recall": 0.0,
+        "recall_with_granularity": 1.0
       },
       "javascript / jsx-consumidor": {
         "expected": 1,
@@ -2832,7 +2906,9 @@
         "unexpected": 0,
         "not_run": 0,
         "precision": 1.0,
-        "recall": 1.0
+        "precision_with_granularity": 1.0,
+        "recall": 1.0,
+        "recall_with_granularity": 1.0
       },
       "javascript / receptor-por-atribuicao": {
         "expected": 2,
@@ -2842,7 +2918,9 @@
         "unexpected": 0,
         "not_run": 0,
         "precision": null,
-        "recall": 0.0
+        "precision_with_granularity": null,
+        "recall": 0.0,
+        "recall_with_granularity": 0.0
       },
       "python / chamada-local": {
         "expected": 2,
@@ -2852,7 +2930,9 @@
         "unexpected": 0,
         "not_run": 0,
         "precision": 1.0,
-        "recall": 1.0
+        "precision_with_granularity": 1.0,
+        "recall": 1.0,
+        "recall_with_granularity": 1.0
       },
       "python / heranca": {
         "expected": 2,
@@ -2862,7 +2942,9 @@
         "unexpected": 0,
         "not_run": 0,
         "precision": 1.0,
-        "recall": 1.0
+        "precision_with_granularity": 1.0,
+        "recall": 1.0,
+        "recall_with_granularity": 1.0
       },
       "python / import-de-modulo-qualificado": {
         "expected": 1,
@@ -2872,7 +2954,9 @@
         "unexpected": 0,
         "not_run": 0,
         "precision": 1.0,
-        "recall": 1.0
+        "precision_with_granularity": 1.0,
+        "recall": 1.0,
+        "recall_with_granularity": 1.0
       },
       "python / import-de-submodulo": {
         "expected": 1,
@@ -2882,7 +2966,9 @@
         "unexpected": 0,
         "not_run": 0,
         "precision": null,
-        "recall": 0.0
+        "precision_with_granularity": null,
+        "recall": 0.0,
+        "recall_with_granularity": 0.0
       },
       "python / import-entre-arquivos": {
         "expected": 8,
@@ -2892,7 +2978,9 @@
         "unexpected": 1,
         "not_run": 0,
         "precision": 0.8888888888888888,
-        "recall": 1.0
+        "precision_with_granularity": 0.8888888888888888,
+        "recall": 1.0,
+        "recall_with_granularity": 1.0
       },
       "python / instanciacao": {
         "expected": 3,
@@ -2902,7 +2990,9 @@
         "unexpected": 0,
         "not_run": 0,
         "precision": 1.0,
-        "recall": 1.0
+        "precision_with_granularity": 1.0,
+        "recall": 1.0,
+        "recall_with_granularity": 1.0
       },
       "python / receptor-por-atribuicao": {
         "expected": 3,
@@ -2912,7 +3002,9 @@
         "unexpected": 0,
         "not_run": 0,
         "precision": null,
-        "recall": 0.0
+        "precision_with_granularity": null,
+        "recall": 0.0,
+        "recall_with_granularity": 0.0
       },
       "python / tipo-anotado": {
         "expected": 1,
@@ -2922,7 +3014,9 @@
         "unexpected": 0,
         "not_run": 0,
         "precision": null,
-        "recall": 0.0
+        "precision_with_granularity": null,
+        "recall": 0.0,
+        "recall_with_granularity": 0.0
       },
       "rust / caminho-qualificado": {
         "expected": 1,
@@ -2932,7 +3026,9 @@
         "unexpected": 0,
         "not_run": 0,
         "precision": null,
-        "recall": 0.0
+        "precision_with_granularity": null,
+        "recall": 0.0,
+        "recall_with_granularity": 0.0
       },
       "rust / chamada-local": {
         "expected": 2,
@@ -2942,7 +3038,9 @@
         "unexpected": 0,
         "not_run": 0,
         "precision": 1.0,
-        "recall": 1.0
+        "precision_with_granularity": 1.0,
+        "recall": 1.0,
+        "recall_with_granularity": 1.0
       },
       "rust / funcao-associada": {
         "expected": 1,
@@ -2952,7 +3050,9 @@
         "unexpected": 0,
         "not_run": 0,
         "precision": 1.0,
-        "recall": 1.0
+        "precision_with_granularity": 1.0,
+        "recall": 1.0,
+        "recall_with_granularity": 1.0
       },
       "rust / instanciacao": {
         "expected": 1,
@@ -2962,7 +3062,9 @@
         "unexpected": 0,
         "not_run": 0,
         "precision": 1.0,
-        "recall": 1.0
+        "precision_with_granularity": 1.0,
+        "recall": 1.0,
+        "recall_with_granularity": 1.0
       },
       "rust / receptor-por-atribuicao": {
         "expected": 1,
@@ -2972,7 +3074,9 @@
         "unexpected": 0,
         "not_run": 0,
         "precision": null,
-        "recall": 0.0
+        "precision_with_granularity": null,
+        "recall": 0.0,
+        "recall_with_granularity": 0.0
       },
       "rust / reexport": {
         "expected": 4,
@@ -2982,7 +3086,9 @@
         "unexpected": 0,
         "not_run": 0,
         "precision": 1.0,
-        "recall": 0.5
+        "precision_with_granularity": 1.0,
+        "recall": 0.5,
+        "recall_with_granularity": 0.5
       },
       "rust / trait-impl": {
         "expected": 1,
@@ -2992,7 +3098,9 @@
         "unexpected": 0,
         "not_run": 0,
         "precision": 1.0,
-        "recall": 1.0
+        "precision_with_granularity": 1.0,
+        "recall": 1.0,
+        "recall_with_granularity": 1.0
       },
       "rust / use-entre-modulos": {
         "expected": 4,
@@ -3002,7 +3110,9 @@
         "unexpected": 0,
         "not_run": 0,
         "precision": 1.0,
-        "recall": 0.5
+        "precision_with_granularity": 1.0,
+        "recall": 0.5,
+        "recall_with_granularity": 0.5
       },
       "rust / use-pelo-nome-do-crate": {
         "expected": 2,
@@ -3012,7 +3122,9 @@
         "unexpected": 0,
         "not_run": 0,
         "precision": 1.0,
-        "recall": 0.5
+        "precision_with_granularity": 1.0,
+        "recall": 0.5,
+        "recall_with_granularity": 0.5
       },
       "tsx / import-default": {
         "expected": 1,
@@ -3022,7 +3134,9 @@
         "unexpected": 0,
         "not_run": 0,
         "precision": null,
-        "recall": 0.0
+        "precision_with_granularity": null,
+        "recall": 0.0,
+        "recall_with_granularity": 0.0
       },
       "tsx / import-entre-arquivos": {
         "expected": 6,
@@ -3032,7 +3146,9 @@
         "unexpected": 0,
         "not_run": 0,
         "precision": 1.0,
-        "recall": 1.0
+        "precision_with_granularity": 1.0,
+        "recall": 1.0,
+        "recall_with_granularity": 1.0
       },
       "tsx / jsx-consumidor": {
         "expected": 3,
@@ -3042,7 +3158,9 @@
         "unexpected": 0,
         "not_run": 0,
         "precision": 1.0,
-        "recall": 1.0
+        "precision_with_granularity": 1.0,
+        "recall": 1.0,
+        "recall_with_granularity": 1.0
       },
       "tsx / jsx-membro-namespace": {
         "expected": 1,
@@ -3052,7 +3170,9 @@
         "unexpected": 0,
         "not_run": 0,
         "precision": 1.0,
-        "recall": 1.0
+        "precision_with_granularity": 1.0,
+        "recall": 1.0,
+        "recall_with_granularity": 1.0
       },
       "typescript / alias-tsconfig": {
         "expected": 2,
@@ -3062,7 +3182,9 @@
         "unexpected": 1,
         "not_run": 0,
         "precision": 0.6666666666666666,
-        "recall": 1.0
+        "precision_with_granularity": 0.6666666666666666,
+        "recall": 1.0,
+        "recall_with_granularity": 1.0
       },
       "typescript / chamada-local": {
         "expected": 2,
@@ -3072,7 +3194,9 @@
         "unexpected": 1,
         "not_run": 0,
         "precision": 0.6666666666666666,
-        "recall": 1.0
+        "precision_with_granularity": 0.6666666666666666,
+        "recall": 1.0,
+        "recall_with_granularity": 1.0
       },
       "typescript / classe-abstrata": {
         "expected": 2,
@@ -3082,7 +3206,9 @@
         "unexpected": 0,
         "not_run": 0,
         "precision": 1.0,
-        "recall": 0.5
+        "precision_with_granularity": 1.0,
+        "recall": 0.5,
+        "recall_with_granularity": 0.5
       },
       "typescript / heranca": {
         "expected": 3,
@@ -3092,7 +3218,9 @@
         "unexpected": 0,
         "not_run": 0,
         "precision": 1.0,
-        "recall": 1.0
+        "precision_with_granularity": 1.0,
+        "recall": 1.0,
+        "recall_with_granularity": 1.0
       },
       "typescript / import-default": {
         "expected": 1,
@@ -3102,7 +3230,9 @@
         "unexpected": 0,
         "not_run": 0,
         "precision": null,
-        "recall": 0.0
+        "precision_with_granularity": null,
+        "recall": 0.0,
+        "recall_with_granularity": 0.0
       },
       "typescript / import-entre-arquivos": {
         "expected": 3,
@@ -3112,7 +3242,9 @@
         "unexpected": 0,
         "not_run": 0,
         "precision": 1.0,
-        "recall": 1.0
+        "precision_with_granularity": 1.0,
+        "recall": 1.0,
+        "recall_with_granularity": 1.0
       },
       "typescript / import-namespace": {
         "expected": 1,
@@ -3122,7 +3254,9 @@
         "unexpected": 0,
         "not_run": 0,
         "precision": 1.0,
-        "recall": 1.0
+        "precision_with_granularity": 1.0,
+        "recall": 1.0,
+        "recall_with_granularity": 1.0
       },
       "typescript / instanciacao": {
         "expected": 1,
@@ -3132,7 +3266,9 @@
         "unexpected": 0,
         "not_run": 0,
         "precision": 1.0,
-        "recall": 1.0
+        "precision_with_granularity": 1.0,
+        "recall": 1.0,
+        "recall_with_granularity": 1.0
       },
       "typescript / receptor-por-atribuicao": {
         "expected": 2,
@@ -3142,7 +3278,9 @@
         "unexpected": 0,
         "not_run": 0,
         "precision": null,
-        "recall": 0.0
+        "precision_with_granularity": null,
+        "recall": 0.0,
+        "recall_with_granularity": 0.0
       },
       "typescript / reexport": {
         "expected": 5,
@@ -3152,15 +3290,72 @@
         "unexpected": 0,
         "not_run": 0,
         "precision": 1.0,
-        "recall": 1.0
+        "precision_with_granularity": 1.0,
+        "recall": 1.0,
+        "recall_with_granularity": 1.0
       }
     },
-    "fabricated_by_language": {
-      "javascript": 1,
-      "python": 0,
-      "rust": 0,
-      "tsx": 0,
-      "typescript": 1
+    "negatives_by_language": {
+      "javascript": {
+        "expected": 0,
+        "exact": 0,
+        "granularity": 0,
+        "missing": 0,
+        "unexpected": 1,
+        "not_run": 0,
+        "precision": 0.0,
+        "precision_with_granularity": 0.0,
+        "recall": null,
+        "recall_with_granularity": null
+      },
+      "python": {
+        "expected": 3,
+        "exact": 3,
+        "granularity": 0,
+        "missing": 0,
+        "unexpected": 0,
+        "not_run": 0,
+        "precision": 1.0,
+        "precision_with_granularity": 1.0,
+        "recall": 1.0,
+        "recall_with_granularity": 1.0
+      },
+      "rust": {
+        "expected": 2,
+        "exact": 0,
+        "granularity": 0,
+        "missing": 2,
+        "unexpected": 0,
+        "not_run": 0,
+        "precision": null,
+        "precision_with_granularity": null,
+        "recall": 0.0,
+        "recall_with_granularity": 0.0
+      },
+      "tsx": {
+        "expected": 3,
+        "exact": 3,
+        "granularity": 0,
+        "missing": 0,
+        "unexpected": 0,
+        "not_run": 0,
+        "precision": 1.0,
+        "precision_with_granularity": 1.0,
+        "recall": 1.0,
+        "recall_with_granularity": 1.0
+      },
+      "typescript": {
+        "expected": 1,
+        "exact": 1,
+        "granularity": 0,
+        "missing": 0,
+        "unexpected": 1,
+        "not_run": 0,
+        "precision": 0.5,
+        "precision_with_granularity": 0.5,
+        "recall": 1.0,
+        "recall_with_granularity": 1.0
+      }
     },
     "samples_by_language": {
       "rust": {
@@ -3171,7 +3366,9 @@
         "unexpected": 0,
         "not_run": 0,
         "precision": null,
-        "recall": 0.36363636363636365
+        "precision_with_granularity": null,
+        "recall": 0.36363636363636365,
+        "recall_with_granularity": 0.36363636363636365
       },
       "tsx": {
         "expected": 6,
@@ -3181,7 +3378,9 @@
         "unexpected": 0,
         "not_run": 0,
         "precision": null,
-        "recall": 1.0
+        "precision_with_granularity": null,
+        "recall": 1.0,
+        "recall_with_granularity": 1.0
       },
       "typescript": {
         "expected": 8,
@@ -3191,7 +3390,9 @@
         "unexpected": 0,
         "not_run": 0,
         "precision": null,
-        "recall": 0.875
+        "precision_with_granularity": null,
+        "recall": 0.875,
+        "recall_with_granularity": 0.875
       }
     },
     "without_sample": [
@@ -3233,6 +3434,7 @@
             "File python.ts (gitnexus/src/core/group/extractors/http-patterns/python.ts)"
           ],
           "first_relevant": null,
+          "error": null,
           "gitnexus_top": [
             " backend-client.ts (gitnexus-web/src/services/backend-client.ts)",
             " constructor (gitnexus-web/src/services/backend-client.ts)",
@@ -3253,12 +3455,13 @@
             "File index-lock.ts (gitnexus/src/storage/index-lock.ts)"
           ],
           "first_relevant": null,
+          "error": null,
           "gitnexus_top": [
             " tryBreakStaleLock (gitnexus/src/core/lbug/lbug-adapter.ts)",
             " acquireInitLock (gitnexus/src/core/lbug/lbug-adapter.ts)",
             " safeClose (gitnexus/src/core/lbug/lbug-adapter.ts)",
-            " AcquireOptions (gitnexus/src/storage/index-lock.ts)",
-            " index-lock.ts (gitnexus/src/storage/index-lock.ts)"
+            " index-lock.ts (gitnexus/src/storage/index-lock.ts)",
+            " AcquireOptions (gitnexus/src/storage/index-lock.ts)"
           ],
           "gitnexus_first_relevant": null
         },
@@ -3273,6 +3476,7 @@
             "Function createProcessNode (gitnexus-web/test/fixtures/graph.ts)"
           ],
           "first_relevant": null,
+          "error": null,
           "gitnexus_top": [
             " mermaid-generator.ts (gitnexus-web/src/lib/mermaid-generator.ts)",
             " getNodeClass (gitnexus-web/src/lib/mermaid-generator.ts)",
@@ -3293,10 +3497,11 @@
             "File asyncapi-document.test.ts (gitnexus/test/unit/asyncapi-document.test.ts)"
           ],
           "first_relevant": null,
+          "error": null,
           "gitnexus_top": [
+            " mcp-http-transport.test.ts (gitnexus/test/unit/mcp-http-transport.test.ts)",
             " listen (gitnexus/test/unit/mcp-http-transport.test.ts)",
             " startOnFreePort (gitnexus/test/unit/mcp-http-transport.test.ts)",
-            " mcp-http-transport.test.ts (gitnexus/test/unit/mcp-http-transport.test.ts)",
             " shutdown (gitnexus/src/cli/eval-server.ts)",
             " eval-server.ts (gitnexus/src/cli/eval-server.ts)"
           ],
@@ -3313,9 +3518,10 @@
             "File switch-repo-url.test.tsx (gitnexus-web/test/unit/switch-repo-url.test.tsx)"
           ],
           "first_relevant": null,
+          "error": null,
           "gitnexus_top": [
-            " constructor (gitnexus-web/src/services/backend-client.ts)",
             " backend-client.ts (gitnexus-web/src/services/backend-client.ts)",
+            " constructor (gitnexus-web/src/services/backend-client.ts)",
             " AppContent (gitnexus-web/src/App.tsx)",
             " handleServerConnect (gitnexus-web/src/App.tsx)",
             " App.tsx (gitnexus-web/src/App.tsx)"
@@ -3333,6 +3539,7 @@
             "Function runWorker (gitnexus/src/core/ingestion/workers/worker-pool.ts)"
           ],
           "first_relevant": 1,
+          "error": null,
           "gitnexus_top": [
             " dispatchGroupsInner (gitnexus/src/core/ingestion/workers/worker-pool.ts)",
             " worker-pool.ts (gitnexus/src/core/ingestion/workers/worker-pool.ts)",
@@ -3353,6 +3560,7 @@
             "Function cacheDirectory (gitnexus/src/core/analyzer-identity.ts)"
           ],
           "first_relevant": 3,
+          "error": null,
           "gitnexus_top": [
             " TaskAssetSnapshot (eval/workflow_bench/task_assets.py)",
             " dependency_mounts (eval/workflow_bench/task_assets.py)",
@@ -3373,6 +3581,7 @@
             "File eval-formatters.test.ts (gitnexus/test/unit/eval-formatters.test.ts)"
           ],
           "first_relevant": 2,
+          "error": null,
           "gitnexus_top": [
             " test_phase_workspace_rejects_unchanged_preseeded_review_output (eval/tests/test_runner_hardening.py)",
             " test_phase_workspace_still_rejects_a_genuinely_unauthorized_change (eval/tests/test_runner_hardening.py)",
@@ -3393,6 +3602,7 @@
             "File tree-view.spec.ts (gitnexus-web/e2e/tree-view.spec.ts)"
           ],
           "first_relevant": 2,
+          "error": null,
           "gitnexus_top": [
             " _validated_base_url (eval/workflow_bench/proposer_sandbox.py)",
             " build_sandbox_environment (eval/workflow_bench/proposer_sandbox.py)",
@@ -3413,6 +3623,7 @@
             "Method scopeBackend (gitnexus/src/mcp/repository-policy.ts)"
           ],
           "first_relevant": null,
+          "error": null,
           "gitnexus_top": [
             " startupResolutionError (gitnexus/src/mcp/repository-policy.ts)",
             " assertResourceUri (gitnexus/src/mcp/repository-policy.ts)",
@@ -3431,7 +3642,7 @@
       "observed_note": "BM25-only — run `cartoengram analyze --embeddings` for semantic search",
       "top_k": 5,
       "conceptual": false,
-      "origin": "aceitação SP5 (2026-07-11), modo híbrido na época",
+      "origin": "aceitação SP5 (2026-07-11, commit 8b5968e), modo híbrido na época",
       "hits": 4,
       "total": 10,
       "queries": [
@@ -3446,6 +3657,7 @@
             "File staleness-fallback.test.ts (gitnexus/test/unit/staleness-fallback.test.ts)"
           ],
           "first_relevant": null,
+          "error": null,
           "gitnexus_top": [
             " git-staleness.ts (gitnexus/src/core/git-staleness.ts)",
             " behindHint (gitnexus/src/core/git-staleness.ts)",
@@ -3466,6 +3678,7 @@
             "Interface HybridSearchResult (gitnexus/src/core/search/hybrid-search.ts)"
           ],
           "first_relevant": 2,
+          "error": null,
           "gitnexus_top": [
             " hybrid-search.ts (gitnexus/src/core/search/hybrid-search.ts)",
             " mergeWithRRF (gitnexus/src/core/search/hybrid-search.ts)",
@@ -3486,12 +3699,13 @@
             "Function cosineDistance (gitnexus/src/core/embeddings/exact-search.ts)"
           ],
           "first_relevant": 5,
+          "error": null,
           "gitnexus_top": [
-            " getVectorMaxDistance (gitnexus/src/core/embeddings/config.ts)",
             " config.ts (gitnexus/src/core/embeddings/config.ts)",
+            " getVectorMaxDistance (gitnexus/src/core/embeddings/config.ts)",
             " withVectorDistanceEnv (gitnexus/test/unit/exact-search.test.ts)",
             " exact-search.test.ts (gitnexus/test/unit/exact-search.test.ts)",
-            " local-backend.ts (gitnexus/src/mcp/local/local-backend.ts)"
+            " logKeywordOnlyEmbeddings (gitnexus/src/mcp/local/local-backend.ts)"
           ],
           "gitnexus_first_relevant": null
         },
@@ -3506,6 +3720,7 @@
             "Function buildSearchIndexesOrDegrade (gitnexus/src/core/search/fts-indexes.ts)"
           ],
           "first_relevant": 4,
+          "error": null,
           "gitnexus_top": [
             " fileImportEdges (gitnexus/test/integration/impact-file-risk-scale.test.ts)",
             " processEntryPoints (gitnexus/test/integration/impact-file-risk-scale.test.ts)",
@@ -3526,12 +3741,13 @@
             "Function resolveEmbedRunOutcome (gitnexus/src/server/embed-run-outcome.ts)"
           ],
           "first_relevant": null,
+          "error": null,
           "gitnexus_top": [
             " embedding-mode.ts (gitnexus/src/core/embedding-mode.ts)",
             " EmbeddingMode (gitnexus/src/core/embedding-mode.ts)",
             " EmbeddingCapDecision (gitnexus/src/core/embedding-mode.ts)",
-            " resolveEmbedRunOutcome (gitnexus/src/server/embed-run-outcome.ts)",
-            " embed-run-outcome.ts (gitnexus/src/server/embed-run-outcome.ts)"
+            " embed-run-outcome.ts (gitnexus/src/server/embed-run-outcome.ts)",
+            " resolveEmbedRunOutcome (gitnexus/src/server/embed-run-outcome.ts)"
           ],
           "gitnexus_first_relevant": null
         },
@@ -3546,6 +3762,7 @@
             "Function checkCommand (gitnexus/src/cli/tool.ts)"
           ],
           "first_relevant": null,
+          "error": null,
           "gitnexus_top": [
             " scanRepo (gitnexus/test/unit/group/js-http-consumer-resolution.test.ts)",
             " consumers (gitnexus/test/unit/group/js-http-consumer-resolution.test.ts)",
@@ -3566,10 +3783,11 @@
             "File useAppState.tsx (gitnexus-web/src/hooks/useAppState.tsx)"
           ],
           "first_relevant": null,
+          "error": null,
           "gitnexus_top": [
+            " types.ts (gitnexus/src/core/embeddings/types.ts)",
             " ChunkingRule (gitnexus/src/core/embeddings/types.ts)",
             " EmbeddingConfig (gitnexus/src/core/embeddings/types.ts)",
-            " types.ts (gitnexus/src/core/embeddings/types.ts)",
             " ensureEmbeddingStackResolvable (gitnexus/src/core/embeddings/runtime-install.ts)",
             " runtime-install.ts (gitnexus/src/core/embeddings/runtime-install.ts)"
           ],
@@ -3586,10 +3804,11 @@
             "Function resolveAcrossMembers (gitnexus/src/core/group/cross-trace.ts)"
           ],
           "first_relevant": 2,
+          "error": null,
           "gitnexus_top": [
+            " rename-edit-report.test.ts (gitnexus/test/unit/rename-edit-report.test.ts)",
             " callRename (gitnexus/test/unit/rename-edit-report.test.ts)",
             " editsFor (gitnexus/test/unit/rename-edit-report.test.ts)",
-            " rename-edit-report.test.ts (gitnexus/test/unit/rename-edit-report.test.ts)",
             " onError (gitnexus/src/mcp/local/local-backend.ts)",
             " resolveSymbolCandidates (gitnexus/src/mcp/local/local-backend.ts)"
           ],
@@ -3606,6 +3825,7 @@
             "Function normalizeToolParams (gitnexus/src/mcp/local/local-backend.ts)"
           ],
           "first_relevant": null,
+          "error": null,
           "gitnexus_top": [
             " _debuggable_tool (eval/workflow_bench/runner_sessions.py)",
             " _tool_result_log_status (eval/workflow_bench/runner_sessions.py)",
@@ -3626,6 +3846,7 @@
             "File storage-resolver.ts (gitnexus/src/storage/storage-resolver.ts)"
           ],
           "first_relevant": null,
+          "error": null,
           "gitnexus_top": [
             " StorageDeletionError (gitnexus/src/storage/storage-resolver.ts)",
             " constructor (gitnexus/src/storage/storage-resolver.ts)",

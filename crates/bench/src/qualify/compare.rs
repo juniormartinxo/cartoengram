@@ -3,37 +3,32 @@
 //! Três desfechos para cada relação esperada:
 //!
 //! - **exata** — a mesma aresta (tipo, origem e destino idênticos);
-//! - **granularidade** — existe uma aresta do mesmo tipo que liga os
-//!   mesmos símbolos por nome e arquivo, mas com outro label/linha, ou com
-//!   a origem atribuída ao `File` que contém o símbolo esperado. É uma
-//!   diferença de identidade, não a ausência da relação (spec #1: "separar
-//!   diferenças de identidade/granularidade de ausência de uma relação");
+//! - **granularidade** — a mesma relação noutra identidade: os mesmos
+//!   símbolos (arquivo, nome e linha) com outro label, a instanciação
+//!   apontando para o construtor explícito do tipo, ou a origem atribuída
+//!   ao `File` que contém o símbolo esperado. É diferença de identidade, não
+//!   ausência (spec #1: "separar diferenças de identidade/granularidade de
+//!   ausência de uma relação");
 //! - **ausente** — nenhuma das anteriores.
 //!
-//! Em mundo fechado (casos sintéticos), toda aresta observada dos tipos
-//! julgados que não pareou com uma expectativa é **indevida**.
+//! Homônimos no mesmo arquivo (mesmo nome, linhas diferentes) são
+//! símbolos distintos: uma aresta para o homônimo errado é indevida, não
+//! granularidade.
+//!
+//! Em mundo fechado (casos sintéticos), toda aresta observada que não
+//! pareou com uma expectativa é **indevida**.
 
 use std::collections::BTreeSet;
 
 use serde::Serialize;
 
-use super::model::{Relation, node_file};
+use super::model::{NodeId, Relation};
 
-/// Identidade frouxa de um nó: arquivo + nome, sem label nem linha.
-fn loose(id: &str) -> Option<(&str, &str)> {
-    let (label, rest) = id.split_once(':')?;
-    if label == "File" {
-        return Some((rest, ""));
-    }
-    let (path_name, _) = rest.rsplit_once('@').unwrap_or((rest, ""));
-    let (path, name) = path_name.rsplit_once(':')?;
-    Some((path, name))
-}
-
-fn same_loose(a: &str, b: &str) -> bool {
-    match (loose(a), loose(b)) {
-        (Some(x), Some(y)) => x == y,
-        _ => false,
+/// Mesmo símbolo, admitindo label diferente.
+fn same_symbol(a: &str, b: &str) -> bool {
+    match (NodeId::parse(a), NodeId::parse(b)) {
+        (Ok(x), Ok(y)) => x.same_symbol(&y),
+        _ => a == b,
     }
 }
 
@@ -41,32 +36,39 @@ fn same_loose(a: &str, b: &str) -> bool {
 /// apontar para o construtor explícito do tipo, no mesmo arquivo, é a
 /// mesma relação noutra granularidade.
 fn constructor_of(expected_to: &str, actual_to: &str) -> bool {
-    let is_type = expected_to.starts_with("Class:") || expected_to.starts_with("Struct:");
-    is_type
-        && actual_to.starts_with("Constructor:")
-        && node_file(expected_to) == node_file(actual_to)
+    match (NodeId::parse(expected_to), NodeId::parse(actual_to)) {
+        (Ok(e), Ok(a)) => {
+            matches!(e.label, "Class" | "Struct") && a.label == "Constructor" && e.file == a.file
+        }
+        _ => false,
+    }
 }
 
-fn is_file(id: &str) -> bool {
-    id.starts_with("File:")
+/// Origem atribuída ao arquivo que contém o símbolo esperado (ou o
+/// inverso).
+fn file_attribution(expected_from: &str, actual_from: &str) -> bool {
+    match (NodeId::parse(expected_from), NodeId::parse(actual_from)) {
+        (Ok(e), Ok(a)) => e.file == a.file && (e.is_file() || a.is_file()),
+        _ => false,
+    }
 }
 
 /// A aresta observada `actual` representa a mesma relação que `expected`
 /// numa granularidade diferente?
 pub fn granular_match(expected: &Relation, actual: &Relation) -> bool {
-    if expected.rel != actual.rel
-        || !(same_loose(&expected.to, &actual.to) || constructor_of(&expected.to, &actual.to))
-    {
-        return false;
-    }
-    if same_loose(&expected.from, &actual.from) {
-        return true;
-    }
-    // origem atribuída ao arquivo que contém o símbolo esperado (ou o
-    // inverso): a relação existe, só que noutro nível de identidade.
-    let same_file =
-        node_file(&expected.from).is_some() && node_file(&expected.from) == node_file(&actual.from);
-    same_file && (is_file(&actual.from) || is_file(&expected.from))
+    expected.rel == actual.rel
+        && (same_symbol(&expected.to, &actual.to) || constructor_of(&expected.to, &actual.to))
+        && (same_symbol(&expected.from, &actual.from)
+            || file_attribution(&expected.from, &actual.from))
+}
+
+/// A aresta observada atinge a armadilha? Só os mesmos símbolos — sem
+/// atribuição ao arquivo nem troca pelo construtor, que fariam uma aresta
+/// legítima vizinha acusar a armadilha.
+fn hits_forbidden(forbidden: &Relation, actual: &Relation) -> bool {
+    forbidden.rel == actual.rel
+        && same_symbol(&forbidden.from, &actual.from)
+        && same_symbol(&forbidden.to, &actual.to)
 }
 
 #[derive(Debug, Clone, Default, Serialize, PartialEq, Eq)]
@@ -77,13 +79,13 @@ pub struct Outcome {
     pub missing: Vec<Relation>,
     /// Só em mundo fechado.
     pub unexpected: Vec<Relation>,
-    /// Armadilhas encontradas (exatas ou por granularidade).
+    /// Armadilhas encontradas.
     pub forbidden_hits: Vec<Relation>,
 }
 
-/// Compara `expected` com `actual`. `actual` já deve estar restrito ao
-/// escopo julgado (tipos de relação; nós da fixture). Com `closed_world`,
-/// sobras de `actual` viram `unexpected`.
+/// Compara `expected` com `actual`. `actual` já deve estar restrito aos
+/// tipos de relação julgados. Com `closed_world`, sobras de `actual` viram
+/// `unexpected`.
 pub fn compare(
     expected: &[Relation],
     forbidden: &[Relation],
@@ -118,7 +120,7 @@ pub fn compare(
     }
 
     for f in forbidden {
-        if actual.iter().any(|a| *a == f || granular_match(f, a)) {
+        if actual.iter().any(|a| hits_forbidden(f, a)) {
             out.forbidden_hits.push(f.clone());
         }
     }
@@ -154,16 +156,16 @@ mod tests {
     fn exact_granular_missing_and_unexpected() {
         let expected = vec![
             r("CALLS", "Function:a.py:run@1", "Function:b.py:go@1"),
-            r("CALLS", "Function:a.py:run@1", "Class:b.py:Box@5"),
             r("CALLS", "Function:a.py:top@9", "Function:b.py:go@1"),
+            r("CALLS", "Method:a.py:tick@3", "Function:b.py:go@1"),
             r("IMPORTS", "File:a.py", "File:c.py"),
         ];
         let actual = vec![
             r("CALLS", "Function:a.py:run@1", "Function:b.py:go@1"),
-            // construtor apontado para o método em vez da classe
-            r("CALLS", "Function:a.py:run@1", "Constructor:b.py:Box@6"),
             // chamada atribuída ao arquivo
             r("CALLS", "File:a.py", "Function:b.py:go@1"),
+            // mesmo símbolo com outro label
+            r("CALLS", "Function:a.py:tick@3", "Function:b.py:go@1"),
             r("CALLS", "Function:a.py:run@1", "Function:c.py:other@2"),
         ];
         let o = compare(&expected, &[], &actual, true);
@@ -177,6 +179,30 @@ mod tests {
     }
 
     #[test]
+    fn homonym_in_same_file_is_not_granularity() {
+        // py-receptor-atribuicao: total@2 (Invoice) × total@7 (Receipt)
+        let expected = vec![r(
+            "CALLS",
+            "Function:billing.py:invoice_total@4",
+            "Method:models.py:total@2",
+        )];
+        let wrong_target = vec![r(
+            "CALLS",
+            "Function:billing.py:invoice_total@4",
+            "Method:models.py:total@7",
+        )];
+        let o = compare(&expected, &[], &wrong_target, true);
+        assert!(o.granularity.is_empty());
+        assert_eq!(o.missing.len(), 1);
+        assert_eq!(o.unexpected.len(), 1);
+
+        // a aresta certa não acusa a armadilha do homônimo
+        let o = compare(&expected, &wrong_target, &expected, true);
+        assert!(o.forbidden_hits.is_empty());
+        assert_eq!(o.exact.len(), 1);
+    }
+
+    #[test]
     fn open_world_ignores_leftovers_but_flags_forbidden() {
         let forbid = vec![r("CALLS", "Function:a.ts:f@1", "Function:b.ts:g@1")];
         let actual = vec![
@@ -186,6 +212,21 @@ mod tests {
         let o = compare(&[], &forbid, &actual, false);
         assert!(o.unexpected.is_empty());
         assert_eq!(o.forbidden_hits, forbid);
+    }
+
+    #[test]
+    fn forbidden_ignores_file_attribution() {
+        let forbid = vec![r(
+            "CALLS",
+            "Function:c.py:describe@8",
+            "Function:a.py:load@1",
+        )];
+        let actual = vec![r("CALLS", "File:c.py", "Function:a.py:load@1")];
+        assert!(
+            compare(&[], &forbid, &actual, false)
+                .forbidden_hits
+                .is_empty()
+        );
     }
 
     #[test]

@@ -228,9 +228,10 @@ fn largest_file_bytes(dir: &Path) -> Result<u64> {
 }
 
 /// Persiste `graph` num índice LadybugDB consultável via Cypher em
-/// `ctx.dest_dir/lbug`, com atomic swap: DB temporária isolada → DDL → COPY
-/// bulk (CSVs streaming da Task 3) → close explícito da conexão → swap de 3
-/// passos → `cartoengram.json` → upsert no registry global.
+/// `ctx.dest_dir/lbug`, com atomic swap: todos os CSVs (streaming da Task 3)
+/// escritos antes da DB, para dimensionar o buffer pool pelo maior deles →
+/// DB temporária isolada → DDL → COPY bulk → close explícito da conexão →
+/// swap de 3 passos → `cartoengram.json` → upsert no registry global.
 pub fn persist(graph: &KnowledgeGraph, ctx: &PersistContext) -> Result<PersistStats> {
     std::fs::create_dir_all(&ctx.dest_dir)
         .with_context(|| format!("criando '{}'", ctx.dest_dir.display()))?;

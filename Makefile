@@ -1,4 +1,4 @@
-.PHONY: install fmt lint test equivalence equivalence-real corpus gate
+.PHONY: install fmt lint test equivalence equivalence-real corpus corpus-full gate
 
 install:
 	cargo install --path crates/cli --force
@@ -27,12 +27,22 @@ equivalence-real:
 	CARTOENGRAM_REQUIRE_EQUIVALENCE=1 \
 	  cargo test -p cartoengram-insight --release --test equivalence -- --ignored
 
-# corpus de qualificação: falha se as divergências diferirem de
-# corpus/baseline/known-failures.toml (ver corpus/README.md). O relatório
-# desta execução vai para target/corpus, sem tocar na linha de base.
+# corpus de qualificação, só os casos sintéticos (autocontidos): falha se
+# as divergências deles diferirem de corpus/baseline/known-failures.toml
+# (ver corpus/README.md). O relatório vai para target/corpus.
 corpus:
 	cargo build --release -p cartoengram-cli -p cartoengram-bench
-	target/release/cartoengram-bench corpus \
+	target/release/cartoengram-bench corpus --scope synthetic \
+	  --cartoengram-bin target/release/cartoengram \
+	  --no-gitnexus --out-dir target/corpus --check
+
+# corpus inteiro: também as amostras reais e a busca, que exigem os
+# checkouts fixados (CARTOENGRAM_GITNEXUS_ROOT, default
+# ~/apps/community/GitNexus) e indexam o GitNexus em escala real — fora
+# do `gate`, como `equivalence-real`.
+corpus-full:
+	cargo build --release -p cartoengram-cli -p cartoengram-bench
+	target/release/cartoengram-bench corpus --scope all \
 	  --cartoengram-bin target/release/cartoengram \
 	  --no-gitnexus --out-dir target/corpus --check
 

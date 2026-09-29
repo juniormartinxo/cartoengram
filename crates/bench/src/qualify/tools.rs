@@ -9,7 +9,7 @@ use std::process::Command;
 use anyhow::{Context, Result, bail};
 use serde_json::Value;
 
-use super::model::Relation;
+use super::model::{NodeId, Relation};
 
 /// Uma linha de resultado de busca, reduzida ao que o julgamento usa.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -87,14 +87,13 @@ impl Cartoengram<'_> {
         c
     }
 
-    /// `analyze` real (indexa e persiste no LadybugDB). Devolve o stdout
-    /// JSON para o relatório registrar a versão analisada.
-    pub fn analyze(&self, home: &Path, repo: &Path) -> Result<Value> {
-        let out = run(
+    /// `analyze` real: indexa e persiste no LadybugDB.
+    pub fn analyze(&self, home: &Path, repo: &Path) -> Result<()> {
+        run(
             self.cmd(home).arg("analyze").arg(repo).arg("--json"),
             "cartoengram analyze",
         )?;
-        serde_json::from_str(out.trim()).context("stdout do analyze não é JSON")
+        Ok(())
     }
 
     /// Todas as arestas `CodeRelation` persistidas, lidas pela conexão
@@ -201,14 +200,7 @@ impl Gitnexus<'_> {
             ),
             "gitnexus cypher",
         )?;
-        let mut rels: Vec<Relation> = parse_cypher_payload(&out)?
-            .into_iter()
-            .map(|row| Relation {
-                from: normalize_gitnexus_id(&row[0], &row[1]),
-                rel: row[2].clone(),
-                to: normalize_gitnexus_id(&row[3], &row[4]),
-            })
-            .collect();
+        let mut rels = gitnexus_relations(&out)?;
         rels.sort();
         rels.dedup();
         Ok(rels)
@@ -226,17 +218,10 @@ impl Gitnexus<'_> {
         from: &str,
     ) -> Result<Vec<Relation>> {
         let q = |s: &str| s.replace('\\', "\\\\").replace('\'', "\\'");
-        let filter = match from.split_once(':') {
-            Some(("File", path)) => format!("a.id = 'File:{}'", q(path)),
-            _ => {
-                let file = super::model::node_file(from).unwrap_or_default();
-                let name = from
-                    .rsplit_once('@')
-                    .map_or(from, |(pn, _)| pn)
-                    .rsplit_once(':')
-                    .map_or("", |(_, n)| n);
-                format!("a.filePath = '{}' AND a.name = '{}'", q(file), q(name))
-            }
+        let node = NodeId::parse(from).map_err(anyhow::Error::msg)?;
+        let filter = match node.name {
+            None => format!("a.id = 'File:{}'", q(node.file)),
+            Some(name) => format!("a.filePath = '{}' AND a.name = '{}'", q(node.file), q(name)),
         };
         let stmt = format!(
             "MATCH (a)-[r:CodeRelation]->(b) WHERE {filter} AND r.type = '{}' \
@@ -247,14 +232,7 @@ impl Gitnexus<'_> {
             self.cmd(home).current_dir(repo).arg("cypher").arg(stmt),
             "gitnexus cypher",
         )?;
-        Ok(parse_cypher_payload(&out)?
-            .into_iter()
-            .map(|row| Relation {
-                from: normalize_gitnexus_id(&row[0], &row[1]),
-                rel: row[2].clone(),
-                to: normalize_gitnexus_id(&row[3], &row[4]),
-            })
-            .collect())
+        gitnexus_relations(&out)
     }
 
     /// Busca do gitnexus (`query`), reduzida aos símbolos definidos na
@@ -273,6 +251,19 @@ impl Gitnexus<'_> {
     pub fn version(&self) -> String {
         tool_version(self.bin)
     }
+}
+
+/// Linhas `a.id, a.startLine, r.type, b.id, b.startLine` do gitnexus
+/// convertidas em relações com ids normalizados.
+fn gitnexus_relations(payload: &str) -> Result<Vec<Relation>> {
+    Ok(parse_cypher_payload(payload)?
+        .into_iter()
+        .map(|row| Relation {
+            from: normalize_gitnexus_id(&row[0], &row[1]),
+            rel: row[2].clone(),
+            to: normalize_gitnexus_id(&row[3], &row[4]),
+        })
+        .collect())
 }
 
 fn collect_hits(v: &Value, out: &mut Vec<Hit>) {
