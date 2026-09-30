@@ -1,0 +1,25 @@
+id = "py-heranca-mro"
+language = "python"
+construct = "heranca"
+kind = "positive"
+description = "Classe que estende classe importada; método herdado chamado via self e resolvido pela MRO."
+relations = ["CALLS", "IMPORTS", "EXTENDS"]
+
+[[expect]]
+rel = "IMPORTS"
+from = "File:disk.py"
+to = "File:base.py"
+why = "disk.py:1 `from base import Storage`"
+construct = "import-entre-arquivos"
+
+[[expect]]
+rel = "EXTENDS"
+from = "Class:disk.py:DiskStorage@4"
+to = "Class:base.py:Storage@1"
+why = "disk.py:4 `class DiskStorage(Storage)`"
+
+[[expect]]
+rel = "CALLS"
+from = "Method:disk.py:flush@8"
+to = "Method:base.py:save@2"
+why = "disk.py:9 self.save(); DiskStorage não define save e herda Storage.save (base.py:2)"

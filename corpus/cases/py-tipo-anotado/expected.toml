@@ -1,0 +1,19 @@
+id = "py-tipo-anotado"
+language = "python"
+construct = "tipo-anotado"
+kind = "positive"
+description = "Receptor conhecido só pela anotação de tipo do parâmetro."
+relations = ["CALLS", "IMPORTS"]
+
+[[expect]]
+rel = "IMPORTS"
+from = "File:service.py"
+to = "File:repo.py"
+why = "service.py:1 `from repo import UserRepo`"
+construct = "import-entre-arquivos"
+
+[[expect]]
+rel = "CALLS"
+from = "Function:service.py:lookup@4"
+to = "Method:repo.py:find@2"
+why = "service.py:5 repo.find(key); repo: UserRepo (service.py:4), que define find em repo.py:2"

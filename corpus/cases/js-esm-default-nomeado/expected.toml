@@ -1,0 +1,25 @@
+id = "js-esm-default-nomeado"
+language = "javascript"
+construct = "import-entre-arquivos"
+kind = "positive"
+description = "Import ESM default e nomeado com extensão .js explícita."
+relations = ["CALLS", "IMPORTS"]
+
+[[expect]]
+rel = "IMPORTS"
+from = "File:report.js"
+to = "File:format.js"
+why = "report.js:1 importa de './format.js'"
+
+[[expect]]
+rel = "CALLS"
+from = "Function:report.js:line@3"
+to = "Function:format.js:formatMoney@1"
+why = "report.js:4 formatMoney, default export de format.js:1"
+construct = "import-default"
+
+[[expect]]
+rel = "CALLS"
+from = "Function:report.js:line@3"
+to = "Function:format.js:formatPercent@5"
+why = "report.js:4 formatPercent, export nomeado de format.js:5"

@@ -1,0 +1,25 @@
+id = "tsx-jsx-membro-namespace"
+language = "tsx"
+construct = "jsx-membro-namespace"
+kind = "positive"
+description = "Componente acessado como membro de namespace importado (<Icons.Star />)."
+relations = ["CALLS", "IMPORTS"]
+
+[[expect]]
+rel = "IMPORTS"
+from = "File:Rating.tsx"
+to = "File:icons.tsx"
+why = "Rating.tsx:1 `import * as Icons from './icons'`"
+construct = "import-entre-arquivos"
+
+[[expect]]
+rel = "CALLS"
+from = "Function:Rating.tsx:Rating@3"
+to = "Function:icons.tsx:Star@1"
+why = "Rating.tsx:4 <Icons.Star />; Star em icons.tsx:1"
+
+[[forbid]]
+rel = "CALLS"
+from = "Function:Rating.tsx:Rating@3"
+to = "Function:icons.tsx:Heart@5"
+why = "Heart nunca é usado em Rating.tsx"

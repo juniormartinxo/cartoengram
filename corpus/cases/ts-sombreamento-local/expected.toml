@@ -1,0 +1,18 @@
+id = "ts-sombreamento-local"
+language = "typescript"
+construct = "sombreamento"
+kind = "negative"
+description = "Função aninhada com o mesmo nome do import sombreia o import dentro da função."
+relations = ["CALLS"]
+
+[[expect]]
+rel = "CALLS"
+from = "Function:job.ts:run@3"
+to = "Function:job.ts:log@4"
+why = "job.ts:7 chama log; a declaração aninhada de job.ts:4 sombreia o import de job.ts:1"
+
+[[forbid]]
+rel = "CALLS"
+from = "Function:job.ts:run@3"
+to = "Function:log.ts:log@1"
+why = "o import de job.ts:1 está sombreado dentro de run"

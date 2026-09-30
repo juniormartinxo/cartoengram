@@ -1,0 +1,19 @@
+id = "js-jsx-em-js"
+language = "javascript"
+construct = "jsx-consumidor"
+kind = "positive"
+description = "JSX em arquivo .jsx: componente importado (sem extensão no specifier) renderizado por outro."
+relations = ["CALLS", "IMPORTS"]
+
+[[expect]]
+rel = "IMPORTS"
+from = "File:Header.jsx"
+to = "File:Badge.jsx"
+why = "Header.jsx:1 importa de './Badge', que resolve para Badge.jsx"
+construct = "import-entre-arquivos"
+
+[[expect]]
+rel = "CALLS"
+from = "Function:Header.jsx:Header@3"
+to = "Function:Badge.jsx:Badge@1"
+why = "Header.jsx:6 <Badge />; o consumidor é Header"

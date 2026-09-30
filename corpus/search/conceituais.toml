@@ -1,0 +1,77 @@
+# Dez consultas conceituais novas, com o conjunto relevante anotado lendo o
+# código do GitNexus no commit fixado, antes da primeira execução.
+# Critério da spec #1: pelo menos 9 com resultado relevante no top 5.
+set = "conceituais"
+repo = "gitnexus"
+mode = "lexical"
+top_k = 5
+conceptual = true
+origin = "corpus T01 (#2), anotado em 2026-09-29"
+
+[[query]]
+id = "c01"
+text = "limit how many requests a client can make to an http route"
+relevant = [{ file = "gitnexus/src/server/validation.ts", symbol = "createRouteLimiter" }]
+why = "gitnexus/src/server/validation.ts:151 cria o limitador por rota com express-rate-limit"
+
+[[query]]
+id = "c02"
+text = "acquire an exclusive lock file so two processes do not run at once"
+relevant = [{ file = "gitnexus/src/storage/file-lock.ts" }]
+why = "gitnexus/src/storage/file-lock.ts:37 acquireFileLock é a implementação do lock; o arquivo inteiro trata disso"
+
+[[query]]
+id = "c03"
+text = "cluster the code graph into communities"
+relevant = [
+  { file = "gitnexus/src/core/ingestion/community-processor.ts" },
+  { file = "gitnexus/src/core/ingestion/pipeline-phases/communities.ts" },
+  { file = "gitnexus/vendor/leiden/index.cjs" },
+  { file = "gitnexus-web/src/vendor/leiden/index.js" },
+]
+why = "detecção de comunidades: processador e fase do pipeline em gitnexus/src/core/ingestion, e o Leiden vendorizado"
+
+[[query]]
+id = "c04"
+text = "normalize the backend server address typed by the user"
+relevant = [{ file = "gitnexus-web/src/services/backend-client.ts", symbol = "normalizeServerUrl" }]
+why = "gitnexus-web/src/services/backend-client.ts:451"
+
+[[query]]
+id = "c05"
+text = "turn the server connection response into a graph for the UI"
+relevant = [{ file = "gitnexus-web/src/lib/apply-connect-result.ts" }]
+why = "gitnexus-web/src/lib/apply-connect-result.ts:35 buildGraphFromConnectResult monta o grafo a partir do ConnectResult"
+
+[[query]]
+id = "c06"
+text = "error raised when the worker pool fails to dispatch a job"
+relevant = [
+  { file = "gitnexus/src/core/ingestion/workers/worker-pool.ts", symbol = "WorkerPoolDispatchError" },
+  { file = "gitnexus/src/core/ingestion/workers/worker-pool.ts", symbol = "WorkerPoolInitializationError" },
+]
+why = "gitnexus/src/core/ingestion/workers/worker-pool.ts:321 WorkerPoolDispatchError e :357 sua subclasse de inicialização"
+
+[[query]]
+id = "c07"
+text = "reject clone directories outside the configured root"
+relevant = [{ file = "gitnexus/src/core/auto-sync/path-security.ts" }]
+why = "gitnexus/src/core/auto-sync/path-security.ts valida o clone root (resolveConfiguredCloneRoot em :81)"
+
+[[query]]
+id = "c08"
+text = "format the output of detect changes for the terminal"
+relevant = [{ file = "gitnexus/src/cli/detect-changes-format.ts" }]
+why = "gitnexus/src/cli/detect-changes-format.ts formata o resultado de detect-changes para a CLI"
+
+[[query]]
+id = "c09"
+text = "decide whether the graph should be skipped based on the url"
+relevant = [{ file = "gitnexus-web/src/lib/graph-load-decision.ts" }]
+why = "gitnexus-web/src/lib/graph-load-decision.ts (parseSkipGraphParam em :78) decide o carregamento do grafo"
+
+[[query]]
+id = "c10"
+text = "restore the previously selected repository from url parameters"
+relevant = [{ file = "gitnexus-web/src/App.tsx", symbol = "pickRestoreRepo" }]
+why = "gitnexus-web/src/App.tsx:46 pickRestoreRepo escolhe o repo a restaurar a partir de ?repo/?project"

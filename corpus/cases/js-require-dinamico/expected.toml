@@ -1,0 +1,22 @@
+id = "js-require-dinamico"
+language = "javascript"
+construct = "dinamico"
+kind = "inconclusive"
+description = "require com caminho calculado."
+relations = ["CALLS", "IMPORTS"]
+
+[limitation]
+kind = "dynamic"
+why = "require('./plugins/' + name) (loader.js:2) não tem alvo estático"
+
+[[forbid]]
+rel = "IMPORTS"
+from = "File:loader.js"
+to = "File:plugins/a.js"
+why = "o caminho de require (loader.js:2) é calculado a partir de name"
+
+[[forbid]]
+rel = "CALLS"
+from = "Function:loader.js:load@1"
+to = "Function:plugins/a.js:a@1"
+why = "plugin() (loader.js:3) depende do módulo carregado em tempo de execução"

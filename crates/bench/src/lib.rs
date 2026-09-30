@@ -7,6 +7,7 @@
 pub mod corpus;
 pub mod extract;
 pub mod measure;
+pub mod qualify;
 pub mod report;
 pub mod runner;
 
@@ -14,7 +15,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use anyhow::{Context, Result, bail};
-use clap::{Parser, ValueEnum};
+use clap::{Parser, Subcommand, ValueEnum};
 
 use corpus::Repo;
 use report::{BenchReport, RepoReport, RunResultLite, ToolRow};
@@ -41,9 +42,13 @@ impl Tool {
 #[derive(Debug, Parser)]
 #[command(
     name = "cartoengram-bench",
-    about = "Benchmark comparativo cartoengram vs GitNexus (tempo, RSS, tamanho de índice)"
+    about = "Benchmark comparativo cartoengram vs GitNexus (tempo, RSS, tamanho de índice)",
+    args_conflicts_with_subcommands = true
 )]
 pub struct Cli {
+    #[command(subcommand)]
+    pub command: Option<BenchCommand>,
+
     /// Subconjunto do corpus por nome, separado por vírgula (ex.: d3,zellij).
     /// Default: os 5 repos do corpus padrão.
     #[arg(long, value_delimiter = ',')]
@@ -73,6 +78,14 @@ pub struct Cli {
     /// Caminho/nome do binário gitnexus (default: resolvido do PATH).
     #[arg(long, default_value = "gitnexus")]
     pub gitnexus_bin: String,
+}
+
+/// Subcomandos. Sem subcomando, o binário mede tempo/RSS como sempre.
+#[derive(Debug, Subcommand)]
+pub enum BenchCommand {
+    /// Corpus de qualificação: relações esperadas verificadas no código,
+    /// busca e linha de base (ver corpus/README.md).
+    Corpus(qualify::CorpusArgs),
 }
 
 /// Extensões tratadas como "arquivo-fonte" para o contador contextual
@@ -259,6 +272,10 @@ pub fn run() -> Result<()> {
 }
 
 fn run_with(cli: &Cli) -> Result<()> {
+    if let Some(BenchCommand::Corpus(args)) = &cli.command {
+        return qualify::run(args);
+    }
+
     // --- 1. pré-checagem fail-fast (ANTES de qualquer corrida) ---
     if !runner::have_gnu_time() {
         bail!(

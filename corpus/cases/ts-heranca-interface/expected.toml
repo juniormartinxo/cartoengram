@@ -1,0 +1,31 @@
+id = "ts-heranca-interface"
+language = "typescript"
+construct = "heranca"
+kind = "positive"
+description = "Classe que estende classe e implementa interface importadas; método herdado chamado via this."
+relations = ["CALLS", "IMPORTS", "EXTENDS", "IMPLEMENTS"]
+
+[[expect]]
+rel = "IMPORTS"
+from = "File:square.ts"
+to = "File:types.ts"
+why = "square.ts:1 importa de './types'"
+construct = "import-entre-arquivos"
+
+[[expect]]
+rel = "EXTENDS"
+from = "Class:square.ts:Square@3"
+to = "Class:types.ts:Base@5"
+why = "square.ts:3 `extends Base`"
+
+[[expect]]
+rel = "IMPLEMENTS"
+from = "Class:square.ts:Square@3"
+to = "Interface:types.ts:Shape@1"
+why = "square.ts:3 `implements Shape`"
+
+[[expect]]
+rel = "CALLS"
+from = "Method:square.ts:summary@10"
+to = "Method:types.ts:describe@6"
+why = "square.ts:11 this.describe(); Square não define describe e herda Base.describe (types.ts:6)"

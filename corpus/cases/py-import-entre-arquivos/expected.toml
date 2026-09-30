@@ -1,0 +1,56 @@
+id = "py-import-entre-arquivos"
+language = "python"
+construct = "import-entre-arquivos"
+kind = "positive"
+description = "from-import com alias, import de módulo com acesso qualificado, import relativo de função e de submódulo com alias."
+relations = ["CALLS", "IMPORTS"]
+
+[[expect]]
+rel = "IMPORTS"
+from = "File:main.py"
+to = "File:pkg/util.py"
+why = "main.py:1 `from pkg.util import slugify as make_slug`"
+
+[[expect]]
+rel = "IMPORTS"
+from = "File:main.py"
+to = "File:pkg/views.py"
+why = "main.py:2 `import pkg.views`"
+
+[[expect]]
+rel = "IMPORTS"
+from = "File:pkg/views.py"
+to = "File:pkg/util.py"
+why = "pkg/views.py:1 `from .util import slugify` e :2 `from . import util as u` nomeiam o módulo pkg.util"
+
+[[expect]]
+rel = "CALLS"
+from = "Function:main.py:run@5"
+to = "Function:pkg/util.py:slugify@1"
+why = "main.py:6 chama make_slug, alias de pkg.util.slugify importado em main.py:1"
+
+[[expect]]
+rel = "CALLS"
+from = "Function:main.py:run@5"
+to = "Function:pkg/views.py:page_id@5"
+why = "main.py:6 chama pkg.views.page_id; pkg.views importado em main.py:2"
+construct = "import-de-modulo-qualificado"
+
+[[expect]]
+rel = "CALLS"
+from = "Function:pkg/views.py:page_id@5"
+to = "Function:pkg/util.py:slugify@1"
+why = "pkg/views.py:6 chama slugify, importado de .util em pkg/views.py:1"
+
+[[expect]]
+rel = "CALLS"
+from = "Function:pkg/views.py:banner@9"
+to = "Function:pkg/util.py:shout@5"
+why = "pkg/views.py:10 chama u.shout; u é o submódulo pkg.util (pkg/views.py:2)"
+construct = "import-de-submodulo"
+
+[[forbid]]
+rel = "IMPORTS"
+from = "File:pkg/views.py"
+to = "File:pkg/__init__.py"
+why = "pkg/__init__.py não define util nem slugify; os imports de pkg/views.py:1-2 nomeiam pkg.util"

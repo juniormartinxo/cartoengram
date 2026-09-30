@@ -1,0 +1,12 @@
+id = "rs-caminho-qualificado"
+language = "rust"
+construct = "caminho-qualificado"
+kind = "positive"
+description = "Chamada por caminho totalmente qualificado, sem `use`."
+relations = ["CALLS"]
+
+[[expect]]
+rel = "CALLS"
+from = "Function:src/lib.rs:total@3"
+to = "Function:src/math.rs:add@1"
+why = "src/lib.rs:4 crate::math::add(a, b); math declarado em src/lib.rs:1"

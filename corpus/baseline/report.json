@@ -1,0 +1,3923 @@
+{
+  "date": "2026-09-29",
+  "scope": "all",
+  "cartoengram_version": "cartoengram 0.1.0",
+  "gitnexus_version": "1.6.8",
+  "corpus_commit": "7e8a68498ba3512451499096291ffa2fa7402eaa",
+  "repos": [
+    {
+      "name": "gitnexus",
+      "commit": "06ce60beb67494cac7801c0bdf97a4e9a4b65862",
+      "source": "/home/junior/apps/community/GitNexus",
+      "analysis": "ok",
+      "gitnexus": "ok"
+    },
+    {
+      "name": "cartoengram",
+      "commit": "1ac4ce060668edbd46d3beb44745c1cc6da57cd4",
+      "source": ".",
+      "analysis": "ok",
+      "gitnexus": "ok"
+    }
+  ],
+  "cases": [
+    {
+      "id": "js-chamada-local",
+      "language": "javascript",
+      "construct": "chamada-local",
+      "support": "supported",
+      "kind": "positive",
+      "relations": [
+        "CALLS"
+      ],
+      "expected": 5,
+      "outcome": {
+        "exact": [
+          {
+            "rel": "CALLS",
+            "from": "Method:queue.js:push@10",
+            "to": "Method:queue.js:size@15"
+          },
+          {
+            "rel": "CALLS",
+            "from": "Method:queue.js:size@15",
+            "to": "Function:queue.js:clamp@1"
+          }
+        ],
+        "granularity": [
+          [
+            {
+              "rel": "CALLS",
+              "from": "Function:queue.js:fill@20",
+              "to": "Class:queue.js:Queue@5"
+            },
+            {
+              "rel": "CALLS",
+              "from": "Function:queue.js:fill@20",
+              "to": "Constructor:queue.js:constructor@6"
+            }
+          ]
+        ],
+        "missing": [
+          {
+            "rel": "CALLS",
+            "from": "Function:queue.js:fill@20",
+            "to": "Method:queue.js:push@10"
+          },
+          {
+            "rel": "CALLS",
+            "from": "Function:queue.js:fill@20",
+            "to": "Method:queue.js:size@15"
+          }
+        ],
+        "unexpected": [
+          {
+            "rel": "CALLS",
+            "from": "Method:queue.js:push@10",
+            "to": "Method:queue.js:push@10"
+          }
+        ],
+        "forbidden_hits": []
+      },
+      "limitation_signal": null,
+      "gitnexus": {
+        "exact": [
+          {
+            "rel": "CALLS",
+            "from": "Function:queue.js:fill@20",
+            "to": "Class:queue.js:Queue@5"
+          },
+          {
+            "rel": "CALLS",
+            "from": "Function:queue.js:fill@20",
+            "to": "Method:queue.js:push@10"
+          },
+          {
+            "rel": "CALLS",
+            "from": "Function:queue.js:fill@20",
+            "to": "Method:queue.js:size@15"
+          },
+          {
+            "rel": "CALLS",
+            "from": "Method:queue.js:push@10",
+            "to": "Method:queue.js:size@15"
+          },
+          {
+            "rel": "CALLS",
+            "from": "Method:queue.js:size@15",
+            "to": "Function:queue.js:clamp@1"
+          }
+        ],
+        "granularity": [],
+        "missing": [],
+        "unexpected": [
+          {
+            "rel": "CALLS",
+            "from": "Method:queue.js:push@10",
+            "to": "Method:queue.js:push@10"
+          }
+        ],
+        "forbidden_hits": []
+      }
+    },
+    {
+      "id": "js-commonjs-require",
+      "language": "javascript",
+      "construct": "commonjs-require",
+      "support": "unsupported",
+      "kind": "positive",
+      "relations": [
+        "CALLS",
+        "IMPORTS"
+      ],
+      "expected": 2,
+      "outcome": {
+        "exact": [
+          {
+            "rel": "CALLS",
+            "from": "Function:main.js:run@3",
+            "to": "Function:util.js:double@1"
+          }
+        ],
+        "granularity": [],
+        "missing": [
+          {
+            "rel": "IMPORTS",
+            "from": "File:main.js",
+            "to": "File:util.js"
+          }
+        ],
+        "unexpected": [],
+        "forbidden_hits": []
+      },
+      "limitation_signal": null,
+      "gitnexus": {
+        "exact": [
+          {
+            "rel": "CALLS",
+            "from": "Function:main.js:run@3",
+            "to": "Function:util.js:double@1"
+          },
+          {
+            "rel": "IMPORTS",
+            "from": "File:main.js",
+            "to": "File:util.js"
+          }
+        ],
+        "granularity": [],
+        "missing": [],
+        "unexpected": [],
+        "forbidden_hits": []
+      }
+    },
+    {
+      "id": "js-esm-default-nomeado",
+      "language": "javascript",
+      "construct": "import-entre-arquivos",
+      "support": "limited",
+      "kind": "positive",
+      "relations": [
+        "CALLS",
+        "IMPORTS"
+      ],
+      "expected": 3,
+      "outcome": {
+        "exact": [
+          {
+            "rel": "CALLS",
+            "from": "Function:report.js:line@3",
+            "to": "Function:format.js:formatMoney@1"
+          },
+          {
+            "rel": "CALLS",
+            "from": "Function:report.js:line@3",
+            "to": "Function:format.js:formatPercent@5"
+          },
+          {
+            "rel": "IMPORTS",
+            "from": "File:report.js",
+            "to": "File:format.js"
+          }
+        ],
+        "granularity": [],
+        "missing": [],
+        "unexpected": [],
+        "forbidden_hits": []
+      },
+      "limitation_signal": null,
+      "gitnexus": {
+        "exact": [
+          {
+            "rel": "CALLS",
+            "from": "Function:report.js:line@3",
+            "to": "Function:format.js:formatMoney@1"
+          },
+          {
+            "rel": "CALLS",
+            "from": "Function:report.js:line@3",
+            "to": "Function:format.js:formatPercent@5"
+          },
+          {
+            "rel": "IMPORTS",
+            "from": "File:report.js",
+            "to": "File:format.js"
+          }
+        ],
+        "granularity": [],
+        "missing": [],
+        "unexpected": [],
+        "forbidden_hits": []
+      }
+    },
+    {
+      "id": "js-heranca-super",
+      "language": "javascript",
+      "construct": "heranca",
+      "support": "supported",
+      "kind": "positive",
+      "relations": [
+        "CALLS",
+        "IMPORTS",
+        "EXTENDS"
+      ],
+      "expected": 3,
+      "outcome": {
+        "exact": [
+          {
+            "rel": "IMPORTS",
+            "from": "File:dog.js",
+            "to": "File:animal.js"
+          }
+        ],
+        "granularity": [],
+        "missing": [
+          {
+            "rel": "CALLS",
+            "from": "Method:dog.js:speak@4",
+            "to": "Method:animal.js:speak@2"
+          },
+          {
+            "rel": "EXTENDS",
+            "from": "Class:dog.js:Dog@3",
+            "to": "Class:animal.js:Animal@1"
+          }
+        ],
+        "unexpected": [
+          {
+            "rel": "CALLS",
+            "from": "Method:dog.js:speak@4",
+            "to": "Method:dog.js:speak@4"
+          }
+        ],
+        "forbidden_hits": []
+      },
+      "limitation_signal": null,
+      "gitnexus": {
+        "exact": [
+          {
+            "rel": "CALLS",
+            "from": "Method:dog.js:speak@4",
+            "to": "Method:animal.js:speak@2"
+          },
+          {
+            "rel": "EXTENDS",
+            "from": "Class:dog.js:Dog@3",
+            "to": "Class:animal.js:Animal@1"
+          },
+          {
+            "rel": "IMPORTS",
+            "from": "File:dog.js",
+            "to": "File:animal.js"
+          }
+        ],
+        "granularity": [],
+        "missing": [],
+        "unexpected": [],
+        "forbidden_hits": []
+      }
+    },
+    {
+      "id": "js-jsx-em-js",
+      "language": "javascript",
+      "construct": "jsx-consumidor",
+      "support": "supported",
+      "kind": "positive",
+      "relations": [
+        "CALLS",
+        "IMPORTS"
+      ],
+      "expected": 2,
+      "outcome": {
+        "exact": [
+          {
+            "rel": "CALLS",
+            "from": "Function:Header.jsx:Header@3",
+            "to": "Function:Badge.jsx:Badge@1"
+          }
+        ],
+        "granularity": [],
+        "missing": [
+          {
+            "rel": "IMPORTS",
+            "from": "File:Header.jsx",
+            "to": "File:Badge.jsx"
+          }
+        ],
+        "unexpected": [],
+        "forbidden_hits": []
+      },
+      "limitation_signal": null,
+      "gitnexus": {
+        "exact": [
+          {
+            "rel": "CALLS",
+            "from": "Function:Header.jsx:Header@3",
+            "to": "Function:Badge.jsx:Badge@1"
+          },
+          {
+            "rel": "IMPORTS",
+            "from": "File:Header.jsx",
+            "to": "File:Badge.jsx"
+          }
+        ],
+        "granularity": [],
+        "missing": [],
+        "unexpected": [],
+        "forbidden_hits": []
+      }
+    },
+    {
+      "id": "js-parametro-sombreia-import",
+      "language": "javascript",
+      "construct": "sombreamento",
+      "support": "unsupported",
+      "kind": "negative",
+      "relations": [
+        "CALLS"
+      ],
+      "expected": 0,
+      "outcome": {
+        "exact": [],
+        "granularity": [],
+        "missing": [],
+        "unexpected": [
+          {
+            "rel": "CALLS",
+            "from": "Function:task.js:withTransport@3",
+            "to": "Function:notify.js:send@1"
+          }
+        ],
+        "forbidden_hits": [
+          {
+            "rel": "CALLS",
+            "from": "Function:task.js:withTransport@3",
+            "to": "Function:notify.js:send@1"
+          }
+        ]
+      },
+      "limitation_signal": null,
+      "gitnexus": {
+        "exact": [],
+        "granularity": [],
+        "missing": [],
+        "unexpected": [
+          {
+            "rel": "CALLS",
+            "from": "Function:task.js:withTransport@3",
+            "to": "Function:notify.js:send@1"
+          }
+        ],
+        "forbidden_hits": [
+          {
+            "rel": "CALLS",
+            "from": "Function:task.js:withTransport@3",
+            "to": "Function:notify.js:send@1"
+          }
+        ]
+      }
+    },
+    {
+      "id": "js-require-dinamico",
+      "language": "javascript",
+      "construct": "dinamico",
+      "support": "limited",
+      "kind": "inconclusive",
+      "relations": [
+        "CALLS",
+        "IMPORTS"
+      ],
+      "expected": 0,
+      "outcome": {
+        "exact": [],
+        "granularity": [],
+        "missing": [],
+        "unexpected": [],
+        "forbidden_hits": []
+      },
+      "limitation_signal": "indisponível: o produto ainda não indica limitação por consulta (CRT-9)",
+      "gitnexus": {
+        "exact": [],
+        "granularity": [],
+        "missing": [],
+        "unexpected": [],
+        "forbidden_hits": []
+      }
+    },
+    {
+      "id": "py-chamada-local",
+      "language": "python",
+      "construct": "chamada-local",
+      "support": "supported",
+      "kind": "positive",
+      "relations": [
+        "CALLS"
+      ],
+      "expected": 4,
+      "outcome": {
+        "exact": [
+          {
+            "rel": "CALLS",
+            "from": "Function:app.py:build@16",
+            "to": "Class:app.py:Report@5"
+          },
+          {
+            "rel": "CALLS",
+            "from": "Method:app.py:__init__@6",
+            "to": "Function:app.py:normalize@1"
+          },
+          {
+            "rel": "CALLS",
+            "from": "Method:app.py:render@9",
+            "to": "Method:app.py:header@12"
+          }
+        ],
+        "granularity": [],
+        "missing": [
+          {
+            "rel": "CALLS",
+            "from": "Function:app.py:build@16",
+            "to": "Method:app.py:render@9"
+          }
+        ],
+        "unexpected": [],
+        "forbidden_hits": []
+      },
+      "limitation_signal": null,
+      "gitnexus": {
+        "exact": [
+          {
+            "rel": "CALLS",
+            "from": "Function:app.py:build@16",
+            "to": "Method:app.py:render@9"
+          },
+          {
+            "rel": "CALLS",
+            "from": "Method:app.py:__init__@6",
+            "to": "Function:app.py:normalize@1"
+          },
+          {
+            "rel": "CALLS",
+            "from": "Method:app.py:render@9",
+            "to": "Method:app.py:header@12"
+          }
+        ],
+        "granularity": [],
+        "missing": [
+          {
+            "rel": "CALLS",
+            "from": "Function:app.py:build@16",
+            "to": "Class:app.py:Report@5"
+          }
+        ],
+        "unexpected": [],
+        "forbidden_hits": []
+      }
+    },
+    {
+      "id": "py-duck-typing",
+      "language": "python",
+      "construct": "alvo-ambiguo",
+      "support": "limited",
+      "kind": "inconclusive",
+      "relations": [
+        "CALLS"
+      ],
+      "expected": 0,
+      "outcome": {
+        "exact": [],
+        "granularity": [],
+        "missing": [],
+        "unexpected": [],
+        "forbidden_hits": []
+      },
+      "limitation_signal": "indisponível: o produto ainda não indica limitação por consulta (CRT-9)",
+      "gitnexus": {
+        "exact": [],
+        "granularity": [],
+        "missing": [],
+        "unexpected": [],
+        "forbidden_hits": []
+      }
+    },
+    {
+      "id": "py-getattr-dinamico",
+      "language": "python",
+      "construct": "dinamico",
+      "support": "limited",
+      "kind": "inconclusive",
+      "relations": [
+        "CALLS"
+      ],
+      "expected": 1,
+      "outcome": {
+        "exact": [
+          {
+            "rel": "CALLS",
+            "from": "Function:handlers.py:dispatch@9",
+            "to": "Class:handlers.py:Handlers@1"
+          }
+        ],
+        "granularity": [],
+        "missing": [],
+        "unexpected": [],
+        "forbidden_hits": []
+      },
+      "limitation_signal": "indisponível: o produto ainda não indica limitação por consulta (CRT-9)",
+      "gitnexus": {
+        "exact": [],
+        "granularity": [],
+        "missing": [
+          {
+            "rel": "CALLS",
+            "from": "Function:handlers.py:dispatch@9",
+            "to": "Class:handlers.py:Handlers@1"
+          }
+        ],
+        "unexpected": [],
+        "forbidden_hits": []
+      }
+    },
+    {
+      "id": "py-heranca-mro",
+      "language": "python",
+      "construct": "heranca",
+      "support": "supported",
+      "kind": "positive",
+      "relations": [
+        "CALLS",
+        "IMPORTS",
+        "EXTENDS"
+      ],
+      "expected": 3,
+      "outcome": {
+        "exact": [
+          {
+            "rel": "CALLS",
+            "from": "Method:disk.py:flush@8",
+            "to": "Method:base.py:save@2"
+          },
+          {
+            "rel": "EXTENDS",
+            "from": "Class:disk.py:DiskStorage@4",
+            "to": "Class:base.py:Storage@1"
+          },
+          {
+            "rel": "IMPORTS",
+            "from": "File:disk.py",
+            "to": "File:base.py"
+          }
+        ],
+        "granularity": [],
+        "missing": [],
+        "unexpected": [],
+        "forbidden_hits": []
+      },
+      "limitation_signal": null,
+      "gitnexus": {
+        "exact": [
+          {
+            "rel": "CALLS",
+            "from": "Method:disk.py:flush@8",
+            "to": "Method:base.py:save@2"
+          },
+          {
+            "rel": "EXTENDS",
+            "from": "Class:disk.py:DiskStorage@4",
+            "to": "Class:base.py:Storage@1"
+          },
+          {
+            "rel": "IMPORTS",
+            "from": "File:disk.py",
+            "to": "File:base.py"
+          }
+        ],
+        "granularity": [],
+        "missing": [],
+        "unexpected": [],
+        "forbidden_hits": []
+      }
+    },
+    {
+      "id": "py-homonimo-nao-importado",
+      "language": "python",
+      "construct": "homonimo",
+      "support": "supported",
+      "kind": "negative",
+      "relations": [
+        "CALLS"
+      ],
+      "expected": 1,
+      "outcome": {
+        "exact": [
+          {
+            "rel": "CALLS",
+            "from": "Function:c.py:read_config@4",
+            "to": "Function:a.py:load@1"
+          }
+        ],
+        "granularity": [],
+        "missing": [],
+        "unexpected": [],
+        "forbidden_hits": []
+      },
+      "limitation_signal": null,
+      "gitnexus": {
+        "exact": [
+          {
+            "rel": "CALLS",
+            "from": "Function:c.py:read_config@4",
+            "to": "Function:a.py:load@1"
+          }
+        ],
+        "granularity": [],
+        "missing": [],
+        "unexpected": [],
+        "forbidden_hits": []
+      }
+    },
+    {
+      "id": "py-import-entre-arquivos",
+      "language": "python",
+      "construct": "import-entre-arquivos",
+      "support": "supported",
+      "kind": "positive",
+      "relations": [
+        "CALLS",
+        "IMPORTS"
+      ],
+      "expected": 7,
+      "outcome": {
+        "exact": [
+          {
+            "rel": "CALLS",
+            "from": "Function:main.py:run@5",
+            "to": "Function:pkg/util.py:slugify@1"
+          },
+          {
+            "rel": "CALLS",
+            "from": "Function:main.py:run@5",
+            "to": "Function:pkg/views.py:page_id@5"
+          },
+          {
+            "rel": "CALLS",
+            "from": "Function:pkg/views.py:page_id@5",
+            "to": "Function:pkg/util.py:slugify@1"
+          },
+          {
+            "rel": "IMPORTS",
+            "from": "File:main.py",
+            "to": "File:pkg/util.py"
+          },
+          {
+            "rel": "IMPORTS",
+            "from": "File:main.py",
+            "to": "File:pkg/views.py"
+          },
+          {
+            "rel": "IMPORTS",
+            "from": "File:pkg/views.py",
+            "to": "File:pkg/util.py"
+          }
+        ],
+        "granularity": [],
+        "missing": [
+          {
+            "rel": "CALLS",
+            "from": "Function:pkg/views.py:banner@9",
+            "to": "Function:pkg/util.py:shout@5"
+          }
+        ],
+        "unexpected": [
+          {
+            "rel": "IMPORTS",
+            "from": "File:pkg/views.py",
+            "to": "File:pkg/__init__.py"
+          }
+        ],
+        "forbidden_hits": [
+          {
+            "rel": "IMPORTS",
+            "from": "File:pkg/views.py",
+            "to": "File:pkg/__init__.py"
+          }
+        ]
+      },
+      "limitation_signal": null,
+      "gitnexus": {
+        "exact": [
+          {
+            "rel": "CALLS",
+            "from": "Function:main.py:run@5",
+            "to": "Function:pkg/util.py:slugify@1"
+          },
+          {
+            "rel": "CALLS",
+            "from": "Function:pkg/views.py:page_id@5",
+            "to": "Function:pkg/util.py:slugify@1"
+          },
+          {
+            "rel": "IMPORTS",
+            "from": "File:main.py",
+            "to": "File:pkg/util.py"
+          },
+          {
+            "rel": "IMPORTS",
+            "from": "File:main.py",
+            "to": "File:pkg/views.py"
+          },
+          {
+            "rel": "IMPORTS",
+            "from": "File:pkg/views.py",
+            "to": "File:pkg/util.py"
+          }
+        ],
+        "granularity": [],
+        "missing": [
+          {
+            "rel": "CALLS",
+            "from": "Function:main.py:run@5",
+            "to": "Function:pkg/views.py:page_id@5"
+          },
+          {
+            "rel": "CALLS",
+            "from": "Function:pkg/views.py:banner@9",
+            "to": "Function:pkg/util.py:shout@5"
+          }
+        ],
+        "unexpected": [],
+        "forbidden_hits": []
+      }
+    },
+    {
+      "id": "py-receptor-atribuicao",
+      "language": "python",
+      "construct": "receptor-por-atribuicao",
+      "support": "unsupported",
+      "kind": "positive",
+      "relations": [
+        "CALLS",
+        "IMPORTS"
+      ],
+      "expected": 5,
+      "outcome": {
+        "exact": [
+          {
+            "rel": "CALLS",
+            "from": "Function:billing.py:invoice_total@4",
+            "to": "Class:models.py:Invoice@1"
+          },
+          {
+            "rel": "CALLS",
+            "from": "Function:billing.py:receipt_total@9",
+            "to": "Class:models.py:Receipt@6"
+          },
+          {
+            "rel": "IMPORTS",
+            "from": "File:billing.py",
+            "to": "File:models.py"
+          }
+        ],
+        "granularity": [],
+        "missing": [
+          {
+            "rel": "CALLS",
+            "from": "Function:billing.py:invoice_total@4",
+            "to": "Method:models.py:total@2"
+          },
+          {
+            "rel": "CALLS",
+            "from": "Function:billing.py:receipt_total@9",
+            "to": "Method:models.py:total@7"
+          }
+        ],
+        "unexpected": [],
+        "forbidden_hits": []
+      },
+      "limitation_signal": null,
+      "gitnexus": {
+        "exact": [
+          {
+            "rel": "CALLS",
+            "from": "Function:billing.py:invoice_total@4",
+            "to": "Method:models.py:total@2"
+          },
+          {
+            "rel": "CALLS",
+            "from": "Function:billing.py:receipt_total@9",
+            "to": "Method:models.py:total@7"
+          },
+          {
+            "rel": "IMPORTS",
+            "from": "File:billing.py",
+            "to": "File:models.py"
+          }
+        ],
+        "granularity": [],
+        "missing": [
+          {
+            "rel": "CALLS",
+            "from": "Function:billing.py:invoice_total@4",
+            "to": "Class:models.py:Invoice@1"
+          },
+          {
+            "rel": "CALLS",
+            "from": "Function:billing.py:receipt_total@9",
+            "to": "Class:models.py:Receipt@6"
+          }
+        ],
+        "unexpected": [],
+        "forbidden_hits": []
+      }
+    },
+    {
+      "id": "py-sombreamento-import",
+      "language": "python",
+      "construct": "sombreamento",
+      "support": "supported",
+      "kind": "negative",
+      "relations": [
+        "CALLS"
+      ],
+      "expected": 1,
+      "outcome": {
+        "exact": [
+          {
+            "rel": "CALLS",
+            "from": "Function:app.py:greet@8",
+            "to": "Function:app.py:format_name@4"
+          }
+        ],
+        "granularity": [],
+        "missing": [],
+        "unexpected": [],
+        "forbidden_hits": []
+      },
+      "limitation_signal": null,
+      "gitnexus": {
+        "exact": [
+          {
+            "rel": "CALLS",
+            "from": "Function:app.py:greet@8",
+            "to": "Function:app.py:format_name@4"
+          }
+        ],
+        "granularity": [],
+        "missing": [],
+        "unexpected": [],
+        "forbidden_hits": []
+      }
+    },
+    {
+      "id": "py-tipo-anotado",
+      "language": "python",
+      "construct": "tipo-anotado",
+      "support": "unsupported",
+      "kind": "positive",
+      "relations": [
+        "CALLS",
+        "IMPORTS"
+      ],
+      "expected": 2,
+      "outcome": {
+        "exact": [
+          {
+            "rel": "IMPORTS",
+            "from": "File:service.py",
+            "to": "File:repo.py"
+          }
+        ],
+        "granularity": [],
+        "missing": [
+          {
+            "rel": "CALLS",
+            "from": "Function:service.py:lookup@4",
+            "to": "Method:repo.py:find@2"
+          }
+        ],
+        "unexpected": [],
+        "forbidden_hits": []
+      },
+      "limitation_signal": null,
+      "gitnexus": {
+        "exact": [
+          {
+            "rel": "CALLS",
+            "from": "Function:service.py:lookup@4",
+            "to": "Method:repo.py:find@2"
+          },
+          {
+            "rel": "IMPORTS",
+            "from": "File:service.py",
+            "to": "File:repo.py"
+          }
+        ],
+        "granularity": [],
+        "missing": [],
+        "unexpected": [],
+        "forbidden_hits": []
+      }
+    },
+    {
+      "id": "rs-caminho-qualificado",
+      "language": "rust",
+      "construct": "caminho-qualificado",
+      "support": "unsupported",
+      "kind": "positive",
+      "relations": [
+        "CALLS"
+      ],
+      "expected": 1,
+      "outcome": {
+        "exact": [],
+        "granularity": [],
+        "missing": [
+          {
+            "rel": "CALLS",
+            "from": "Function:src/lib.rs:total@3",
+            "to": "Function:src/math.rs:add@1"
+          }
+        ],
+        "unexpected": [],
+        "forbidden_hits": []
+      },
+      "limitation_signal": null,
+      "gitnexus": {
+        "exact": [
+          {
+            "rel": "CALLS",
+            "from": "Function:src/lib.rs:total@3",
+            "to": "Function:src/math.rs:add@1"
+          }
+        ],
+        "granularity": [],
+        "missing": [],
+        "unexpected": [],
+        "forbidden_hits": []
+      }
+    },
+    {
+      "id": "rs-chamada-local",
+      "language": "rust",
+      "construct": "chamada-local",
+      "support": "supported",
+      "kind": "positive",
+      "relations": [
+        "CALLS"
+      ],
+      "expected": 5,
+      "outcome": {
+        "exact": [
+          {
+            "rel": "CALLS",
+            "from": "Function:src/lib.rs:count_twice@24",
+            "to": "Method:src/lib.rs:new@6"
+          },
+          {
+            "rel": "CALLS",
+            "from": "Method:src/lib.rs:bump@10",
+            "to": "Function:src/lib.rs:step@20"
+          },
+          {
+            "rel": "CALLS",
+            "from": "Method:src/lib.rs:bump@10",
+            "to": "Method:src/lib.rs:current@15"
+          },
+          {
+            "rel": "CALLS",
+            "from": "Method:src/lib.rs:new@6",
+            "to": "Struct:src/lib.rs:Counter@1"
+          }
+        ],
+        "granularity": [],
+        "missing": [
+          {
+            "rel": "CALLS",
+            "from": "Function:src/lib.rs:count_twice@24",
+            "to": "Method:src/lib.rs:bump@10"
+          }
+        ],
+        "unexpected": [],
+        "forbidden_hits": []
+      },
+      "limitation_signal": null,
+      "gitnexus": {
+        "exact": [],
+        "granularity": [
+          [
+            {
+              "rel": "CALLS",
+              "from": "Function:src/lib.rs:count_twice@24",
+              "to": "Method:src/lib.rs:bump@10"
+            },
+            {
+              "rel": "CALLS",
+              "from": "Function:src/lib.rs:count_twice@24",
+              "to": "Function:src/lib.rs:bump@10"
+            }
+          ],
+          [
+            {
+              "rel": "CALLS",
+              "from": "Function:src/lib.rs:count_twice@24",
+              "to": "Method:src/lib.rs:new@6"
+            },
+            {
+              "rel": "CALLS",
+              "from": "Function:src/lib.rs:count_twice@24",
+              "to": "Function:src/lib.rs:new@6"
+            }
+          ],
+          [
+            {
+              "rel": "CALLS",
+              "from": "Method:src/lib.rs:bump@10",
+              "to": "Function:src/lib.rs:step@20"
+            },
+            {
+              "rel": "CALLS",
+              "from": "Function:src/lib.rs:bump@10",
+              "to": "Function:src/lib.rs:step@20"
+            }
+          ],
+          [
+            {
+              "rel": "CALLS",
+              "from": "Method:src/lib.rs:bump@10",
+              "to": "Method:src/lib.rs:current@15"
+            },
+            {
+              "rel": "CALLS",
+              "from": "Function:src/lib.rs:bump@10",
+              "to": "Function:src/lib.rs:current@15"
+            }
+          ],
+          [
+            {
+              "rel": "CALLS",
+              "from": "Method:src/lib.rs:new@6",
+              "to": "Struct:src/lib.rs:Counter@1"
+            },
+            {
+              "rel": "CALLS",
+              "from": "Function:src/lib.rs:new@6",
+              "to": "Struct:src/lib.rs:Counter@1"
+            }
+          ]
+        ],
+        "missing": [],
+        "unexpected": [],
+        "forbidden_hits": []
+      }
+    },
+    {
+      "id": "rs-homonimo-modulos",
+      "language": "rust",
+      "construct": "homonimo",
+      "support": "limited",
+      "kind": "negative",
+      "relations": [
+        "CALLS",
+        "IMPORTS"
+      ],
+      "expected": 2,
+      "outcome": {
+        "exact": [],
+        "granularity": [],
+        "missing": [
+          {
+            "rel": "CALLS",
+            "from": "Function:src/lib.rs:run@6",
+            "to": "Function:src/fast.rs:compute@1"
+          },
+          {
+            "rel": "IMPORTS",
+            "from": "File:src/lib.rs",
+            "to": "File:src/fast.rs"
+          }
+        ],
+        "unexpected": [],
+        "forbidden_hits": []
+      },
+      "limitation_signal": null,
+      "gitnexus": {
+        "exact": [
+          {
+            "rel": "CALLS",
+            "from": "Function:src/lib.rs:run@6",
+            "to": "Function:src/fast.rs:compute@1"
+          },
+          {
+            "rel": "IMPORTS",
+            "from": "File:src/lib.rs",
+            "to": "File:src/fast.rs"
+          }
+        ],
+        "granularity": [],
+        "missing": [],
+        "unexpected": [],
+        "forbidden_hits": []
+      }
+    },
+    {
+      "id": "rs-ponteiro-funcao",
+      "language": "rust",
+      "construct": "alvo-ambiguo",
+      "support": "limited",
+      "kind": "inconclusive",
+      "relations": [
+        "CALLS"
+      ],
+      "expected": 0,
+      "outcome": {
+        "exact": [],
+        "granularity": [],
+        "missing": [],
+        "unexpected": [],
+        "forbidden_hits": []
+      },
+      "limitation_signal": "indisponível: o produto ainda não indica limitação por consulta (CRT-9)",
+      "gitnexus": {
+        "exact": [],
+        "granularity": [],
+        "missing": [],
+        "unexpected": [],
+        "forbidden_hits": []
+      }
+    },
+    {
+      "id": "rs-pub-use-reexport",
+      "language": "rust",
+      "construct": "reexport",
+      "support": "unsupported",
+      "kind": "positive",
+      "relations": [
+        "CALLS",
+        "IMPORTS"
+      ],
+      "expected": 6,
+      "outcome": {
+        "exact": [
+          {
+            "rel": "CALLS",
+            "from": "Function:src/app.rs:encode_one@3",
+            "to": "Function:src/inner.rs:encode@1"
+          },
+          {
+            "rel": "CALLS",
+            "from": "Function:src/bin/tool.rs:main@3",
+            "to": "Function:src/inner.rs:encode@1"
+          },
+          {
+            "rel": "CALLS",
+            "from": "Function:src/lib.rs:encode_all@6",
+            "to": "Function:src/inner.rs:encode@1"
+          }
+        ],
+        "granularity": [],
+        "missing": [
+          {
+            "rel": "IMPORTS",
+            "from": "File:src/app.rs",
+            "to": "File:src/lib.rs"
+          },
+          {
+            "rel": "IMPORTS",
+            "from": "File:src/bin/tool.rs",
+            "to": "File:src/lib.rs"
+          },
+          {
+            "rel": "IMPORTS",
+            "from": "File:src/lib.rs",
+            "to": "File:src/inner.rs"
+          }
+        ],
+        "unexpected": [],
+        "forbidden_hits": []
+      },
+      "limitation_signal": null,
+      "gitnexus": {
+        "exact": [
+          {
+            "rel": "CALLS",
+            "from": "Function:src/app.rs:encode_one@3",
+            "to": "Function:src/inner.rs:encode@1"
+          },
+          {
+            "rel": "CALLS",
+            "from": "Function:src/lib.rs:encode_all@6",
+            "to": "Function:src/inner.rs:encode@1"
+          },
+          {
+            "rel": "IMPORTS",
+            "from": "File:src/lib.rs",
+            "to": "File:src/inner.rs"
+          }
+        ],
+        "granularity": [],
+        "missing": [
+          {
+            "rel": "CALLS",
+            "from": "Function:src/bin/tool.rs:main@3",
+            "to": "Function:src/inner.rs:encode@1"
+          },
+          {
+            "rel": "IMPORTS",
+            "from": "File:src/app.rs",
+            "to": "File:src/lib.rs"
+          },
+          {
+            "rel": "IMPORTS",
+            "from": "File:src/bin/tool.rs",
+            "to": "File:src/lib.rs"
+          }
+        ],
+        "unexpected": [],
+        "forbidden_hits": []
+      }
+    },
+    {
+      "id": "rs-trait-impl",
+      "language": "rust",
+      "construct": "trait-impl",
+      "support": "supported",
+      "kind": "positive",
+      "relations": [
+        "IMPLEMENTS"
+      ],
+      "expected": 1,
+      "outcome": {
+        "exact": [
+          {
+            "rel": "IMPLEMENTS",
+            "from": "Struct:src/lib.rs:Page@5",
+            "to": "Trait:src/lib.rs:Render@1"
+          }
+        ],
+        "granularity": [],
+        "missing": [],
+        "unexpected": [],
+        "forbidden_hits": []
+      },
+      "limitation_signal": null,
+      "gitnexus": {
+        "exact": [
+          {
+            "rel": "IMPLEMENTS",
+            "from": "Struct:src/lib.rs:Page@5",
+            "to": "Trait:src/lib.rs:Render@1"
+          }
+        ],
+        "granularity": [],
+        "missing": [],
+        "unexpected": [],
+        "forbidden_hits": []
+      }
+    },
+    {
+      "id": "rs-use-entre-modulos",
+      "language": "rust",
+      "construct": "use-entre-modulos",
+      "support": "limited",
+      "kind": "positive",
+      "relations": [
+        "CALLS",
+        "IMPORTS"
+      ],
+      "expected": 4,
+      "outcome": {
+        "exact": [
+          {
+            "rel": "CALLS",
+            "from": "Function:src/lib.rs:clean@7",
+            "to": "Function:src/text.rs:shout@1"
+          },
+          {
+            "rel": "CALLS",
+            "from": "Function:src/lib.rs:clean@7",
+            "to": "Function:src/util.rs:trim_all@1"
+          }
+        ],
+        "granularity": [],
+        "missing": [
+          {
+            "rel": "IMPORTS",
+            "from": "File:src/lib.rs",
+            "to": "File:src/text.rs"
+          },
+          {
+            "rel": "IMPORTS",
+            "from": "File:src/lib.rs",
+            "to": "File:src/util.rs"
+          }
+        ],
+        "unexpected": [],
+        "forbidden_hits": []
+      },
+      "limitation_signal": null,
+      "gitnexus": {
+        "exact": [
+          {
+            "rel": "CALLS",
+            "from": "Function:src/lib.rs:clean@7",
+            "to": "Function:src/text.rs:shout@1"
+          },
+          {
+            "rel": "CALLS",
+            "from": "Function:src/lib.rs:clean@7",
+            "to": "Function:src/util.rs:trim_all@1"
+          },
+          {
+            "rel": "IMPORTS",
+            "from": "File:src/lib.rs",
+            "to": "File:src/text.rs"
+          },
+          {
+            "rel": "IMPORTS",
+            "from": "File:src/lib.rs",
+            "to": "File:src/util.rs"
+          }
+        ],
+        "granularity": [],
+        "missing": [],
+        "unexpected": [],
+        "forbidden_hits": []
+      }
+    },
+    {
+      "id": "ts-acesso-dinamico",
+      "language": "typescript",
+      "construct": "dinamico",
+      "support": "limited",
+      "kind": "inconclusive",
+      "relations": [
+        "CALLS"
+      ],
+      "expected": 0,
+      "outcome": {
+        "exact": [],
+        "granularity": [],
+        "missing": [],
+        "unexpected": [],
+        "forbidden_hits": []
+      },
+      "limitation_signal": "indisponível: o produto ainda não indica limitação por consulta (CRT-9)",
+      "gitnexus": {
+        "exact": [],
+        "granularity": [],
+        "missing": [],
+        "unexpected": [],
+        "forbidden_hits": []
+      }
+    },
+    {
+      "id": "ts-alias-tsconfig",
+      "language": "typescript",
+      "construct": "alias-tsconfig",
+      "support": "supported",
+      "kind": "positive",
+      "relations": [
+        "CALLS",
+        "IMPORTS"
+      ],
+      "expected": 2,
+      "outcome": {
+        "exact": [
+          {
+            "rel": "CALLS",
+            "from": "Function:src/features/timer.ts:elapsed@3",
+            "to": "Function:src/core/clock.ts:now@1"
+          },
+          {
+            "rel": "IMPORTS",
+            "from": "File:src/features/timer.ts",
+            "to": "File:src/core/clock.ts"
+          }
+        ],
+        "granularity": [],
+        "missing": [],
+        "unexpected": [
+          {
+            "rel": "CALLS",
+            "from": "Function:src/core/clock.ts:now@1",
+            "to": "Function:src/core/clock.ts:now@1"
+          }
+        ],
+        "forbidden_hits": []
+      },
+      "limitation_signal": null,
+      "gitnexus": {
+        "exact": [
+          {
+            "rel": "CALLS",
+            "from": "Function:src/features/timer.ts:elapsed@3",
+            "to": "Function:src/core/clock.ts:now@1"
+          },
+          {
+            "rel": "IMPORTS",
+            "from": "File:src/features/timer.ts",
+            "to": "File:src/core/clock.ts"
+          }
+        ],
+        "granularity": [],
+        "missing": [],
+        "unexpected": [
+          {
+            "rel": "CALLS",
+            "from": "Function:src/core/clock.ts:now@1",
+            "to": "Function:src/core/clock.ts:now@1"
+          }
+        ],
+        "forbidden_hits": []
+      }
+    },
+    {
+      "id": "ts-chamada-local",
+      "language": "typescript",
+      "construct": "chamada-local",
+      "support": "supported",
+      "kind": "positive",
+      "relations": [
+        "CALLS"
+      ],
+      "expected": 5,
+      "outcome": {
+        "exact": [
+          {
+            "rel": "CALLS",
+            "from": "Function:cart.ts:checkout@21",
+            "to": "Class:cart.ts:Cart@5"
+          },
+          {
+            "rel": "CALLS",
+            "from": "Method:cart.ts:add@8",
+            "to": "Function:cart.ts:round@1"
+          },
+          {
+            "rel": "CALLS",
+            "from": "Method:cart.ts:total@12",
+            "to": "Method:cart.ts:sum@16"
+          }
+        ],
+        "granularity": [],
+        "missing": [
+          {
+            "rel": "CALLS",
+            "from": "Function:cart.ts:checkout@21",
+            "to": "Method:cart.ts:add@8"
+          },
+          {
+            "rel": "CALLS",
+            "from": "Function:cart.ts:checkout@21",
+            "to": "Method:cart.ts:total@12"
+          }
+        ],
+        "unexpected": [
+          {
+            "rel": "CALLS",
+            "from": "Function:cart.ts:round@1",
+            "to": "Function:cart.ts:round@1"
+          }
+        ],
+        "forbidden_hits": []
+      },
+      "limitation_signal": null,
+      "gitnexus": {
+        "exact": [
+          {
+            "rel": "CALLS",
+            "from": "Function:cart.ts:checkout@21",
+            "to": "Class:cart.ts:Cart@5"
+          },
+          {
+            "rel": "CALLS",
+            "from": "Function:cart.ts:checkout@21",
+            "to": "Method:cart.ts:add@8"
+          },
+          {
+            "rel": "CALLS",
+            "from": "Function:cart.ts:checkout@21",
+            "to": "Method:cart.ts:total@12"
+          },
+          {
+            "rel": "CALLS",
+            "from": "Method:cart.ts:add@8",
+            "to": "Function:cart.ts:round@1"
+          },
+          {
+            "rel": "CALLS",
+            "from": "Method:cart.ts:total@12",
+            "to": "Method:cart.ts:sum@16"
+          }
+        ],
+        "granularity": [],
+        "missing": [],
+        "unexpected": [
+          {
+            "rel": "CALLS",
+            "from": "Function:cart.ts:round@1",
+            "to": "Function:cart.ts:round@1"
+          }
+        ],
+        "forbidden_hits": []
+      }
+    },
+    {
+      "id": "ts-classe-abstrata",
+      "language": "typescript",
+      "construct": "classe-abstrata",
+      "support": "unsupported",
+      "kind": "positive",
+      "relations": [
+        "CALLS",
+        "EXTENDS"
+      ],
+      "expected": 2,
+      "outcome": {
+        "exact": [
+          {
+            "rel": "CALLS",
+            "from": "Method:job.ts:start@14",
+            "to": "Method:job.ts:run@2"
+          }
+        ],
+        "granularity": [],
+        "missing": [
+          {
+            "rel": "EXTENDS",
+            "from": "Class:job.ts:Backup@9",
+            "to": "Class:job.ts:Job@1"
+          }
+        ],
+        "unexpected": [],
+        "forbidden_hits": []
+      },
+      "limitation_signal": null,
+      "gitnexus": {
+        "exact": [
+          {
+            "rel": "CALLS",
+            "from": "Method:job.ts:start@14",
+            "to": "Method:job.ts:run@2"
+          },
+          {
+            "rel": "EXTENDS",
+            "from": "Class:job.ts:Backup@9",
+            "to": "Class:job.ts:Job@1"
+          }
+        ],
+        "granularity": [],
+        "missing": [],
+        "unexpected": [],
+        "forbidden_hits": []
+      }
+    },
+    {
+      "id": "ts-heranca-interface",
+      "language": "typescript",
+      "construct": "heranca",
+      "support": "supported",
+      "kind": "positive",
+      "relations": [
+        "CALLS",
+        "IMPORTS",
+        "EXTENDS",
+        "IMPLEMENTS"
+      ],
+      "expected": 4,
+      "outcome": {
+        "exact": [
+          {
+            "rel": "CALLS",
+            "from": "Method:square.ts:summary@10",
+            "to": "Method:types.ts:describe@6"
+          },
+          {
+            "rel": "EXTENDS",
+            "from": "Class:square.ts:Square@3",
+            "to": "Class:types.ts:Base@5"
+          },
+          {
+            "rel": "IMPLEMENTS",
+            "from": "Class:square.ts:Square@3",
+            "to": "Interface:types.ts:Shape@1"
+          },
+          {
+            "rel": "IMPORTS",
+            "from": "File:square.ts",
+            "to": "File:types.ts"
+          }
+        ],
+        "granularity": [],
+        "missing": [],
+        "unexpected": [],
+        "forbidden_hits": []
+      },
+      "limitation_signal": null,
+      "gitnexus": {
+        "exact": [
+          {
+            "rel": "CALLS",
+            "from": "Method:square.ts:summary@10",
+            "to": "Method:types.ts:describe@6"
+          },
+          {
+            "rel": "EXTENDS",
+            "from": "Class:square.ts:Square@3",
+            "to": "Class:types.ts:Base@5"
+          },
+          {
+            "rel": "IMPLEMENTS",
+            "from": "Class:square.ts:Square@3",
+            "to": "Interface:types.ts:Shape@1"
+          },
+          {
+            "rel": "IMPORTS",
+            "from": "File:square.ts",
+            "to": "File:types.ts"
+          }
+        ],
+        "granularity": [],
+        "missing": [],
+        "unexpected": [],
+        "forbidden_hits": []
+      }
+    },
+    {
+      "id": "ts-import-nomeado-alias-namespace",
+      "language": "typescript",
+      "construct": "import-entre-arquivos",
+      "support": "supported",
+      "kind": "positive",
+      "relations": [
+        "CALLS",
+        "IMPORTS"
+      ],
+      "expected": 4,
+      "outcome": {
+        "exact": [
+          {
+            "rel": "CALLS",
+            "from": "Function:calc.ts:compute@4",
+            "to": "Function:math.ts:add@1"
+          },
+          {
+            "rel": "CALLS",
+            "from": "Function:calc.ts:compute@4",
+            "to": "Function:math.ts:mul@5"
+          },
+          {
+            "rel": "IMPORTS",
+            "from": "File:calc.ts",
+            "to": "File:math.ts"
+          }
+        ],
+        "granularity": [],
+        "missing": [
+          {
+            "rel": "CALLS",
+            "from": "Function:calc.ts:compute@4",
+            "to": "Function:math.ts:neg@9"
+          }
+        ],
+        "unexpected": [],
+        "forbidden_hits": []
+      },
+      "limitation_signal": null,
+      "gitnexus": {
+        "exact": [
+          {
+            "rel": "CALLS",
+            "from": "Function:calc.ts:compute@4",
+            "to": "Function:math.ts:add@1"
+          },
+          {
+            "rel": "CALLS",
+            "from": "Function:calc.ts:compute@4",
+            "to": "Function:math.ts:mul@5"
+          },
+          {
+            "rel": "IMPORTS",
+            "from": "File:calc.ts",
+            "to": "File:math.ts"
+          }
+        ],
+        "granularity": [],
+        "missing": [
+          {
+            "rel": "CALLS",
+            "from": "Function:calc.ts:compute@4",
+            "to": "Function:math.ts:neg@9"
+          }
+        ],
+        "unexpected": [],
+        "forbidden_hits": []
+      }
+    },
+    {
+      "id": "ts-nome-global-nao-importado",
+      "language": "typescript",
+      "construct": "homonimo",
+      "support": "supported",
+      "kind": "negative",
+      "relations": [
+        "CALLS"
+      ],
+      "expected": 0,
+      "outcome": {
+        "exact": [],
+        "granularity": [],
+        "missing": [],
+        "unexpected": [],
+        "forbidden_hits": []
+      },
+      "limitation_signal": null,
+      "gitnexus": {
+        "exact": [],
+        "granularity": [],
+        "missing": [],
+        "unexpected": [],
+        "forbidden_hits": []
+      }
+    },
+    {
+      "id": "ts-reexport-barril",
+      "language": "typescript",
+      "construct": "reexport",
+      "support": "supported",
+      "kind": "positive",
+      "relations": [
+        "CALLS",
+        "IMPORTS"
+      ],
+      "expected": 5,
+      "outcome": {
+        "exact": [
+          {
+            "rel": "CALLS",
+            "from": "Function:app.ts:roundTrip@3",
+            "to": "Function:lib/format.ts:formatDate@1"
+          },
+          {
+            "rel": "CALLS",
+            "from": "Function:app.ts:roundTrip@3",
+            "to": "Function:lib/parse.ts:parseDate@1"
+          },
+          {
+            "rel": "IMPORTS",
+            "from": "File:app.ts",
+            "to": "File:lib/index.ts"
+          },
+          {
+            "rel": "IMPORTS",
+            "from": "File:lib/index.ts",
+            "to": "File:lib/format.ts"
+          },
+          {
+            "rel": "IMPORTS",
+            "from": "File:lib/index.ts",
+            "to": "File:lib/parse.ts"
+          }
+        ],
+        "granularity": [],
+        "missing": [],
+        "unexpected": [],
+        "forbidden_hits": []
+      },
+      "limitation_signal": null,
+      "gitnexus": {
+        "exact": [
+          {
+            "rel": "CALLS",
+            "from": "Function:app.ts:roundTrip@3",
+            "to": "Function:lib/format.ts:formatDate@1"
+          },
+          {
+            "rel": "CALLS",
+            "from": "Function:app.ts:roundTrip@3",
+            "to": "Function:lib/parse.ts:parseDate@1"
+          },
+          {
+            "rel": "IMPORTS",
+            "from": "File:app.ts",
+            "to": "File:lib/index.ts"
+          },
+          {
+            "rel": "IMPORTS",
+            "from": "File:lib/index.ts",
+            "to": "File:lib/format.ts"
+          },
+          {
+            "rel": "IMPORTS",
+            "from": "File:lib/index.ts",
+            "to": "File:lib/parse.ts"
+          }
+        ],
+        "granularity": [],
+        "missing": [],
+        "unexpected": [],
+        "forbidden_hits": []
+      }
+    },
+    {
+      "id": "ts-sombreamento-local",
+      "language": "typescript",
+      "construct": "sombreamento",
+      "support": "limited",
+      "kind": "negative",
+      "relations": [
+        "CALLS"
+      ],
+      "expected": 1,
+      "outcome": {
+        "exact": [
+          {
+            "rel": "CALLS",
+            "from": "Function:job.ts:run@3",
+            "to": "Function:job.ts:log@4"
+          }
+        ],
+        "granularity": [],
+        "missing": [],
+        "unexpected": [
+          {
+            "rel": "CALLS",
+            "from": "Function:log.ts:log@1",
+            "to": "Function:log.ts:log@1"
+          }
+        ],
+        "forbidden_hits": []
+      },
+      "limitation_signal": null,
+      "gitnexus": {
+        "exact": [
+          {
+            "rel": "CALLS",
+            "from": "Function:job.ts:run@3",
+            "to": "Function:job.ts:log@4"
+          }
+        ],
+        "granularity": [],
+        "missing": [],
+        "unexpected": [
+          {
+            "rel": "CALLS",
+            "from": "Function:log.ts:log@1",
+            "to": "Function:log.ts:log@1"
+          }
+        ],
+        "forbidden_hits": []
+      }
+    },
+    {
+      "id": "tsx-componente-dinamico",
+      "language": "tsx",
+      "construct": "alvo-ambiguo",
+      "support": "limited",
+      "kind": "inconclusive",
+      "relations": [
+        "CALLS"
+      ],
+      "expected": 0,
+      "outcome": {
+        "exact": [],
+        "granularity": [],
+        "missing": [],
+        "unexpected": [],
+        "forbidden_hits": []
+      },
+      "limitation_signal": "indisponível: o produto ainda não indica limitação por consulta (CRT-9)",
+      "gitnexus": {
+        "exact": [],
+        "granularity": [],
+        "missing": [],
+        "unexpected": [],
+        "forbidden_hits": []
+      }
+    },
+    {
+      "id": "tsx-consumidor-jsx",
+      "language": "tsx",
+      "construct": "jsx-consumidor",
+      "support": "supported",
+      "kind": "positive",
+      "relations": [
+        "CALLS",
+        "IMPORTS"
+      ],
+      "expected": 2,
+      "outcome": {
+        "exact": [
+          {
+            "rel": "CALLS",
+            "from": "Function:Toolbar.tsx:Toolbar@3",
+            "to": "Function:Button.tsx:Button@1"
+          },
+          {
+            "rel": "IMPORTS",
+            "from": "File:Toolbar.tsx",
+            "to": "File:Button.tsx"
+          }
+        ],
+        "granularity": [],
+        "missing": [],
+        "unexpected": [],
+        "forbidden_hits": []
+      },
+      "limitation_signal": null,
+      "gitnexus": {
+        "exact": [
+          {
+            "rel": "CALLS",
+            "from": "Function:Toolbar.tsx:Toolbar@3",
+            "to": "Function:Button.tsx:Button@1"
+          },
+          {
+            "rel": "IMPORTS",
+            "from": "File:Toolbar.tsx",
+            "to": "File:Button.tsx"
+          }
+        ],
+        "granularity": [],
+        "missing": [],
+        "unexpected": [],
+        "forbidden_hits": []
+      }
+    },
+    {
+      "id": "tsx-homonimo-outro-arquivo",
+      "language": "tsx",
+      "construct": "homonimo",
+      "support": "supported",
+      "kind": "negative",
+      "relations": [
+        "CALLS",
+        "IMPORTS"
+      ],
+      "expected": 2,
+      "outcome": {
+        "exact": [
+          {
+            "rel": "CALLS",
+            "from": "Function:Screen.tsx:Screen@3",
+            "to": "Function:a/Modal.tsx:Modal@1"
+          },
+          {
+            "rel": "IMPORTS",
+            "from": "File:Screen.tsx",
+            "to": "File:a/Modal.tsx"
+          }
+        ],
+        "granularity": [],
+        "missing": [],
+        "unexpected": [],
+        "forbidden_hits": []
+      },
+      "limitation_signal": null,
+      "gitnexus": {
+        "exact": [
+          {
+            "rel": "CALLS",
+            "from": "Function:Screen.tsx:Screen@3",
+            "to": "Function:a/Modal.tsx:Modal@1"
+          },
+          {
+            "rel": "IMPORTS",
+            "from": "File:Screen.tsx",
+            "to": "File:a/Modal.tsx"
+          }
+        ],
+        "granularity": [],
+        "missing": [],
+        "unexpected": [],
+        "forbidden_hits": []
+      }
+    },
+    {
+      "id": "tsx-hook-e-componente",
+      "language": "tsx",
+      "construct": "jsx-consumidor",
+      "support": "supported",
+      "kind": "positive",
+      "relations": [
+        "CALLS",
+        "IMPORTS"
+      ],
+      "expected": 3,
+      "outcome": {
+        "exact": [
+          {
+            "rel": "CALLS",
+            "from": "Function:Counter.tsx:Counter@7",
+            "to": "Function:Counter.tsx:Display@3"
+          },
+          {
+            "rel": "CALLS",
+            "from": "Function:Counter.tsx:Counter@7",
+            "to": "Function:useCounter.ts:useCounter@1"
+          },
+          {
+            "rel": "IMPORTS",
+            "from": "File:Counter.tsx",
+            "to": "File:useCounter.ts"
+          }
+        ],
+        "granularity": [],
+        "missing": [],
+        "unexpected": [],
+        "forbidden_hits": []
+      },
+      "limitation_signal": null,
+      "gitnexus": {
+        "exact": [
+          {
+            "rel": "CALLS",
+            "from": "Function:Counter.tsx:Counter@7",
+            "to": "Function:Counter.tsx:Display@3"
+          },
+          {
+            "rel": "CALLS",
+            "from": "Function:Counter.tsx:Counter@7",
+            "to": "Function:useCounter.ts:useCounter@1"
+          },
+          {
+            "rel": "IMPORTS",
+            "from": "File:Counter.tsx",
+            "to": "File:useCounter.ts"
+          }
+        ],
+        "granularity": [],
+        "missing": [],
+        "unexpected": [],
+        "forbidden_hits": []
+      }
+    },
+    {
+      "id": "tsx-jsx-aninhado-default",
+      "language": "tsx",
+      "construct": "jsx-consumidor",
+      "support": "supported",
+      "kind": "positive",
+      "relations": [
+        "CALLS",
+        "IMPORTS"
+      ],
+      "expected": 4,
+      "outcome": {
+        "exact": [
+          {
+            "rel": "CALLS",
+            "from": "Function:Page.tsx:Page@4",
+            "to": "Function:Title.tsx:Title@1"
+          },
+          {
+            "rel": "IMPORTS",
+            "from": "File:Page.tsx",
+            "to": "File:Card.tsx"
+          },
+          {
+            "rel": "IMPORTS",
+            "from": "File:Page.tsx",
+            "to": "File:Title.tsx"
+          }
+        ],
+        "granularity": [],
+        "missing": [
+          {
+            "rel": "CALLS",
+            "from": "Function:Page.tsx:Page@4",
+            "to": "Function:Card.tsx:Card@1"
+          }
+        ],
+        "unexpected": [],
+        "forbidden_hits": []
+      },
+      "limitation_signal": null,
+      "gitnexus": {
+        "exact": [
+          {
+            "rel": "CALLS",
+            "from": "Function:Page.tsx:Page@4",
+            "to": "Function:Title.tsx:Title@1"
+          },
+          {
+            "rel": "IMPORTS",
+            "from": "File:Page.tsx",
+            "to": "File:Card.tsx"
+          },
+          {
+            "rel": "IMPORTS",
+            "from": "File:Page.tsx",
+            "to": "File:Title.tsx"
+          }
+        ],
+        "granularity": [],
+        "missing": [
+          {
+            "rel": "CALLS",
+            "from": "Function:Page.tsx:Page@4",
+            "to": "Function:Card.tsx:Card@1"
+          }
+        ],
+        "unexpected": [],
+        "forbidden_hits": []
+      }
+    },
+    {
+      "id": "tsx-jsx-membro-namespace",
+      "language": "tsx",
+      "construct": "jsx-membro-namespace",
+      "support": "supported",
+      "kind": "positive",
+      "relations": [
+        "CALLS",
+        "IMPORTS"
+      ],
+      "expected": 2,
+      "outcome": {
+        "exact": [
+          {
+            "rel": "CALLS",
+            "from": "Function:Rating.tsx:Rating@3",
+            "to": "Function:icons.tsx:Star@1"
+          },
+          {
+            "rel": "IMPORTS",
+            "from": "File:Rating.tsx",
+            "to": "File:icons.tsx"
+          }
+        ],
+        "granularity": [],
+        "missing": [],
+        "unexpected": [],
+        "forbidden_hits": []
+      },
+      "limitation_signal": null,
+      "gitnexus": {
+        "exact": [
+          {
+            "rel": "CALLS",
+            "from": "Function:Rating.tsx:Rating@3",
+            "to": "Function:icons.tsx:Star@1"
+          },
+          {
+            "rel": "IMPORTS",
+            "from": "File:Rating.tsx",
+            "to": "File:icons.tsx"
+          }
+        ],
+        "granularity": [],
+        "missing": [],
+        "unexpected": [],
+        "forbidden_hits": []
+      }
+    },
+    {
+      "id": "tsx-tag-intrinseca",
+      "language": "tsx",
+      "construct": "jsx-tag-intrinseca",
+      "support": "supported",
+      "kind": "negative",
+      "relations": [
+        "CALLS"
+      ],
+      "expected": 1,
+      "outcome": {
+        "exact": [
+          {
+            "rel": "CALLS",
+            "from": "Function:Form.tsx:input@5",
+            "to": "Function:Form.tsx:button@1"
+          }
+        ],
+        "granularity": [],
+        "missing": [],
+        "unexpected": [],
+        "forbidden_hits": []
+      },
+      "limitation_signal": null,
+      "gitnexus": {
+        "exact": [
+          {
+            "rel": "CALLS",
+            "from": "Function:Form.tsx:input@5",
+            "to": "Function:Form.tsx:button@1"
+          }
+        ],
+        "granularity": [],
+        "missing": [],
+        "unexpected": [],
+        "forbidden_hits": []
+      }
+    }
+  ],
+  "samples": [
+    {
+      "id": "gn-jsx-header",
+      "repo": "gitnexus",
+      "language": "tsx",
+      "construct": "jsx-consumidor",
+      "category": "jsx",
+      "relation": {
+        "rel": "CALLS",
+        "from": "Function:gitnexus-web/src/App.tsx:AppContent@54",
+        "to": "Function:gitnexus-web/src/components/Header.tsx:Header@56"
+      },
+      "status": "exact",
+      "observed": {
+        "rel": "CALLS",
+        "from": "Function:gitnexus-web/src/App.tsx:AppContent@54",
+        "to": "Function:gitnexus-web/src/components/Header.tsx:Header@56"
+      },
+      "forbidden_hits": [],
+      "gitnexus": "exact"
+    },
+    {
+      "id": "gn-jsx-statusbar",
+      "repo": "gitnexus",
+      "language": "tsx",
+      "construct": "jsx-consumidor",
+      "category": "jsx",
+      "relation": {
+        "rel": "CALLS",
+        "from": "Function:gitnexus-web/src/App.tsx:AppContent@54",
+        "to": "Function:gitnexus-web/src/components/StatusBar.tsx:StatusBar@7"
+      },
+      "status": "exact",
+      "observed": {
+        "rel": "CALLS",
+        "from": "Function:gitnexus-web/src/App.tsx:AppContent@54",
+        "to": "Function:gitnexus-web/src/components/StatusBar.tsx:StatusBar@7"
+      },
+      "forbidden_hits": [],
+      "gitnexus": "exact"
+    },
+    {
+      "id": "gn-jsx-filetree",
+      "repo": "gitnexus",
+      "language": "tsx",
+      "construct": "jsx-consumidor",
+      "category": "jsx",
+      "relation": {
+        "rel": "CALLS",
+        "from": "Function:gitnexus-web/src/App.tsx:AppContent@54",
+        "to": "Function:gitnexus-web/src/components/FileTreePanel.tsx:FileTreePanel@221"
+      },
+      "status": "exact",
+      "observed": {
+        "rel": "CALLS",
+        "from": "Function:gitnexus-web/src/App.tsx:AppContent@54",
+        "to": "Function:gitnexus-web/src/components/FileTreePanel.tsx:FileTreePanel@221"
+      },
+      "forbidden_hits": [],
+      "gitnexus": "exact"
+    },
+    {
+      "id": "gn-jsx-local",
+      "repo": "gitnexus",
+      "language": "tsx",
+      "construct": "jsx-consumidor",
+      "category": "jsx",
+      "relation": {
+        "rel": "CALLS",
+        "from": "Function:gitnexus-web/src/App.tsx:App@473",
+        "to": "Function:gitnexus-web/src/App.tsx:AppContent@54"
+      },
+      "status": "exact",
+      "observed": {
+        "rel": "CALLS",
+        "from": "Function:gitnexus-web/src/App.tsx:App@473",
+        "to": "Function:gitnexus-web/src/App.tsx:AppContent@54"
+      },
+      "forbidden_hits": [],
+      "gitnexus": "exact"
+    },
+    {
+      "id": "gn-tsx-chamada-importada",
+      "repo": "gitnexus",
+      "language": "tsx",
+      "construct": "import-entre-arquivos",
+      "category": "cross-file-call",
+      "relation": {
+        "rel": "CALLS",
+        "from": "Function:gitnexus-web/src/App.tsx:AppContent@54",
+        "to": "Function:gitnexus-web/src/lib/graph-load-decision.ts:parseSkipGraphParam@78"
+      },
+      "status": "exact",
+      "observed": {
+        "rel": "CALLS",
+        "from": "Function:gitnexus-web/src/App.tsx:AppContent@54",
+        "to": "Function:gitnexus-web/src/lib/graph-load-decision.ts:parseSkipGraphParam@78"
+      },
+      "forbidden_hits": [],
+      "gitnexus": "exact"
+    },
+    {
+      "id": "gn-tsx-import-componente",
+      "repo": "gitnexus",
+      "language": "tsx",
+      "construct": "import-entre-arquivos",
+      "category": "import",
+      "relation": {
+        "rel": "IMPORTS",
+        "from": "File:gitnexus-web/src/App.tsx",
+        "to": "File:gitnexus-web/src/components/Header.tsx"
+      },
+      "status": "exact",
+      "observed": {
+        "rel": "IMPORTS",
+        "from": "File:gitnexus-web/src/App.tsx",
+        "to": "File:gitnexus-web/src/components/Header.tsx"
+      },
+      "forbidden_hits": [],
+      "gitnexus": "exact"
+    },
+    {
+      "id": "gn-reexport-reset",
+      "repo": "gitnexus",
+      "language": "typescript",
+      "construct": "reexport",
+      "category": "reexport",
+      "relation": {
+        "rel": "CALLS",
+        "from": "Function:gitnexus/src/cli/auto-sync.ts:autoSyncCommand@14",
+        "to": "Function:gitnexus/src/core/auto-sync/state.ts:resetAutoSyncState@41"
+      },
+      "status": "exact",
+      "observed": {
+        "rel": "CALLS",
+        "from": "Function:gitnexus/src/cli/auto-sync.ts:autoSyncCommand@14",
+        "to": "Function:gitnexus/src/core/auto-sync/state.ts:resetAutoSyncState@41"
+      },
+      "forbidden_hits": [],
+      "gitnexus": "exact"
+    },
+    {
+      "id": "gn-reexport-config",
+      "repo": "gitnexus",
+      "language": "typescript",
+      "construct": "reexport",
+      "category": "reexport",
+      "relation": {
+        "rel": "CALLS",
+        "from": "Function:gitnexus/src/cli/auto-sync.ts:initWatchConfig@88",
+        "to": "Function:gitnexus/src/core/auto-sync/config.ts:getAutoSyncConfigPath@61"
+      },
+      "status": "exact",
+      "observed": {
+        "rel": "CALLS",
+        "from": "Function:gitnexus/src/cli/auto-sync.ts:initWatchConfig@88",
+        "to": "Function:gitnexus/src/core/auto-sync/config.ts:getAutoSyncConfigPath@61"
+      },
+      "forbidden_hits": [],
+      "gitnexus": "exact"
+    },
+    {
+      "id": "gn-import-barril",
+      "repo": "gitnexus",
+      "language": "typescript",
+      "construct": "reexport",
+      "category": "reexport",
+      "relation": {
+        "rel": "IMPORTS",
+        "from": "File:gitnexus/src/cli/auto-sync.ts",
+        "to": "File:gitnexus/src/core/auto-sync/index.ts"
+      },
+      "status": "exact",
+      "observed": {
+        "rel": "IMPORTS",
+        "from": "File:gitnexus/src/cli/auto-sync.ts",
+        "to": "File:gitnexus/src/core/auto-sync/index.ts"
+      },
+      "forbidden_hits": [],
+      "gitnexus": "exact"
+    },
+    {
+      "id": "gn-reexport-arquivo",
+      "repo": "gitnexus",
+      "language": "typescript",
+      "construct": "reexport",
+      "category": "reexport",
+      "relation": {
+        "rel": "IMPORTS",
+        "from": "File:gitnexus/src/core/auto-sync/index.ts",
+        "to": "File:gitnexus/src/core/auto-sync/state.ts"
+      },
+      "status": "exact",
+      "observed": {
+        "rel": "IMPORTS",
+        "from": "File:gitnexus/src/core/auto-sync/index.ts",
+        "to": "File:gitnexus/src/core/auto-sync/state.ts"
+      },
+      "forbidden_hits": [],
+      "gitnexus": "exact"
+    },
+    {
+      "id": "gn-chamada-entre-arquivos",
+      "repo": "gitnexus",
+      "language": "typescript",
+      "construct": "import-entre-arquivos",
+      "category": "cross-file-call",
+      "relation": {
+        "rel": "CALLS",
+        "from": "Method:gitnexus/src/core/group/service.ts:groupStatus@877",
+        "to": "Function:gitnexus/src/core/git-staleness.ts:checkStaleness@88"
+      },
+      "status": "exact",
+      "observed": {
+        "rel": "CALLS",
+        "from": "Method:gitnexus/src/core/group/service.ts:groupStatus@877",
+        "to": "Function:gitnexus/src/core/git-staleness.ts:checkStaleness@88"
+      },
+      "forbidden_hits": [],
+      "gitnexus": "exact"
+    },
+    {
+      "id": "gn-import-staleness",
+      "repo": "gitnexus",
+      "language": "typescript",
+      "construct": "import-entre-arquivos",
+      "category": "import",
+      "relation": {
+        "rel": "IMPORTS",
+        "from": "File:gitnexus/src/core/group/service.ts",
+        "to": "File:gitnexus/src/core/git-staleness.ts"
+      },
+      "status": "exact",
+      "observed": {
+        "rel": "IMPORTS",
+        "from": "File:gitnexus/src/core/group/service.ts",
+        "to": "File:gitnexus/src/core/git-staleness.ts"
+      },
+      "forbidden_hits": [],
+      "gitnexus": "exact"
+    },
+    {
+      "id": "gn-heranca-concreta",
+      "repo": "gitnexus",
+      "language": "typescript",
+      "construct": "heranca",
+      "category": null,
+      "relation": {
+        "rel": "EXTENDS",
+        "from": "Class:gitnexus/src/server/validation.ts:ForbiddenError@38",
+        "to": "Class:gitnexus/src/server/validation.ts:BadRequestError@29"
+      },
+      "status": "exact",
+      "observed": {
+        "rel": "EXTENDS",
+        "from": "Class:gitnexus/src/server/validation.ts:ForbiddenError@38",
+        "to": "Class:gitnexus/src/server/validation.ts:BadRequestError@29"
+      },
+      "forbidden_hits": [],
+      "gitnexus": "exact"
+    },
+    {
+      "id": "gn-heranca-abstrata",
+      "repo": "gitnexus",
+      "language": "typescript",
+      "construct": "classe-abstrata",
+      "category": null,
+      "relation": {
+        "rel": "EXTENDS",
+        "from": "Class:gitnexus/src/core/ingestion/cfg/visitors/go-harvest.ts:GoHarvester@98",
+        "to": "Class:gitnexus/src/core/ingestion/cfg/visitors/scope-tree-harvest.ts:ScopeTreeHarvester@55"
+      },
+      "status": "missing",
+      "observed": null,
+      "forbidden_hits": [],
+      "gitnexus": "exact"
+    },
+    {
+      "id": "ce-caminho-qualificado-context",
+      "repo": "cartoengram",
+      "language": "rust",
+      "construct": "caminho-qualificado",
+      "category": "cross-file-call",
+      "relation": {
+        "rel": "CALLS",
+        "from": "Function:crates/cli/src/main.rs:run@690",
+        "to": "Function:crates/mcp/src/cli_bridge.rs:context@37"
+      },
+      "status": "missing",
+      "observed": null,
+      "forbidden_hits": [],
+      "gitnexus": "exact"
+    },
+    {
+      "id": "ce-caminho-qualificado-cypher",
+      "repo": "cartoengram",
+      "language": "rust",
+      "construct": "caminho-qualificado",
+      "category": "cross-file-call",
+      "relation": {
+        "rel": "CALLS",
+        "from": "Function:crates/cli/src/main.rs:run@690",
+        "to": "Function:crates/mcp/src/cli_bridge.rs:cypher@75"
+      },
+      "status": "missing",
+      "observed": null,
+      "forbidden_hits": [],
+      "gitnexus": "exact"
+    },
+    {
+      "id": "ce-use-crate-reexport",
+      "repo": "cartoengram",
+      "language": "rust",
+      "construct": "use-pelo-nome-do-crate",
+      "category": "cross-file-call",
+      "relation": {
+        "rel": "CALLS",
+        "from": "Function:crates/cli/src/main.rs:run@690",
+        "to": "Function:crates/store/src/registry.rs:registry_dir@16"
+      },
+      "status": "exact",
+      "observed": {
+        "rel": "CALLS",
+        "from": "Function:crates/cli/src/main.rs:run@690",
+        "to": "Function:crates/store/src/registry.rs:registry_dir@16"
+      },
+      "forbidden_hits": [],
+      "gitnexus": "exact"
+    },
+    {
+      "id": "ce-chamada-local",
+      "repo": "cartoengram",
+      "language": "rust",
+      "construct": "chamada-local",
+      "category": null,
+      "relation": {
+        "rel": "CALLS",
+        "from": "Function:crates/cli/src/main.rs:run@690",
+        "to": "Function:crates/cli/src/main.rs:print_list@619"
+      },
+      "status": "exact",
+      "observed": {
+        "rel": "CALLS",
+        "from": "Function:crates/cli/src/main.rs:run@690",
+        "to": "Function:crates/cli/src/main.rs:print_list@619"
+      },
+      "forbidden_hits": [],
+      "gitnexus": "exact"
+    },
+    {
+      "id": "ce-import-crate",
+      "repo": "cartoengram",
+      "language": "rust",
+      "construct": "use-pelo-nome-do-crate",
+      "category": "import",
+      "relation": {
+        "rel": "IMPORTS",
+        "from": "File:crates/cli/src/main.rs",
+        "to": "File:crates/store/src/lib.rs"
+      },
+      "status": "missing",
+      "observed": null,
+      "forbidden_hits": [],
+      "gitnexus": "missing"
+    },
+    {
+      "id": "ce-pub-use",
+      "repo": "cartoengram",
+      "language": "rust",
+      "construct": "reexport",
+      "category": "reexport",
+      "relation": {
+        "rel": "IMPORTS",
+        "from": "File:crates/store/src/lib.rs",
+        "to": "File:crates/store/src/registry.rs"
+      },
+      "status": "missing",
+      "observed": null,
+      "forbidden_hits": [],
+      "gitnexus": "exact"
+    },
+    {
+      "id": "ce-use-modulo",
+      "repo": "cartoengram",
+      "language": "rust",
+      "construct": "use-entre-modulos",
+      "category": "import",
+      "relation": {
+        "rel": "IMPORTS",
+        "from": "File:crates/mcp/src/cli_bridge.rs",
+        "to": "File:crates/mcp/src/repos.rs"
+      },
+      "status": "missing",
+      "observed": null,
+      "forbidden_hits": [],
+      "gitnexus": "exact"
+    },
+    {
+      "id": "ce-chamada-local-bridge",
+      "repo": "cartoengram",
+      "language": "rust",
+      "construct": "chamada-local",
+      "category": null,
+      "relation": {
+        "rel": "CALLS",
+        "from": "Function:crates/mcp/src/cli_bridge.rs:context@37",
+        "to": "Function:crates/mcp/src/cli_bridge.rs:run_sync@22"
+      },
+      "status": "exact",
+      "observed": {
+        "rel": "CALLS",
+        "from": "Function:crates/mcp/src/cli_bridge.rs:context@37",
+        "to": "Function:crates/mcp/src/cli_bridge.rs:run_sync@22"
+      },
+      "forbidden_hits": [],
+      "gitnexus": "exact"
+    },
+    {
+      "id": "ce-funcao-associada-importada",
+      "repo": "cartoengram",
+      "language": "rust",
+      "construct": "use-entre-modulos",
+      "category": "cross-file-call",
+      "relation": {
+        "rel": "CALLS",
+        "from": "Function:crates/mcp/src/cli_bridge.rs:run_sync@22",
+        "to": "Method:crates/mcp/src/repos.rs:new@152"
+      },
+      "status": "missing",
+      "observed": null,
+      "forbidden_hits": [],
+      "gitnexus": "missing"
+    },
+    {
+      "id": "ce-caminho-qualificado-crate",
+      "repo": "cartoengram",
+      "language": "rust",
+      "construct": "caminho-qualificado",
+      "category": "cross-file-call",
+      "relation": {
+        "rel": "CALLS",
+        "from": "Function:crates/mcp/src/cli_bridge.rs:context@37",
+        "to": "Function:crates/mcp/src/tools/context.rs:run@99"
+      },
+      "status": "missing",
+      "observed": null,
+      "forbidden_hits": [],
+      "gitnexus": "missing"
+    },
+    {
+      "id": "ce-self-metodo",
+      "repo": "cartoengram",
+      "language": "rust",
+      "construct": "chamada-local",
+      "category": null,
+      "relation": {
+        "rel": "CALLS",
+        "from": "Method:crates/mcp/src/repos.rs:resolve@250",
+        "to": "Method:crates/mcp/src/repos.rs:open_entry@306"
+      },
+      "status": "exact",
+      "observed": {
+        "rel": "CALLS",
+        "from": "Method:crates/mcp/src/repos.rs:resolve@250",
+        "to": "Method:crates/mcp/src/repos.rs:open_entry@306"
+      },
+      "forbidden_hits": [],
+      "gitnexus": "granularity"
+    }
+  ],
+  "metrics": {
+    "cases_all_by_language": {
+      "javascript": {
+        "expected": 15,
+        "exact": 8,
+        "granularity": 1,
+        "missing": 6,
+        "unexpected": 3,
+        "not_run": 0,
+        "precision": 0.6666666666666666,
+        "precision_with_granularity": 0.75,
+        "recall": 0.5333333333333333,
+        "recall_with_granularity": 0.6
+      },
+      "python": {
+        "expected": 24,
+        "exact": 19,
+        "granularity": 0,
+        "missing": 5,
+        "unexpected": 1,
+        "not_run": 0,
+        "precision": 0.95,
+        "precision_with_granularity": 0.95,
+        "recall": 0.7916666666666666,
+        "recall_with_granularity": 0.7916666666666666
+      },
+      "rust": {
+        "expected": 19,
+        "exact": 10,
+        "granularity": 0,
+        "missing": 9,
+        "unexpected": 0,
+        "not_run": 0,
+        "precision": 1.0,
+        "precision_with_granularity": 1.0,
+        "recall": 0.5263157894736842,
+        "recall_with_granularity": 0.5263157894736842
+      },
+      "tsx": {
+        "expected": 14,
+        "exact": 13,
+        "granularity": 0,
+        "missing": 1,
+        "unexpected": 0,
+        "not_run": 0,
+        "precision": 1.0,
+        "precision_with_granularity": 1.0,
+        "recall": 0.9285714285714286,
+        "recall_with_granularity": 0.9285714285714286
+      },
+      "typescript": {
+        "expected": 23,
+        "exact": 19,
+        "granularity": 0,
+        "missing": 4,
+        "unexpected": 3,
+        "not_run": 0,
+        "precision": 0.8636363636363636,
+        "precision_with_granularity": 0.8636363636363636,
+        "recall": 0.8260869565217391,
+        "recall_with_granularity": 0.8260869565217391
+      }
+    },
+    "cases_by_language": {
+      "javascript": {
+        "expected": 15,
+        "exact": 8,
+        "granularity": 1,
+        "missing": 6,
+        "unexpected": 2,
+        "not_run": 0,
+        "precision": 0.7272727272727273,
+        "precision_with_granularity": 0.8181818181818182,
+        "recall": 0.5333333333333333,
+        "recall_with_granularity": 0.6
+      },
+      "python": {
+        "expected": 21,
+        "exact": 16,
+        "granularity": 0,
+        "missing": 5,
+        "unexpected": 1,
+        "not_run": 0,
+        "precision": 0.9411764705882353,
+        "precision_with_granularity": 0.9411764705882353,
+        "recall": 0.7619047619047619,
+        "recall_with_granularity": 0.7619047619047619
+      },
+      "rust": {
+        "expected": 17,
+        "exact": 10,
+        "granularity": 0,
+        "missing": 7,
+        "unexpected": 0,
+        "not_run": 0,
+        "precision": 1.0,
+        "precision_with_granularity": 1.0,
+        "recall": 0.5882352941176471,
+        "recall_with_granularity": 0.5882352941176471
+      },
+      "tsx": {
+        "expected": 11,
+        "exact": 10,
+        "granularity": 0,
+        "missing": 1,
+        "unexpected": 0,
+        "not_run": 0,
+        "precision": 1.0,
+        "precision_with_granularity": 1.0,
+        "recall": 0.9090909090909091,
+        "recall_with_granularity": 0.9090909090909091
+      },
+      "typescript": {
+        "expected": 22,
+        "exact": 18,
+        "granularity": 0,
+        "missing": 4,
+        "unexpected": 2,
+        "not_run": 0,
+        "precision": 0.9,
+        "precision_with_granularity": 0.9,
+        "recall": 0.8181818181818182,
+        "recall_with_granularity": 0.8181818181818182
+      }
+    },
+    "cases_by_construct": {
+      "javascript / chamada-local": {
+        "expected": 2,
+        "exact": 2,
+        "granularity": 0,
+        "missing": 0,
+        "unexpected": 1,
+        "not_run": 0,
+        "precision": 0.6666666666666666,
+        "precision_with_granularity": 0.6666666666666666,
+        "recall": 1.0,
+        "recall_with_granularity": 1.0
+      },
+      "javascript / commonjs-require": {
+        "expected": 2,
+        "exact": 1,
+        "granularity": 0,
+        "missing": 1,
+        "unexpected": 0,
+        "not_run": 0,
+        "precision": 1.0,
+        "precision_with_granularity": 1.0,
+        "recall": 0.5,
+        "recall_with_granularity": 0.5
+      },
+      "javascript / heranca": {
+        "expected": 2,
+        "exact": 0,
+        "granularity": 0,
+        "missing": 2,
+        "unexpected": 1,
+        "not_run": 0,
+        "precision": 0.0,
+        "precision_with_granularity": 0.0,
+        "recall": 0.0,
+        "recall_with_granularity": 0.0
+      },
+      "javascript / import-default": {
+        "expected": 1,
+        "exact": 1,
+        "granularity": 0,
+        "missing": 0,
+        "unexpected": 0,
+        "not_run": 0,
+        "precision": 1.0,
+        "precision_with_granularity": 1.0,
+        "recall": 1.0,
+        "recall_with_granularity": 1.0
+      },
+      "javascript / import-entre-arquivos": {
+        "expected": 4,
+        "exact": 3,
+        "granularity": 0,
+        "missing": 1,
+        "unexpected": 0,
+        "not_run": 0,
+        "precision": 1.0,
+        "precision_with_granularity": 1.0,
+        "recall": 0.75,
+        "recall_with_granularity": 0.75
+      },
+      "javascript / instanciacao": {
+        "expected": 1,
+        "exact": 0,
+        "granularity": 1,
+        "missing": 0,
+        "unexpected": 0,
+        "not_run": 0,
+        "precision": 0.0,
+        "precision_with_granularity": 1.0,
+        "recall": 0.0,
+        "recall_with_granularity": 1.0
+      },
+      "javascript / jsx-consumidor": {
+        "expected": 1,
+        "exact": 1,
+        "granularity": 0,
+        "missing": 0,
+        "unexpected": 0,
+        "not_run": 0,
+        "precision": 1.0,
+        "precision_with_granularity": 1.0,
+        "recall": 1.0,
+        "recall_with_granularity": 1.0
+      },
+      "javascript / receptor-por-atribuicao": {
+        "expected": 2,
+        "exact": 0,
+        "granularity": 0,
+        "missing": 2,
+        "unexpected": 0,
+        "not_run": 0,
+        "precision": null,
+        "precision_with_granularity": null,
+        "recall": 0.0,
+        "recall_with_granularity": 0.0
+      },
+      "python / chamada-local": {
+        "expected": 2,
+        "exact": 2,
+        "granularity": 0,
+        "missing": 0,
+        "unexpected": 0,
+        "not_run": 0,
+        "precision": 1.0,
+        "precision_with_granularity": 1.0,
+        "recall": 1.0,
+        "recall_with_granularity": 1.0
+      },
+      "python / heranca": {
+        "expected": 2,
+        "exact": 2,
+        "granularity": 0,
+        "missing": 0,
+        "unexpected": 0,
+        "not_run": 0,
+        "precision": 1.0,
+        "precision_with_granularity": 1.0,
+        "recall": 1.0,
+        "recall_with_granularity": 1.0
+      },
+      "python / import-de-modulo-qualificado": {
+        "expected": 1,
+        "exact": 1,
+        "granularity": 0,
+        "missing": 0,
+        "unexpected": 0,
+        "not_run": 0,
+        "precision": 1.0,
+        "precision_with_granularity": 1.0,
+        "recall": 1.0,
+        "recall_with_granularity": 1.0
+      },
+      "python / import-de-submodulo": {
+        "expected": 1,
+        "exact": 0,
+        "granularity": 0,
+        "missing": 1,
+        "unexpected": 0,
+        "not_run": 0,
+        "precision": null,
+        "precision_with_granularity": null,
+        "recall": 0.0,
+        "recall_with_granularity": 0.0
+      },
+      "python / import-entre-arquivos": {
+        "expected": 8,
+        "exact": 8,
+        "granularity": 0,
+        "missing": 0,
+        "unexpected": 1,
+        "not_run": 0,
+        "precision": 0.8888888888888888,
+        "precision_with_granularity": 0.8888888888888888,
+        "recall": 1.0,
+        "recall_with_granularity": 1.0
+      },
+      "python / instanciacao": {
+        "expected": 3,
+        "exact": 3,
+        "granularity": 0,
+        "missing": 0,
+        "unexpected": 0,
+        "not_run": 0,
+        "precision": 1.0,
+        "precision_with_granularity": 1.0,
+        "recall": 1.0,
+        "recall_with_granularity": 1.0
+      },
+      "python / receptor-por-atribuicao": {
+        "expected": 3,
+        "exact": 0,
+        "granularity": 0,
+        "missing": 3,
+        "unexpected": 0,
+        "not_run": 0,
+        "precision": null,
+        "precision_with_granularity": null,
+        "recall": 0.0,
+        "recall_with_granularity": 0.0
+      },
+      "python / tipo-anotado": {
+        "expected": 1,
+        "exact": 0,
+        "granularity": 0,
+        "missing": 1,
+        "unexpected": 0,
+        "not_run": 0,
+        "precision": null,
+        "precision_with_granularity": null,
+        "recall": 0.0,
+        "recall_with_granularity": 0.0
+      },
+      "rust / caminho-qualificado": {
+        "expected": 1,
+        "exact": 0,
+        "granularity": 0,
+        "missing": 1,
+        "unexpected": 0,
+        "not_run": 0,
+        "precision": null,
+        "precision_with_granularity": null,
+        "recall": 0.0,
+        "recall_with_granularity": 0.0
+      },
+      "rust / chamada-local": {
+        "expected": 2,
+        "exact": 2,
+        "granularity": 0,
+        "missing": 0,
+        "unexpected": 0,
+        "not_run": 0,
+        "precision": 1.0,
+        "precision_with_granularity": 1.0,
+        "recall": 1.0,
+        "recall_with_granularity": 1.0
+      },
+      "rust / funcao-associada": {
+        "expected": 1,
+        "exact": 1,
+        "granularity": 0,
+        "missing": 0,
+        "unexpected": 0,
+        "not_run": 0,
+        "precision": 1.0,
+        "precision_with_granularity": 1.0,
+        "recall": 1.0,
+        "recall_with_granularity": 1.0
+      },
+      "rust / instanciacao": {
+        "expected": 1,
+        "exact": 1,
+        "granularity": 0,
+        "missing": 0,
+        "unexpected": 0,
+        "not_run": 0,
+        "precision": 1.0,
+        "precision_with_granularity": 1.0,
+        "recall": 1.0,
+        "recall_with_granularity": 1.0
+      },
+      "rust / receptor-por-atribuicao": {
+        "expected": 1,
+        "exact": 0,
+        "granularity": 0,
+        "missing": 1,
+        "unexpected": 0,
+        "not_run": 0,
+        "precision": null,
+        "precision_with_granularity": null,
+        "recall": 0.0,
+        "recall_with_granularity": 0.0
+      },
+      "rust / reexport": {
+        "expected": 4,
+        "exact": 2,
+        "granularity": 0,
+        "missing": 2,
+        "unexpected": 0,
+        "not_run": 0,
+        "precision": 1.0,
+        "precision_with_granularity": 1.0,
+        "recall": 0.5,
+        "recall_with_granularity": 0.5
+      },
+      "rust / trait-impl": {
+        "expected": 1,
+        "exact": 1,
+        "granularity": 0,
+        "missing": 0,
+        "unexpected": 0,
+        "not_run": 0,
+        "precision": 1.0,
+        "precision_with_granularity": 1.0,
+        "recall": 1.0,
+        "recall_with_granularity": 1.0
+      },
+      "rust / use-entre-modulos": {
+        "expected": 4,
+        "exact": 2,
+        "granularity": 0,
+        "missing": 2,
+        "unexpected": 0,
+        "not_run": 0,
+        "precision": 1.0,
+        "precision_with_granularity": 1.0,
+        "recall": 0.5,
+        "recall_with_granularity": 0.5
+      },
+      "rust / use-pelo-nome-do-crate": {
+        "expected": 2,
+        "exact": 1,
+        "granularity": 0,
+        "missing": 1,
+        "unexpected": 0,
+        "not_run": 0,
+        "precision": 1.0,
+        "precision_with_granularity": 1.0,
+        "recall": 0.5,
+        "recall_with_granularity": 0.5
+      },
+      "tsx / import-default": {
+        "expected": 1,
+        "exact": 0,
+        "granularity": 0,
+        "missing": 1,
+        "unexpected": 0,
+        "not_run": 0,
+        "precision": null,
+        "precision_with_granularity": null,
+        "recall": 0.0,
+        "recall_with_granularity": 0.0
+      },
+      "tsx / import-entre-arquivos": {
+        "expected": 6,
+        "exact": 6,
+        "granularity": 0,
+        "missing": 0,
+        "unexpected": 0,
+        "not_run": 0,
+        "precision": 1.0,
+        "precision_with_granularity": 1.0,
+        "recall": 1.0,
+        "recall_with_granularity": 1.0
+      },
+      "tsx / jsx-consumidor": {
+        "expected": 3,
+        "exact": 3,
+        "granularity": 0,
+        "missing": 0,
+        "unexpected": 0,
+        "not_run": 0,
+        "precision": 1.0,
+        "precision_with_granularity": 1.0,
+        "recall": 1.0,
+        "recall_with_granularity": 1.0
+      },
+      "tsx / jsx-membro-namespace": {
+        "expected": 1,
+        "exact": 1,
+        "granularity": 0,
+        "missing": 0,
+        "unexpected": 0,
+        "not_run": 0,
+        "precision": 1.0,
+        "precision_with_granularity": 1.0,
+        "recall": 1.0,
+        "recall_with_granularity": 1.0
+      },
+      "typescript / alias-tsconfig": {
+        "expected": 2,
+        "exact": 2,
+        "granularity": 0,
+        "missing": 0,
+        "unexpected": 1,
+        "not_run": 0,
+        "precision": 0.6666666666666666,
+        "precision_with_granularity": 0.6666666666666666,
+        "recall": 1.0,
+        "recall_with_granularity": 1.0
+      },
+      "typescript / chamada-local": {
+        "expected": 2,
+        "exact": 2,
+        "granularity": 0,
+        "missing": 0,
+        "unexpected": 1,
+        "not_run": 0,
+        "precision": 0.6666666666666666,
+        "precision_with_granularity": 0.6666666666666666,
+        "recall": 1.0,
+        "recall_with_granularity": 1.0
+      },
+      "typescript / classe-abstrata": {
+        "expected": 2,
+        "exact": 1,
+        "granularity": 0,
+        "missing": 1,
+        "unexpected": 0,
+        "not_run": 0,
+        "precision": 1.0,
+        "precision_with_granularity": 1.0,
+        "recall": 0.5,
+        "recall_with_granularity": 0.5
+      },
+      "typescript / heranca": {
+        "expected": 3,
+        "exact": 3,
+        "granularity": 0,
+        "missing": 0,
+        "unexpected": 0,
+        "not_run": 0,
+        "precision": 1.0,
+        "precision_with_granularity": 1.0,
+        "recall": 1.0,
+        "recall_with_granularity": 1.0
+      },
+      "typescript / import-default": {
+        "expected": 1,
+        "exact": 0,
+        "granularity": 0,
+        "missing": 1,
+        "unexpected": 0,
+        "not_run": 0,
+        "precision": null,
+        "precision_with_granularity": null,
+        "recall": 0.0,
+        "recall_with_granularity": 0.0
+      },
+      "typescript / import-entre-arquivos": {
+        "expected": 3,
+        "exact": 3,
+        "granularity": 0,
+        "missing": 0,
+        "unexpected": 0,
+        "not_run": 0,
+        "precision": 1.0,
+        "precision_with_granularity": 1.0,
+        "recall": 1.0,
+        "recall_with_granularity": 1.0
+      },
+      "typescript / import-namespace": {
+        "expected": 1,
+        "exact": 1,
+        "granularity": 0,
+        "missing": 0,
+        "unexpected": 0,
+        "not_run": 0,
+        "precision": 1.0,
+        "precision_with_granularity": 1.0,
+        "recall": 1.0,
+        "recall_with_granularity": 1.0
+      },
+      "typescript / instanciacao": {
+        "expected": 1,
+        "exact": 1,
+        "granularity": 0,
+        "missing": 0,
+        "unexpected": 0,
+        "not_run": 0,
+        "precision": 1.0,
+        "precision_with_granularity": 1.0,
+        "recall": 1.0,
+        "recall_with_granularity": 1.0
+      },
+      "typescript / receptor-por-atribuicao": {
+        "expected": 2,
+        "exact": 0,
+        "granularity": 0,
+        "missing": 2,
+        "unexpected": 0,
+        "not_run": 0,
+        "precision": null,
+        "precision_with_granularity": null,
+        "recall": 0.0,
+        "recall_with_granularity": 0.0
+      },
+      "typescript / reexport": {
+        "expected": 5,
+        "exact": 5,
+        "granularity": 0,
+        "missing": 0,
+        "unexpected": 0,
+        "not_run": 0,
+        "precision": 1.0,
+        "precision_with_granularity": 1.0,
+        "recall": 1.0,
+        "recall_with_granularity": 1.0
+      }
+    },
+    "negatives_by_language": {
+      "javascript": {
+        "expected": 0,
+        "exact": 0,
+        "granularity": 0,
+        "missing": 0,
+        "unexpected": 1,
+        "not_run": 0,
+        "precision": 0.0,
+        "precision_with_granularity": 0.0,
+        "recall": null,
+        "recall_with_granularity": null
+      },
+      "python": {
+        "expected": 3,
+        "exact": 3,
+        "granularity": 0,
+        "missing": 0,
+        "unexpected": 0,
+        "not_run": 0,
+        "precision": 1.0,
+        "precision_with_granularity": 1.0,
+        "recall": 1.0,
+        "recall_with_granularity": 1.0
+      },
+      "rust": {
+        "expected": 2,
+        "exact": 0,
+        "granularity": 0,
+        "missing": 2,
+        "unexpected": 0,
+        "not_run": 0,
+        "precision": null,
+        "precision_with_granularity": null,
+        "recall": 0.0,
+        "recall_with_granularity": 0.0
+      },
+      "tsx": {
+        "expected": 3,
+        "exact": 3,
+        "granularity": 0,
+        "missing": 0,
+        "unexpected": 0,
+        "not_run": 0,
+        "precision": 1.0,
+        "precision_with_granularity": 1.0,
+        "recall": 1.0,
+        "recall_with_granularity": 1.0
+      },
+      "typescript": {
+        "expected": 1,
+        "exact": 1,
+        "granularity": 0,
+        "missing": 0,
+        "unexpected": 1,
+        "not_run": 0,
+        "precision": 0.5,
+        "precision_with_granularity": 0.5,
+        "recall": 1.0,
+        "recall_with_granularity": 1.0
+      }
+    },
+    "samples_by_language": {
+      "rust": {
+        "expected": 11,
+        "exact": 4,
+        "granularity": 0,
+        "missing": 7,
+        "unexpected": 0,
+        "not_run": 0,
+        "precision": null,
+        "precision_with_granularity": null,
+        "recall": 0.36363636363636365,
+        "recall_with_granularity": 0.36363636363636365
+      },
+      "tsx": {
+        "expected": 6,
+        "exact": 6,
+        "granularity": 0,
+        "missing": 0,
+        "unexpected": 0,
+        "not_run": 0,
+        "precision": null,
+        "precision_with_granularity": null,
+        "recall": 1.0,
+        "recall_with_granularity": 1.0
+      },
+      "typescript": {
+        "expected": 8,
+        "exact": 7,
+        "granularity": 0,
+        "missing": 1,
+        "unexpected": 0,
+        "not_run": 0,
+        "precision": null,
+        "precision_with_granularity": null,
+        "recall": 0.875,
+        "recall_with_granularity": 0.875
+      }
+    },
+    "without_sample": [
+      "javascript / alvo-ambiguo",
+      "javascript / homonimo",
+      "javascript / import-namespace",
+      "javascript / jsx-membro-namespace",
+      "javascript / jsx-tag-intrinseca",
+      "tsx / alias-tsconfig",
+      "tsx / dinamico",
+      "tsx / heranca",
+      "tsx / import-namespace",
+      "tsx / instanciacao",
+      "tsx / reexport",
+      "tsx / sombreamento",
+      "typescript / alvo-ambiguo"
+    ]
+  },
+  "search": [
+    {
+      "set": "conceituais",
+      "repo": "gitnexus",
+      "mode": "lexical",
+      "observed_note": "BM25-only — run `cartoengram analyze --embeddings` for semantic search",
+      "top_k": 5,
+      "conceptual": true,
+      "origin": "corpus T01 (#2), anotado em 2026-09-29",
+      "hits": 4,
+      "total": 10,
+      "queries": [
+        {
+          "id": "c01",
+          "text": "limit how many requests a client can make to an http route",
+          "top": [
+            "File http-consumer-signals.test.ts (gitnexus/test/unit/group/http-consumer-signals.test.ts)",
+            "File rate-limit.test.ts (gitnexus/test/unit/rate-limit.test.ts)",
+            "Method scan (gitnexus/src/core/group/extractors/http-patterns/python.ts)",
+            "File sse-harness.ts (gitnexus/test/helpers/sse-harness.ts)",
+            "File python.ts (gitnexus/src/core/group/extractors/http-patterns/python.ts)"
+          ],
+          "first_relevant": null,
+          "error": null,
+          "gitnexus_top": [
+            " backend-client.ts (gitnexus-web/src/services/backend-client.ts)",
+            " constructor (gitnexus-web/src/services/backend-client.ts)",
+            " compileBundle (gitnexus/src/core/group/extractors/http-patterns/node.ts)",
+            " scanBundle (gitnexus/src/core/group/extractors/http-patterns/node.ts)",
+            " node.ts (gitnexus/src/core/group/extractors/http-patterns/node.ts)"
+          ],
+          "gitnexus_first_relevant": null
+        },
+        {
+          "id": "c02",
+          "text": "acquire an exclusive lock file so two processes do not run at once",
+          "top": [
+            "File analyze-index-lock-concurrency.test.ts (gitnexus/test/integration/analyze-index-lock-concurrency.test.ts)",
+            "File write-lock-required.test.ts (gitnexus/test/unit/write-lock-required.test.ts)",
+            "File index-lock-child.mjs (gitnexus/test/fixtures/index-lock-child.mjs)",
+            "File group-lock.ts (gitnexus/src/core/group/group-lock.ts)",
+            "File index-lock.ts (gitnexus/src/storage/index-lock.ts)"
+          ],
+          "first_relevant": null,
+          "error": null,
+          "gitnexus_top": [
+            " tryBreakStaleLock (gitnexus/src/core/lbug/lbug-adapter.ts)",
+            " acquireInitLock (gitnexus/src/core/lbug/lbug-adapter.ts)",
+            " safeClose (gitnexus/src/core/lbug/lbug-adapter.ts)",
+            " index-lock.ts (gitnexus/src/storage/index-lock.ts)",
+            " AcquireOptions (gitnexus/src/storage/index-lock.ts)"
+          ],
+          "gitnexus_first_relevant": null
+        },
+        {
+          "id": "c03",
+          "text": "cluster the code graph into communities",
+          "top": [
+            "File cluster-enricher.ts (gitnexus/src/core/ingestion/cluster-enricher.ts)",
+            "File cluster-enricher.ts (gitnexus-web/src/core/ingestion/cluster-enricher.ts)",
+            "Function enrichClustersBatch (gitnexus/src/core/ingestion/cluster-enricher.ts)",
+            "File graph.ts (gitnexus-web/test/fixtures/graph.ts)",
+            "Function createProcessNode (gitnexus-web/test/fixtures/graph.ts)"
+          ],
+          "first_relevant": null,
+          "error": null,
+          "gitnexus_top": [
+            " mermaid-generator.ts (gitnexus-web/src/lib/mermaid-generator.ts)",
+            " getNodeClass (gitnexus-web/src/lib/mermaid-generator.ts)",
+            " ProcessData (gitnexus-web/src/lib/mermaid-generator.ts)",
+            " processes (gitnexus-web/src/components/ProcessesPanel.tsx)",
+            " handleViewProcess (gitnexus-web/src/components/ProcessesPanel.tsx)"
+          ],
+          "gitnexus_first_relevant": null
+        },
+        {
+          "id": "c04",
+          "text": "normalize the backend server address typed by the user",
+          "top": [
+            "Function startOnFreePort (gitnexus/test/unit/mcp-http-transport.test.ts)",
+            "Function evalServerCommand (gitnexus/src/cli/eval-server.ts)",
+            "Function emitPhpScopeCaptures (gitnexus/src/core/ingestion/languages/php/captures.ts)",
+            "Function createMCPServer (gitnexus/src/mcp/server.ts)",
+            "File asyncapi-document.test.ts (gitnexus/test/unit/asyncapi-document.test.ts)"
+          ],
+          "first_relevant": null,
+          "error": null,
+          "gitnexus_top": [
+            " mcp-http-transport.test.ts (gitnexus/test/unit/mcp-http-transport.test.ts)",
+            " listen (gitnexus/test/unit/mcp-http-transport.test.ts)",
+            " startOnFreePort (gitnexus/test/unit/mcp-http-transport.test.ts)",
+            " shutdown (gitnexus/src/cli/eval-server.ts)",
+            " eval-server.ts (gitnexus/src/cli/eval-server.ts)"
+          ],
+          "gitnexus_first_relevant": null
+        },
+        {
+          "id": "c05",
+          "text": "turn the server connection response into a graph for the UI",
+          "top": [
+            "File server-connection.test.ts (gitnexus-web/test/unit/server-connection.test.ts)",
+            "File server-connect.spec.ts (gitnexus-web/e2e/server-connect.spec.ts)",
+            "File backend-client.ts (gitnexus-web/src/services/backend-client.ts)",
+            "File heartbeat-reconnect.spec.ts (gitnexus-web/e2e/heartbeat-reconnect.spec.ts)",
+            "File switch-repo-url.test.tsx (gitnexus-web/test/unit/switch-repo-url.test.tsx)"
+          ],
+          "first_relevant": null,
+          "error": null,
+          "gitnexus_top": [
+            " backend-client.ts (gitnexus-web/src/services/backend-client.ts)",
+            " constructor (gitnexus-web/src/services/backend-client.ts)",
+            " AppContent (gitnexus-web/src/App.tsx)",
+            " handleServerConnect (gitnexus-web/src/App.tsx)",
+            " App.tsx (gitnexus-web/src/App.tsx)"
+          ],
+          "gitnexus_first_relevant": null
+        },
+        {
+          "id": "c06",
+          "text": "error raised when the worker pool fails to dispatch a job",
+          "top": [
+            "Class WorkerPoolDispatchError (gitnexus/src/core/ingestion/workers/worker-pool.ts)",
+            "File worker-pool.ts (gitnexus/src/core/ingestion/workers/worker-pool.ts)",
+            "Function dispatchGroupsInner (gitnexus/src/core/ingestion/workers/worker-pool.ts)",
+            "Function createWorkerPool (gitnexus/src/core/ingestion/workers/worker-pool.ts)",
+            "Function runWorker (gitnexus/src/core/ingestion/workers/worker-pool.ts)"
+          ],
+          "first_relevant": 1,
+          "error": null,
+          "gitnexus_top": [
+            " dispatchGroupsInner (gitnexus/src/core/ingestion/workers/worker-pool.ts)",
+            " worker-pool.ts (gitnexus/src/core/ingestion/workers/worker-pool.ts)",
+            " handleWorkerStartupFailure (gitnexus/src/core/ingestion/pipeline-phases/parse-impl.ts)",
+            " getOrCreateWorkerPool (gitnexus/src/core/ingestion/pipeline-phases/parse-impl.ts)",
+            " parse-impl.ts (gitnexus/src/core/ingestion/pipeline-phases/parse-impl.ts)"
+          ],
+          "gitnexus_first_relevant": null
+        },
+        {
+          "id": "c07",
+          "text": "reject clone directories outside the configured root",
+          "top": [
+            "File upload-paths.ts (gitnexus/src/server/upload-paths.ts)",
+            "File git-clone.test.ts (gitnexus/test/unit/git-clone.test.ts)",
+            "Function resolveConfiguredCloneRoot (gitnexus/src/core/auto-sync/path-security.ts)",
+            "File git-clone.ts (gitnexus/src/server/git-clone.ts)",
+            "Function cacheDirectory (gitnexus/src/core/analyzer-identity.ts)"
+          ],
+          "first_relevant": 3,
+          "error": null,
+          "gitnexus_top": [
+            " TaskAssetSnapshot (eval/workflow_bench/task_assets.py)",
+            " dependency_mounts (eval/workflow_bench/task_assets.py)",
+            " test_review_preparation_rejects_a_reused_artifact_directory (eval/tests/test_proposer_sandbox.py)",
+            " test_review_preparation_rejects_a_runtime_symlink_parent (eval/tests/test_proposer_sandbox.py)",
+            " test_clone_root_symlink_is_rejected_before_host_access (eval/tests/test_proposer_sandbox.py)"
+          ],
+          "gitnexus_first_relevant": null
+        },
+        {
+          "id": "c08",
+          "text": "format the output of detect changes for the terminal",
+          "top": [
+            "File detect-changes-format.test.ts (gitnexus/test/unit/detect-changes-format.test.ts)",
+            "File detect-changes-format.ts (gitnexus/src/cli/detect-changes-format.ts)",
+            "Function formatDetectChangesResult (gitnexus/src/cli/detect-changes-format.ts)",
+            "Function detectChangesCommand (gitnexus/src/cli/tool.ts)",
+            "File eval-formatters.test.ts (gitnexus/test/unit/eval-formatters.test.ts)"
+          ],
+          "first_relevant": 2,
+          "error": null,
+          "gitnexus_top": [
+            " test_phase_workspace_rejects_unchanged_preseeded_review_output (eval/tests/test_runner_hardening.py)",
+            " test_phase_workspace_still_rejects_a_genuinely_unauthorized_change (eval/tests/test_runner_hardening.py)",
+            " test_review_contract_tells_the_agent_the_writable_path (eval/tests/test_runner_hardening.py)",
+            " output (gitnexus/src/cli/tool.ts)",
+            " detectChangesCommand (gitnexus/src/cli/tool.ts)"
+          ],
+          "gitnexus_first_relevant": null
+        },
+        {
+          "id": "c09",
+          "text": "decide whether the graph should be skipped based on the url",
+          "top": [
+            "Function connectToServer (gitnexus-web/src/services/backend-client.ts)",
+            "File graph-load-decision.ts (gitnexus-web/src/lib/graph-load-decision.ts)",
+            "File graph-load-decision.test.ts (gitnexus-web/test/unit/graph-load-decision.test.ts)",
+            "File multi-verb-route-identity.test.ts (gitnexus/test/integration/multi-verb-route-identity.test.ts)",
+            "File tree-view.spec.ts (gitnexus-web/e2e/tree-view.spec.ts)"
+          ],
+          "first_relevant": 2,
+          "error": null,
+          "gitnexus_top": [
+            " _validated_base_url (eval/workflow_bench/proposer_sandbox.py)",
+            " build_sandbox_environment (eval/workflow_bench/proposer_sandbox.py)",
+            " environment (eval/workflow_bench/proposer_sandbox.py)",
+            " warnIfInsecureAzureConfig (gitnexus/src/server/git-clone.ts)",
+            " resolveGitCredential (gitnexus/src/server/git-clone.ts)"
+          ],
+          "gitnexus_first_relevant": null
+        },
+        {
+          "id": "c10",
+          "text": "restore the previously selected repository from url parameters",
+          "top": [
+            "Method selectToolRepository (gitnexus/src/mcp/repository-policy.ts)",
+            "File repository-policy.ts (gitnexus/src/mcp/repository-policy.ts)",
+            "Class McpRepositoryPolicy (gitnexus/src/mcp/repository-policy.ts)",
+            "Method get (gitnexus/src/mcp/repository-policy.ts)",
+            "Method scopeBackend (gitnexus/src/mcp/repository-policy.ts)"
+          ],
+          "first_relevant": null,
+          "error": null,
+          "gitnexus_top": [
+            " startupResolutionError (gitnexus/src/mcp/repository-policy.ts)",
+            " assertResourceUri (gitnexus/src/mcp/repository-policy.ts)",
+            " get (gitnexus/src/mcp/repository-policy.ts)",
+            " _index_repository (eval/environments/gitnexus_docker.py)",
+            " _get_repo_info (eval/environments/gitnexus_docker.py)"
+          ],
+          "gitnexus_first_relevant": null
+        }
+      ]
+    },
+    {
+      "set": "sp5-aceitas",
+      "repo": "gitnexus",
+      "mode": "lexical",
+      "observed_note": "BM25-only — run `cartoengram analyze --embeddings` for semantic search",
+      "top_k": 5,
+      "conceptual": false,
+      "origin": "aceitação SP5 (2026-07-11, commit 8b5968e), modo híbrido na época",
+      "hits": 4,
+      "total": 10,
+      "queries": [
+        {
+          "id": "sp5-01",
+          "text": "check if the index is stale compared to git head",
+          "top": [
+            "File staleness.test.ts (gitnexus/test/unit/staleness.test.ts)",
+            "File git-staleness.ts (gitnexus/src/core/git-staleness.ts)",
+            "File staleness-status.ts (gitnexus/src/core/staleness-status.ts)",
+            "Function checkCwdMatch (gitnexus/src/core/git-staleness.ts)",
+            "File staleness-fallback.test.ts (gitnexus/test/unit/staleness-fallback.test.ts)"
+          ],
+          "first_relevant": null,
+          "error": null,
+          "gitnexus_top": [
+            " git-staleness.ts (gitnexus/src/core/git-staleness.ts)",
+            " behindHint (gitnexus/src/core/git-staleness.ts)",
+            " checkStaleness (gitnexus/src/core/git-staleness.ts)",
+            " test_clone_sanitization_prunes_harness_checkout_and_recoverable_history (eval/tests/test_oracle_assets.py)",
+            " test_clone_sanitization_prunes_remote_history_when_head_never_had_harness (eval/tests/test_oracle_assets.py)"
+          ],
+          "gitnexus_first_relevant": 3
+        },
+        {
+          "id": "sp5-02",
+          "text": "merge bm25 and semantic results with RRF",
+          "top": [
+            "File hybrid-search.test.ts (gitnexus/test/unit/hybrid-search.test.ts)",
+            "Function mergeWithRRF (gitnexus/src/core/search/hybrid-search.ts)",
+            "File hybrid-search.ts (gitnexus/src/core/search/hybrid-search.ts)",
+            "Function hybridSearch (gitnexus/src/core/search/hybrid-search.ts)",
+            "Interface HybridSearchResult (gitnexus/src/core/search/hybrid-search.ts)"
+          ],
+          "first_relevant": 2,
+          "error": null,
+          "gitnexus_top": [
+            " hybrid-search.ts (gitnexus/src/core/search/hybrid-search.ts)",
+            " mergeWithRRF (gitnexus/src/core/search/hybrid-search.ts)",
+            " HybridSearchResult (gitnexus/src/core/search/hybrid-search.ts)",
+            " makeBM25 (gitnexus/test/unit/hybrid-search.test.ts)",
+            " bm25 (gitnexus/test/unit/hybrid-search.test.ts)"
+          ],
+          "gitnexus_first_relevant": 2
+        },
+        {
+          "id": "sp5-03",
+          "text": "compute cosine distance between embedding vectors",
+          "top": [
+            "File exact-search.ts (gitnexus/src/core/embeddings/exact-search.ts)",
+            "File config.ts (gitnexus/src/core/embeddings/config.ts)",
+            "Function rankExactEmbeddingRows (gitnexus/src/core/embeddings/exact-search.ts)",
+            "File exact-search.test.ts (gitnexus/test/unit/exact-search.test.ts)",
+            "Function cosineDistance (gitnexus/src/core/embeddings/exact-search.ts)"
+          ],
+          "first_relevant": 5,
+          "error": null,
+          "gitnexus_top": [
+            " config.ts (gitnexus/src/core/embeddings/config.ts)",
+            " getVectorMaxDistance (gitnexus/src/core/embeddings/config.ts)",
+            " withVectorDistanceEnv (gitnexus/test/unit/exact-search.test.ts)",
+            " exact-search.test.ts (gitnexus/test/unit/exact-search.test.ts)",
+            " logKeywordOnlyEmbeddings (gitnexus/src/mcp/local/local-backend.ts)"
+          ],
+          "gitnexus_first_relevant": null
+        },
+        {
+          "id": "sp5-04",
+          "text": "create full text search indexes",
+          "top": [
+            "File fts-indexes.test.ts (gitnexus/test/unit/fts-indexes.test.ts)",
+            "Interface CreateSearchFTSIndexesOptions (gitnexus/src/core/search/fts-indexes.ts)",
+            "File run-analyze-fts-crash-marker.test.ts (gitnexus/test/unit/run-analyze-fts-crash-marker.test.ts)",
+            "Function createSearchFTSIndexes (gitnexus/src/core/search/fts-indexes.ts)",
+            "Function buildSearchIndexesOrDegrade (gitnexus/src/core/search/fts-indexes.ts)"
+          ],
+          "first_relevant": 4,
+          "error": null,
+          "gitnexus_top": [
+            " fileImportEdges (gitnexus/test/integration/impact-file-risk-scale.test.ts)",
+            " processEntryPoints (gitnexus/test/integration/impact-file-risk-scale.test.ts)",
+            " processEdges (gitnexus/test/integration/impact-file-risk-scale.test.ts)",
+            " rename (gitnexus/src/mcp/local/local-backend.ts)",
+            " prepare_review_workspace (eval/workflow_bench/proposer_sandbox.py)"
+          ],
+          "gitnexus_first_relevant": null
+        },
+        {
+          "id": "sp5-05",
+          "text": "decide whether embedding generation should run",
+          "top": [
+            "File embedding-mode.ts (gitnexus/src/core/embedding-mode.ts)",
+            "Interface EmbeddingMode (gitnexus/src/core/embedding-mode.ts)",
+            "Function decideEmbeddingResume (gitnexus/src/core/embedding-checkpoint.ts)",
+            "File embed-run-outcome.ts (gitnexus/src/server/embed-run-outcome.ts)",
+            "Function resolveEmbedRunOutcome (gitnexus/src/server/embed-run-outcome.ts)"
+          ],
+          "first_relevant": null,
+          "error": null,
+          "gitnexus_top": [
+            " embedding-mode.ts (gitnexus/src/core/embedding-mode.ts)",
+            " EmbeddingMode (gitnexus/src/core/embedding-mode.ts)",
+            " EmbeddingCapDecision (gitnexus/src/core/embedding-mode.ts)",
+            " embed-run-outcome.ts (gitnexus/src/server/embed-run-outcome.ts)",
+            " resolveEmbedRunOutcome (gitnexus/src/server/embed-run-outcome.ts)"
+          ],
+          "gitnexus_first_relevant": null
+        },
+        {
+          "id": "sp5-06",
+          "text": "detect circular file imports in the graph",
+          "top": [
+            "File analyze-worker-ipc.test.ts (gitnexus/test/unit/analyze-worker-ipc.test.ts)",
+            "File graph-sort.ts (gitnexus/src/core/ingestion/utils/graph-sort.ts)",
+            "Function expandCopies (gitnexus/src/core/ingestion/cobol/cobol-copy-expander.ts)",
+            "File implicit-imports.ts (gitnexus/src/core/ingestion/languages/swift/implicit-imports.ts)",
+            "Function checkCommand (gitnexus/src/cli/tool.ts)"
+          ],
+          "first_relevant": null,
+          "error": null,
+          "gitnexus_top": [
+            " scanRepo (gitnexus/test/unit/group/js-http-consumer-resolution.test.ts)",
+            " consumers (gitnexus/test/unit/group/js-http-consumer-resolution.test.ts)",
+            " detections (gitnexus/test/unit/group/js-http-consumer-resolution.test.ts)",
+            " getPluginForFile (gitnexus/test/unit/group/http-route-multi-verb.test.ts)",
+            " scan (gitnexus/test/unit/group/http-route-multi-verb.test.ts)"
+          ],
+          "gitnexus_first_relevant": null
+        },
+        {
+          "id": "sp5-07",
+          "text": "chunk source code for embeddings",
+          "top": [
+            "File analyze-embeddings-limit.test.ts (gitnexus/test/unit/analyze-embeddings-limit.test.ts)",
+            "File embedding-seed.ts (gitnexus/test/helpers/embedding-seed.ts)",
+            "Function loadCachedEmbeddings (gitnexus/src/core/lbug/lbug-adapter.ts)",
+            "File text-generator.ts (gitnexus/src/core/embeddings/text-generator.ts)",
+            "File useAppState.tsx (gitnexus-web/src/hooks/useAppState.tsx)"
+          ],
+          "first_relevant": null,
+          "error": null,
+          "gitnexus_top": [
+            " types.ts (gitnexus/src/core/embeddings/types.ts)",
+            " ChunkingRule (gitnexus/src/core/embeddings/types.ts)",
+            " EmbeddingConfig (gitnexus/src/core/embeddings/types.ts)",
+            " ensureEmbeddingStackResolvable (gitnexus/src/core/embeddings/runtime-install.ts)",
+            " runtime-install.ts (gitnexus/src/core/embeddings/runtime-install.ts)"
+          ],
+          "gitnexus_first_relevant": null
+        },
+        {
+          "id": "sp5-08",
+          "text": "rename a symbol across multiple files",
+          "top": [
+            "File rename-edit-report.test.ts (gitnexus/test/unit/rename-edit-report.test.ts)",
+            "Method rename (gitnexus/src/mcp/local/local-backend.ts)",
+            "Function uniqueClassAcross (gitnexus/src/core/ingestion/scope-resolution/passes/receiver-bound-calls.ts)",
+            "File parse-diff-hunks.test.ts (gitnexus/test/unit/parse-diff-hunks.test.ts)",
+            "Function resolveAcrossMembers (gitnexus/src/core/group/cross-trace.ts)"
+          ],
+          "first_relevant": 2,
+          "error": null,
+          "gitnexus_top": [
+            " rename-edit-report.test.ts (gitnexus/test/unit/rename-edit-report.test.ts)",
+            " callRename (gitnexus/test/unit/rename-edit-report.test.ts)",
+            " editsFor (gitnexus/test/unit/rename-edit-report.test.ts)",
+            " onError (gitnexus/src/mcp/local/local-backend.ts)",
+            " resolveSymbolCandidates (gitnexus/src/mcp/local/local-backend.ts)"
+          ],
+          "gitnexus_first_relevant": null
+        },
+        {
+          "id": "sp5-09",
+          "text": "mcp tool definitions exposed to agents",
+          "top": [
+            "Function foldNumericToolArgumentAliases (gitnexus/src/mcp/tool-arguments.ts)",
+            "File server.ts (gitnexus/src/mcp/server.ts)",
+            "File tool-arguments.ts (gitnexus/src/mcp/tool-arguments.ts)",
+            "Function getEditorTargets (gitnexus/src/cli/editor-targets.ts)",
+            "Function normalizeToolParams (gitnexus/src/mcp/local/local-backend.ts)"
+          ],
+          "first_relevant": null,
+          "error": null,
+          "gitnexus_top": [
+            " _debuggable_tool (eval/workflow_bench/runner_sessions.py)",
+            " _tool_result_log_status (eval/workflow_bench/runner_sessions.py)",
+            " allowed_agent_tools (eval/workflow_bench/runner_sessions.py)",
+            " call_tool (eval/bridge/mcp_bridge.py)",
+            " list_tools (eval/bridge/mcp_bridge.py)"
+          ],
+          "gitnexus_first_relevant": null
+        },
+        {
+          "id": "sp5-10",
+          "text": "resolve repository name from the registry",
+          "top": [
+            "File repository-policy.ts (gitnexus/src/mcp/repository-policy.ts)",
+            "Method selectToolRepository (gitnexus/src/mcp/local/local-backend.ts)",
+            "Function createMcpRepositoryPolicy (gitnexus/src/mcp/repository-policy.ts)",
+            "Class McpRepositoryPolicy (gitnexus/src/mcp/repository-policy.ts)",
+            "File storage-resolver.ts (gitnexus/src/storage/storage-resolver.ts)"
+          ],
+          "first_relevant": null,
+          "error": null,
+          "gitnexus_top": [
+            " StorageDeletionError (gitnexus/src/storage/storage-resolver.ts)",
+            " constructor (gitnexus/src/storage/storage-resolver.ts)",
+            " getRegistryLockDir (gitnexus/src/storage/repo-manager.ts)",
+            " registerRepoUnlocked (gitnexus/src/storage/repo-manager.ts)",
+            " createMcpRepositoryPolicy (gitnexus/src/mcp/repository-policy.ts)"
+          ],
+          "gitnexus_first_relevant": null
+        }
+      ]
+    }
+  ],
+  "divergences": [
+    "case/js-chamada-local/granularity/CALLS Function:queue.js:fill@20 -> Class:queue.js:Queue@5",
+    "case/js-chamada-local/missing/CALLS Function:queue.js:fill@20 -> Method:queue.js:push@10",
+    "case/js-chamada-local/missing/CALLS Function:queue.js:fill@20 -> Method:queue.js:size@15",
+    "case/js-chamada-local/unexpected/CALLS Method:queue.js:push@10 -> Method:queue.js:push@10",
+    "case/js-commonjs-require/missing/IMPORTS File:main.js -> File:util.js",
+    "case/js-heranca-super/missing/CALLS Method:dog.js:speak@4 -> Method:animal.js:speak@2",
+    "case/js-heranca-super/missing/EXTENDS Class:dog.js:Dog@3 -> Class:animal.js:Animal@1",
+    "case/js-heranca-super/unexpected/CALLS Method:dog.js:speak@4 -> Method:dog.js:speak@4",
+    "case/js-jsx-em-js/missing/IMPORTS File:Header.jsx -> File:Badge.jsx",
+    "case/js-parametro-sombreia-import/unexpected/CALLS Function:task.js:withTransport@3 -> Function:notify.js:send@1",
+    "case/js-require-dinamico/limitation-signal",
+    "case/py-chamada-local/missing/CALLS Function:app.py:build@16 -> Method:app.py:render@9",
+    "case/py-duck-typing/limitation-signal",
+    "case/py-getattr-dinamico/limitation-signal",
+    "case/py-import-entre-arquivos/missing/CALLS Function:pkg/views.py:banner@9 -> Function:pkg/util.py:shout@5",
+    "case/py-import-entre-arquivos/unexpected/IMPORTS File:pkg/views.py -> File:pkg/__init__.py",
+    "case/py-receptor-atribuicao/missing/CALLS Function:billing.py:invoice_total@4 -> Method:models.py:total@2",
+    "case/py-receptor-atribuicao/missing/CALLS Function:billing.py:receipt_total@9 -> Method:models.py:total@7",
+    "case/py-tipo-anotado/missing/CALLS Function:service.py:lookup@4 -> Method:repo.py:find@2",
+    "case/rs-caminho-qualificado/missing/CALLS Function:src/lib.rs:total@3 -> Function:src/math.rs:add@1",
+    "case/rs-chamada-local/missing/CALLS Function:src/lib.rs:count_twice@24 -> Method:src/lib.rs:bump@10",
+    "case/rs-homonimo-modulos/missing/CALLS Function:src/lib.rs:run@6 -> Function:src/fast.rs:compute@1",
+    "case/rs-homonimo-modulos/missing/IMPORTS File:src/lib.rs -> File:src/fast.rs",
+    "case/rs-ponteiro-funcao/limitation-signal",
+    "case/rs-pub-use-reexport/missing/IMPORTS File:src/app.rs -> File:src/lib.rs",
+    "case/rs-pub-use-reexport/missing/IMPORTS File:src/bin/tool.rs -> File:src/lib.rs",
+    "case/rs-pub-use-reexport/missing/IMPORTS File:src/lib.rs -> File:src/inner.rs",
+    "case/rs-use-entre-modulos/missing/IMPORTS File:src/lib.rs -> File:src/text.rs",
+    "case/rs-use-entre-modulos/missing/IMPORTS File:src/lib.rs -> File:src/util.rs",
+    "case/ts-acesso-dinamico/limitation-signal",
+    "case/ts-alias-tsconfig/unexpected/CALLS Function:src/core/clock.ts:now@1 -> Function:src/core/clock.ts:now@1",
+    "case/ts-chamada-local/missing/CALLS Function:cart.ts:checkout@21 -> Method:cart.ts:add@8",
+    "case/ts-chamada-local/missing/CALLS Function:cart.ts:checkout@21 -> Method:cart.ts:total@12",
+    "case/ts-chamada-local/unexpected/CALLS Function:cart.ts:round@1 -> Function:cart.ts:round@1",
+    "case/ts-classe-abstrata/missing/EXTENDS Class:job.ts:Backup@9 -> Class:job.ts:Job@1",
+    "case/ts-import-nomeado-alias-namespace/missing/CALLS Function:calc.ts:compute@4 -> Function:math.ts:neg@9",
+    "case/ts-sombreamento-local/unexpected/CALLS Function:log.ts:log@1 -> Function:log.ts:log@1",
+    "case/tsx-componente-dinamico/limitation-signal",
+    "case/tsx-jsx-aninhado-default/missing/CALLS Function:Page.tsx:Page@4 -> Function:Card.tsx:Card@1",
+    "sample/ce-caminho-qualificado-context/missing/CALLS Function:crates/cli/src/main.rs:run@690 -> Function:crates/mcp/src/cli_bridge.rs:context@37",
+    "sample/ce-caminho-qualificado-crate/missing/CALLS Function:crates/mcp/src/cli_bridge.rs:context@37 -> Function:crates/mcp/src/tools/context.rs:run@99",
+    "sample/ce-caminho-qualificado-cypher/missing/CALLS Function:crates/cli/src/main.rs:run@690 -> Function:crates/mcp/src/cli_bridge.rs:cypher@75",
+    "sample/ce-funcao-associada-importada/missing/CALLS Function:crates/mcp/src/cli_bridge.rs:run_sync@22 -> Method:crates/mcp/src/repos.rs:new@152",
+    "sample/ce-import-crate/missing/IMPORTS File:crates/cli/src/main.rs -> File:crates/store/src/lib.rs",
+    "sample/ce-pub-use/missing/IMPORTS File:crates/store/src/lib.rs -> File:crates/store/src/registry.rs",
+    "sample/ce-use-modulo/missing/IMPORTS File:crates/mcp/src/cli_bridge.rs -> File:crates/mcp/src/repos.rs",
+    "sample/gn-heranca-abstrata/missing/EXTENDS Class:gitnexus/src/core/ingestion/cfg/visitors/go-harvest.ts:GoHarvester@98 -> Class:gitnexus/src/core/ingestion/cfg/visitors/scope-tree-harvest.ts:ScopeTreeHarvester@55",
+    "search/conceituais/c01/miss",
+    "search/conceituais/c02/miss",
+    "search/conceituais/c03/miss",
+    "search/conceituais/c04/miss",
+    "search/conceituais/c05/miss",
+    "search/conceituais/c10/miss",
+    "search/sp5-aceitas/sp5-01/miss",
+    "search/sp5-aceitas/sp5-05/miss",
+    "search/sp5-aceitas/sp5-06/miss",
+    "search/sp5-aceitas/sp5-07/miss",
+    "search/sp5-aceitas/sp5-09/miss",
+    "search/sp5-aceitas/sp5-10/miss"
+  ]
+}

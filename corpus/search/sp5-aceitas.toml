@@ -1,0 +1,72 @@
+# Casos de busca aceitos no SP5 (§3 da aceitação, 9/10 no top 5). O documento
+# não é mais versionado; a tabela está em
+# `git show 8b5968e:docs/superpowers/specs/2026-07-11-sp5-aceitacao.md`. Preservados com o alvo anotado na época; os caminhos
+# foram conferidos no commit fixado do GitNexus. A aceitação original usou o
+# modo híbrido (BM25 + embeddings); aqui são medidos no modo lexical, que é
+# o que funciona sem download (spec #1, US29).
+set = "sp5-aceitas"
+repo = "gitnexus"
+mode = "lexical"
+top_k = 5
+conceptual = false
+origin = "aceitação SP5 (2026-07-11, commit 8b5968e), modo híbrido na época"
+
+[[query]]
+id = "sp5-01"
+text = "check if the index is stale compared to git head"
+relevant = [{ file = "gitnexus/src/core/git-staleness.ts", symbol = "checkStaleness" }]
+why = "alvo anotado no SP5; definido em gitnexus/src/core/git-staleness.ts:88"
+
+[[query]]
+id = "sp5-02"
+text = "merge bm25 and semantic results with RRF"
+relevant = [{ file = "gitnexus/src/core/search/hybrid-search.ts", symbol = "mergeWithRRF" }]
+why = "alvo anotado no SP5; gitnexus/src/core/search/hybrid-search.ts:47"
+
+[[query]]
+id = "sp5-03"
+text = "compute cosine distance between embedding vectors"
+relevant = [{ file = "gitnexus/src/core/embeddings/exact-search.ts", symbol = "cosineDistance" }]
+why = "alvo anotado no SP5; gitnexus/src/core/embeddings/exact-search.ts:17"
+
+[[query]]
+id = "sp5-04"
+text = "create full text search indexes"
+relevant = [{ file = "gitnexus/src/core/search/fts-indexes.ts", symbol = "createSearchFTSIndexes" }]
+why = "alvo anotado no SP5; gitnexus/src/core/search/fts-indexes.ts:334"
+
+[[query]]
+id = "sp5-05"
+text = "decide whether embedding generation should run"
+relevant = [{ file = "gitnexus/src/core/embedding-mode.ts", symbol = "deriveEmbeddingMode" }]
+why = "alvo anotado no SP5; gitnexus/src/core/embedding-mode.ts:65"
+
+[[query]]
+id = "sp5-06"
+text = "detect circular file imports in the graph"
+relevant = [{ file = "gitnexus/src/core/graph/import-cycles.ts" }]
+why = "alvo anotado no SP5 (o arquivo import-cycles.ts)"
+
+[[query]]
+id = "sp5-07"
+text = "chunk source code for embeddings"
+relevant = [{ file = "gitnexus/src/core/embeddings/chunker.ts", symbol = "chunkNode" }]
+why = "alvo anotado no SP5; gitnexus/src/core/embeddings/chunker.ts:26 (foi o único miss do SP5)"
+
+[[query]]
+id = "sp5-08"
+text = "rename a symbol across multiple files"
+relevant = [{ file = "gitnexus/src/mcp/local/local-backend.ts", symbol = "rename" }]
+why = "alvo anotado no SP5 (rename do local-backend); gitnexus/src/mcp/local/local-backend.ts:6557"
+
+[[query]]
+id = "sp5-09"
+text = "mcp tool definitions exposed to agents"
+relevant = [{ file = "gitnexus/src/mcp/tools.ts" }]
+why = "alvo anotado no SP5 (o arquivo mcp/tools.ts)"
+
+[[query]]
+id = "sp5-10"
+text = "resolve repository name from the registry"
+relevant = [{ file = "gitnexus/src/mcp/local/local-backend.ts", symbol = "resolveRepo" }]
+why = "alvo anotado no SP5 (resolveRepo); gitnexus/src/mcp/local/local-backend.ts:2060"

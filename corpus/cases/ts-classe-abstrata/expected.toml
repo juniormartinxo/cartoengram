@@ -1,0 +1,18 @@
+id = "ts-classe-abstrata"
+language = "typescript"
+construct = "classe-abstrata"
+kind = "positive"
+description = "Classe concreta que estende classe abstrata e chama método herdado via this."
+relations = ["CALLS", "EXTENDS"]
+
+[[expect]]
+rel = "EXTENDS"
+from = "Class:job.ts:Backup@9"
+to = "Class:job.ts:Job@1"
+why = "job.ts:9 `extends Job`; Job é `abstract class` (job.ts:1)"
+
+[[expect]]
+rel = "CALLS"
+from = "Method:job.ts:start@14"
+to = "Method:job.ts:run@2"
+why = "job.ts:15 this.run(); Backup herda run de Job (job.ts:2)"

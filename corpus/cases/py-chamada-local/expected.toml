@@ -1,0 +1,32 @@
+id = "py-chamada-local"
+language = "python"
+construct = "chamada-local"
+kind = "positive"
+description = "Função livre, método via self e instanciação no mesmo arquivo; builtins (strip, upper) não geram relação."
+relations = ["CALLS"]
+
+[[expect]]
+rel = "CALLS"
+from = "Method:app.py:__init__@6"
+to = "Function:app.py:normalize@1"
+why = "app.py:7 chama normalize(title), definida em app.py:1"
+
+[[expect]]
+rel = "CALLS"
+from = "Method:app.py:render@9"
+to = "Method:app.py:header@12"
+why = "app.py:10 chama self.header(); self é Report, que define header em app.py:12"
+
+[[expect]]
+rel = "CALLS"
+from = "Function:app.py:build@16"
+to = "Class:app.py:Report@5"
+why = "app.py:17 instancia Report(title) (classe em app.py:5)"
+construct = "instanciacao"
+
+[[expect]]
+rel = "CALLS"
+from = "Function:app.py:build@16"
+to = "Method:app.py:render@9"
+why = "app.py:18 report.render(); report = Report(...) em app.py:17"
+construct = "receptor-por-atribuicao"

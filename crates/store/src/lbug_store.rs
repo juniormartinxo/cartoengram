@@ -100,6 +100,26 @@ pub struct PersistStats {
 /// hotfix; ver `docs/archive/specs/2026-07-08-hotfix-buffer-pool-minified-resultados.md`.
 pub const BUFFER_POOL_SIZE_BYTES: u64 = 224 * 1024 * 1024;
 
+/// Fator do buffer pool do `persist` sobre o maior CSV a copiar.
+///
+/// FIX (2026-09-29, corpus de qualificação #2): o valor fixo acima venceu —
+/// o GitNexus em 06ce60be gera um `File.csv` de 36MB e o `COPY` falhava com
+/// "Buffer manager exception: Unable to allocate memory" a 224MiB e 256MiB,
+/// passando a partir de 320MiB (RSS de pico ≈600MB). O `COPY` de uma tabela
+/// precisa de 7–9× o tamanho do CSV no pool, então qualquer constante volta
+/// a quebrar quando o repositório cresce. O pool do `persist` passa a ser
+/// `max(BUFFER_POOL_SIZE_BYTES, FATOR × maior CSV)`: 12× dá ~35% de margem
+/// sobre o ponto de falha medido. O pool é um teto, não uma alocação: o RSS
+/// segue o que o `COPY` de fato usa. Leituras (`read.rs`) continuam com
+/// `BUFFER_POOL_SIZE_BYTES`.
+pub const PERSIST_BUFFER_POOL_CSV_FACTOR: u64 = 12;
+
+/// Buffer pool do `persist` para um lote cujo maior CSV tem
+/// `largest_csv_bytes` bytes.
+pub fn persist_buffer_pool_bytes(largest_csv_bytes: u64) -> u64 {
+    BUFFER_POOL_SIZE_BYTES.max(largest_csv_bytes.saturating_mul(PERSIST_BUFFER_POOL_CSV_FACTOR))
+}
+
 /// Máximo de threads usados pelo engine lbug para executar queries/COPY.
 ///
 /// O default (`max_num_threads: 0`) auto-detecta todos os cores do host (8
@@ -192,10 +212,26 @@ impl GraphStore for LbugStore {
     }
 }
 
+/// Tamanho do maior arquivo sob `dir` (recursivo).
+fn largest_file_bytes(dir: &Path) -> Result<u64> {
+    let mut largest = 0u64;
+    for entry in std::fs::read_dir(dir).with_context(|| format!("lendo '{}'", dir.display()))? {
+        let entry = entry?;
+        let meta = entry.metadata()?;
+        largest = largest.max(if meta.is_dir() {
+            largest_file_bytes(&entry.path())?
+        } else {
+            meta.len()
+        });
+    }
+    Ok(largest)
+}
+
 /// Persiste `graph` num índice LadybugDB consultável via Cypher em
-/// `ctx.dest_dir/lbug`, com atomic swap: DB temporária isolada → DDL → COPY
-/// bulk (CSVs streaming da Task 3) → close explícito da conexão → swap de 3
-/// passos → `cartoengram.json` → upsert no registry global.
+/// `ctx.dest_dir/lbug`, com atomic swap: todos os CSVs (streaming da Task 3)
+/// escritos antes da DB, para dimensionar o buffer pool pelo maior deles →
+/// DB temporária isolada → DDL → COPY bulk → close explícito da conexão →
+/// swap de 3 passos → `cartoengram.json` → upsert no registry global.
 pub fn persist(graph: &KnowledgeGraph, ctx: &PersistContext) -> Result<PersistStats> {
     std::fs::create_dir_all(&ctx.dest_dir)
         .with_context(|| format!("criando '{}'", ctx.dest_dir.display()))?;
@@ -216,12 +252,32 @@ pub fn persist(graph: &KnowledgeGraph, ctx: &PersistContext) -> Result<PersistSt
     let tmp_db = ctx.dest_dir.join(&nonce);
     let csv_dir = ctx.dest_dir.join(format!("{nonce}.csv"));
 
+    // Todos os CSVs são escritos ANTES de abrir a DB: o buffer pool é
+    // dimensionado pelo maior deles (ver `persist_buffer_pool_bytes`).
+    std::fs::create_dir_all(&csv_dir)
+        .with_context(|| format!("criando '{}'", csv_dir.display()))?;
+    let csv_out = write_all_csvs(graph, &ctx.repo_root, &csv_dir)?;
+    let insight_csvs = match ctx.insight.as_ref().filter(|r| !r.is_empty()) {
+        Some(rows) => Some(crate::csv::write_insight_csvs(rows, &csv_dir)?),
+        None => None,
+    };
+    let surface_csvs = match ctx.surface.as_ref().filter(|r| !r.is_empty()) {
+        Some(rows) => Some(crate::csv::write_surface_csvs(rows, &csv_dir)?),
+        None => None,
+    };
+    let embeddings_csv = if ctx.embeddings.is_empty() {
+        None
+    } else {
+        Some(crate::csv::write_embeddings_csv(&ctx.embeddings, &csv_dir)?)
+    };
+    let largest_csv = largest_file_bytes(&csv_dir)?;
+
     // `buffer_pool_size`/`max_num_threads` explícitos (ver constantes acima
-    // para o racional e a calibração empírica — Task 7 fix).
+    // para o racional e a calibração empírica).
     let db = Database::new(
         &tmp_db,
         SystemConfig::default()
-            .buffer_pool_size(BUFFER_POOL_SIZE_BYTES)
+            .buffer_pool_size(persist_buffer_pool_bytes(largest_csv))
             .max_num_threads(MAX_NUM_THREADS),
     )
     .with_context(|| format!("criando DB lbug em '{}'", tmp_db.display()))?;
@@ -230,10 +286,6 @@ pub fn persist(graph: &KnowledgeGraph, ctx: &PersistContext) -> Result<PersistSt
         conn.query(ddl)
             .with_context(|| format!("DDL rejeitado pelo engine lbug: {ddl}"))?;
     }
-
-    std::fs::create_dir_all(&csv_dir)
-        .with_context(|| format!("criando '{}'", csv_dir.display()))?;
-    let csv_out = write_all_csvs(graph, &ctx.repo_root, &csv_dir)?;
 
     // COPY tabela a tabela; CsvOutput só lista tabelas/pares que de fato
     // receberam linhas — nenhum COPY é emitido para tabela vazia.
@@ -272,8 +324,7 @@ pub fn persist(graph: &KnowledgeGraph, ctx: &PersistContext) -> Result<PersistSt
     // SP6: Community/Process + arestas de insight no mesmo fluxo.
     let mut insight_nodes_copied = 0u64;
     let mut insight_edges_copied = 0u64;
-    if let Some(rows) = ctx.insight.as_ref().filter(|r| !r.is_empty()) {
-        let (node_csvs, rel_csvs) = crate::csv::write_insight_csvs(rows, &csv_dir)?;
+    if let Some((node_csvs, rel_csvs)) = insight_csvs {
         for (table, path, n) in &node_csvs {
             conn.query(&format!(
                 "COPY `{table}` FROM '{}' (PARALLEL=FALSE)",
@@ -300,8 +351,7 @@ pub fn persist(graph: &KnowledgeGraph, ctx: &PersistContext) -> Result<PersistSt
     // SP7: Route/Tool + arestas de superfície no mesmo fluxo.
     let mut surface_nodes_copied = 0u64;
     let mut surface_edges_copied = 0u64;
-    if let Some(rows) = ctx.surface.as_ref().filter(|r| !r.is_empty()) {
-        let (node_csvs, rel_csvs) = crate::csv::write_surface_csvs(rows, &csv_dir)?;
+    if let Some((node_csvs, rel_csvs)) = surface_csvs {
         for (table, path, n) in &node_csvs {
             conn.query(&format!(
                 "COPY `{table}` FROM '{}' (PARALLEL=FALSE)",
@@ -327,8 +377,7 @@ pub fn persist(graph: &KnowledgeGraph, ctx: &PersistContext) -> Result<PersistSt
 
     // SP5: vetores da busca semântica no mesmo fluxo (CSV → COPY → swap).
     let mut embeddings_copied = 0u64;
-    if !ctx.embeddings.is_empty() {
-        let (emb_csv, rows) = crate::csv::write_embeddings_csv(&ctx.embeddings, &csv_dir)?;
+    if let Some((emb_csv, rows)) = embeddings_csv {
         conn.query(&format!(
             "COPY `CodeEmbedding` FROM '{}' (PARALLEL=FALSE)",
             escape_cypher_path(&emb_csv)
@@ -453,6 +502,21 @@ mod buffer_pool_regression_tests {
              sob o orçamento de <500MB (Task 7 fix); re-meça RSS/persist_ms \
              contra um corpus real antes de ajustar"
         );
+    }
+
+    /// O pool do `persist` acompanha o maior CSV, com piso no valor fixo:
+    /// o `File.csv` de 36MB do GitNexus (06ce60be) falhava a 224/256MiB e
+    /// passava a partir de 320MiB.
+    #[test]
+    fn persist_buffer_pool_scales_with_largest_csv() {
+        assert_eq!(persist_buffer_pool_bytes(0), BUFFER_POOL_SIZE_BYTES);
+        assert_eq!(
+            persist_buffer_pool_bytes(1024 * 1024),
+            BUFFER_POOL_SIZE_BYTES
+        );
+        let gitnexus_file_csv = 36 * 1024 * 1024;
+        assert!(persist_buffer_pool_bytes(gitnexus_file_csv) > 320 * 1024 * 1024);
+        assert_eq!(persist_buffer_pool_bytes(u64::MAX), u64::MAX);
     }
 
     /// Prova end-to-end (não apenas os valores das constantes): `persist()`

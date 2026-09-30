@@ -1,0 +1,22 @@
+id = "py-duck-typing"
+language = "python"
+construct = "alvo-ambiguo"
+kind = "inconclusive"
+description = "Parâmetro sem tipo; duas classes definem o método chamado."
+relations = ["CALLS"]
+
+[limitation]
+kind = "ambiguous-target"
+why = "shape.area() (shapes.py:12) tem dois candidatos e nenhuma informação de tipo"
+
+[[forbid]]
+rel = "CALLS"
+from = "Function:shapes.py:describe@11"
+to = "Method:shapes.py:area@2"
+why = "shape (shapes.py:11) não tem tipo conhecido; Circle.area é só um dos candidatos"
+
+[[forbid]]
+rel = "CALLS"
+from = "Function:shapes.py:describe@11"
+to = "Method:shapes.py:area@7"
+why = "shape (shapes.py:11) não tem tipo conhecido; Square.area é só um dos candidatos"

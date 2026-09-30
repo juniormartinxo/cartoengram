@@ -1,0 +1,30 @@
+id = "rs-use-entre-modulos"
+language = "rust"
+construct = "use-entre-modulos"
+kind = "positive"
+description = "`use crate::modulo::item` para dois módulos irmãos."
+relations = ["CALLS", "IMPORTS"]
+
+[[expect]]
+rel = "IMPORTS"
+from = "File:src/lib.rs"
+to = "File:src/text.rs"
+why = "src/lib.rs:4 `use crate::text::shout`"
+
+[[expect]]
+rel = "IMPORTS"
+from = "File:src/lib.rs"
+to = "File:src/util.rs"
+why = "src/lib.rs:5 `use crate::util::trim_all`"
+
+[[expect]]
+rel = "CALLS"
+from = "Function:src/lib.rs:clean@7"
+to = "Function:src/util.rs:trim_all@1"
+why = "src/lib.rs:8 trim_all(input), trazida por src/lib.rs:5"
+
+[[expect]]
+rel = "CALLS"
+from = "Function:src/lib.rs:clean@7"
+to = "Function:src/text.rs:shout@1"
+why = "src/lib.rs:9 shout(&t), trazida por src/lib.rs:4"

@@ -1,0 +1,32 @@
+id = "tsx-homonimo-outro-arquivo"
+language = "tsx"
+construct = "homonimo"
+kind = "negative"
+description = "Dois componentes Modal em pastas diferentes; só um é importado."
+relations = ["CALLS", "IMPORTS"]
+
+[[expect]]
+rel = "IMPORTS"
+from = "File:Screen.tsx"
+to = "File:a/Modal.tsx"
+why = "Screen.tsx:1 importa de './a/Modal'"
+construct = "import-entre-arquivos"
+
+[[expect]]
+rel = "CALLS"
+from = "Function:Screen.tsx:Screen@3"
+to = "Function:a/Modal.tsx:Modal@1"
+why = "Screen.tsx:4 <Modal />, importado de a/Modal.tsx"
+construct = "jsx-consumidor"
+
+[[forbid]]
+rel = "CALLS"
+from = "Function:Screen.tsx:Screen@3"
+to = "Function:b/Modal.tsx:Modal@1"
+why = "b/Modal.tsx nunca é importado"
+
+[[forbid]]
+rel = "IMPORTS"
+from = "File:Screen.tsx"
+to = "File:b/Modal.tsx"
+why = "Screen.tsx só importa './a/Modal'"

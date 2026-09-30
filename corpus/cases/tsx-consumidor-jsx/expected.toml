@@ -1,0 +1,19 @@
+id = "tsx-consumidor-jsx"
+language = "tsx"
+construct = "jsx-consumidor"
+kind = "positive"
+description = "Componente importado usado duas vezes em JSX; tags intrínsecas não geram relação."
+relations = ["CALLS", "IMPORTS"]
+
+[[expect]]
+rel = "IMPORTS"
+from = "File:Toolbar.tsx"
+to = "File:Button.tsx"
+why = "Toolbar.tsx:1 importa de './Button'"
+construct = "import-entre-arquivos"
+
+[[expect]]
+rel = "CALLS"
+from = "Function:Toolbar.tsx:Toolbar@3"
+to = "Function:Button.tsx:Button@1"
+why = "Toolbar.tsx:6-7 renderizam <Button />; o consumidor é Toolbar (Toolbar.tsx:3)"

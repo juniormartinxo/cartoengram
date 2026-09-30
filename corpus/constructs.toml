@@ -1,0 +1,168 @@
+# Construções declaradas pelo corpus e o suporte do cartoengram em cada
+# linguagem, com a evidência no código (caminhos relativos a
+# crates/ingest/). O suporte foi declarado lendo os resolvedores ANTES da
+# primeira execução do corpus; ele não é derivado dos resultados.
+#
+# supported   — há código que produz a relação correta para a construção.
+# limited     — produz em parte, por heurística ou sem o sinal de limitação
+#               que a spec exige (nos casos negativos/inconclusivos).
+# unsupported — não há código para a construção, ou ele a descarta.
+#
+# Casos positivos sobre construção `unsupported` são permitidos: a verdade
+# do código não muda porque a ferramenta não a cobre. Eles medem a lacuna.
+
+[[construct]]
+id = "chamada-local"
+description = "Função livre, método via self/this e método de impl no mesmo arquivo."
+support = { python = "supported", typescript = "supported", tsx = "supported", javascript = "supported", rust = "supported" }
+evidence = "Chamada livre: src/resolve/free_calls.rs:478-495 (scope-chain). self/this: src/resolve/receiver_calls.rs:645-659 (caso 6, classe envolvente + MRO). Rust self.m() exige o impl no mesmo arquivo do tipo (src/parse.rs:1239-1245)."
+
+[[construct]]
+id = "instanciacao"
+description = "Criação de instância: X() em Python, new X() em TS/JS, literal S { .. } em Rust. Esperada como CALLS para o tipo; apontar para o construtor explícito conta como granularidade."
+support = { python = "supported", typescript = "supported", tsx = "supported", javascript = "supported", rust = "supported" }
+evidence = "Python X() → Class: tests/resolution_pipeline.rs:198-209. TS/JS new X() → Constructor explícito ou Class: src/languages.rs:144, src/resolve/free_calls.rs:420-428. Rust S { .. } → Struct: src/languages.rs:208."
+
+[[construct]]
+id = "receptor-por-atribuicao"
+description = "obj.m() com obj = X() / new X() / X::new() atribuído antes."
+support = { python = "unsupported", typescript = "unsupported", tsx = "unsupported", javascript = "unsupported", rust = "unsupported" }
+evidence = "Variáveis locais não viram binding (src/resolve/heritage.rs:151-194); src/resolve/receiver_calls.rs:38-67 e casos 4/5/7 (:626-667) sempre None. Só sai aresta pelo fallback de src/resolve/lookup.rs:502-519, que ignora o receptor."
+
+[[construct]]
+id = "tipo-anotado"
+description = "Receptor conhecido só pela anotação de tipo (parâmetro ou variável)."
+support = { python = "unsupported", typescript = "unsupported", tsx = "unsupported", javascript = "unsupported", rust = "unsupported" }
+evidence = "Anotação de tipo não é capturada: src/resolve/receiver_calls.rs:626-639 (sempre None), src/resolve/lookup.rs:48-53. Item 1.6 de docs/status/pontos-abertos-pos-sp5.md."
+
+[[construct]]
+id = "import-entre-arquivos"
+description = "Import nomeado/com alias entre arquivos do repositório e a chamada do nome importado."
+support = { python = "supported", typescript = "supported", tsx = "supported", javascript = "limited" }
+evidence = "src/imports/finalize.rs:175-193 (Named/Alias); IMPORTS File→File em src/pipeline.rs:484-498. Python relativo/absoluto: src/imports/paths.rs:179-233. JS: extensões tentadas sem extensão explícita são só ts/tsx/js (src/imports/paths.rs:239), então './Badge' não resolve para Badge.jsx."
+
+[[construct]]
+id = "import-default"
+description = "Import do default export (import D from './d') e uso de D."
+support = { typescript = "unsupported", tsx = "unsupported", javascript = "limited" }
+evidence = "O nome interno é gravado como \"default\" (src/parse.rs:768-776) e nunca casa uma def (src/resolve/common.rs:118-145). Em JS a aresta só aparece pelo fallback global por nome único (src/resolve/free_calls.rs:500-535)."
+
+[[construct]]
+id = "import-namespace"
+description = "import * as ns e ns.f()."
+support = { typescript = "supported", tsx = "supported", javascript = "supported" }
+evidence = "src/resolve/receiver_calls.rs:574-591 (caso 2); golden tests/fixtures-sp3/goldens/imports-basicos.json (ts_namespace)."
+
+[[construct]]
+id = "import-de-modulo-qualificado"
+description = "Python: import a.b e a.b.f()."
+support = { python = "supported" }
+evidence = "Chave do namespace é o texto a.b (src/parse.rs:640-651) e o caso 2 de src/resolve/receiver_calls.rs:574-591 não barra ponto. Derivado da leitura, sem teste próprio."
+
+[[construct]]
+id = "import-de-submodulo"
+description = "Python: from pacote import submodulo e submodulo.f()."
+support = { python = "unsupported" }
+evidence = "Vira binding Named, não namespace (src/imports/finalize.rs:175-193); src/resolve/common.rs:116-145 não acha a def. O IMPORTS vai para pacote/__init__.py."
+
+[[construct]]
+id = "reexport"
+description = "Re-export: barril export { x } from / export * from (TS) e pub use (Rust)."
+support = { typescript = "supported", tsx = "supported", rust = "unsupported" }
+evidence = "TS: src/imports/finalize.rs:237-250 e :439-468 (fixpoint), fallback de barril em src/resolve/common.rs:93-149; tests/reexport_named.rs. Rust: pub use vira Reexport (src/parse.rs:909-920), mas o caminho de item não resolve (src/imports/paths.rs:520-539)."
+
+[[construct]]
+id = "heranca"
+description = "extends/herança de classe, implements de interface e chamada de método herdado (MRO, super)."
+support = { python = "supported", typescript = "supported", tsx = "supported", javascript = "supported" }
+evidence = "src/resolve/heritage.rs:254-319 (EXTENDS/IMPLEMENTS pelo label do alvo, :239-245); MRO em src/resolve/dispatch.rs:324-350; super em src/resolve/receiver_calls.rs:503-533."
+
+[[construct]]
+id = "classe-abstrata"
+description = "TS: abstract class como origem ou alvo de relações."
+support = { typescript = "unsupported", tsx = "unsupported" }
+evidence = "abstract_class_declaration não está em TS_QUERY (src/languages.rs:135-141): a classe abstrata não vira nó."
+
+[[construct]]
+id = "alias-tsconfig"
+description = "Import por alias de compilerOptions.paths/baseUrl do tsconfig."
+support = { typescript = "supported", tsx = "supported" }
+evidence = "src/imports/paths.rs:309-354; src/imports/tsconfig.rs; teste report_conta_alias_e_jsx (src/pipeline.rs:736-771)."
+
+[[construct]]
+id = "commonjs-require"
+description = "require('./x') com caminho literal e module.exports."
+support = { javascript = "unsupported" }
+evidence = "Teste javascript_import_vectors_and_require_is_not_import; defs expostas por module.exports ficam exported=false."
+
+[[construct]]
+id = "jsx-consumidor"
+description = "<Comp /> e <Comp>…</Comp>: CALLS do componente que renderiza para o componente usado."
+support = { tsx = "supported", javascript = "supported" }
+evidence = "src/languages.rs:119-123 e :222-223; src/parse.rs:1156-1181; o consumidor é o menor Function/Method/Constructor envolvente (src/scopes.rs:308-328)."
+
+[[construct]]
+id = "jsx-membro-namespace"
+description = "<ns.Comp /> com import * as ns."
+support = { tsx = "supported", javascript = "supported" }
+evidence = "Captura em src/languages.rs:124-131 (teste jsx_member_leva_receiver) + caso 2 de src/resolve/receiver_calls.rs:574-591. Resolução derivada da leitura, sem teste ponta a ponta."
+
+[[construct]]
+id = "jsx-tag-intrinseca"
+description = "Tags minúsculas (<div>, <button>) são elementos HTML e não geram relação."
+support = { tsx = "supported", javascript = "supported" }
+evidence = "Filtro #match? \"^[A-Z]\" em src/languages.rs:121-123; teste intrinsecos_nao_geram_site."
+
+[[construct]]
+id = "sombreamento"
+description = "Nome local (def aninhada, def posterior, parâmetro) que sombreia um import."
+support = { python = "supported", typescript = "limited", tsx = "limited", javascript = "unsupported" }
+evidence = "Python LEGB: src/scopes.rs:109-116 e :264-266; golden shadowing.json. TS/TSX: escopos aninhados sombreiam, mas no escopo de módulo o import sobrescreve a def local (src/scopes.rs:264-270). Parâmetros não viram binding (golden shadowing.json, notes): o parâmetro não sombreia o import."
+
+[[construct]]
+id = "homonimo"
+description = "Mesmo nome definido em mais de um arquivo; só o importado (ou nenhum) é o alvo."
+support = { python = "supported", typescript = "supported", tsx = "supported", javascript = "limited", rust = "limited" }
+evidence = "Binding por import: src/imports/finalize.rs:175-193. TS/TSX não têm fallback global (teste global_fallback_unique_candidate_does_not_resolve_in_typescript). JS/Rust resolvem por nome único no repositório (src/resolve/free_calls.rs:500-535) e suprimem com 2+ candidatos; Rust não cria binding para use de item."
+
+[[construct]]
+id = "dinamico"
+description = "Alvo calculado em tempo de execução (getattr, obj[k](), require com caminho calculado)."
+support = { python = "limited", typescript = "limited", tsx = "limited", javascript = "limited" }
+evidence = "As queries só capturam chamadas por identificador/atributo (src/languages.rs:68-69, :142-144, :166-168), então nenhuma aresta é fabricada; require/import dinâmico não literal vira DynamicUnresolved (src/imports/finalize.rs:157-159). Falta o sinal de limitação por consulta (spec #1; tarefa #9)."
+
+[[construct]]
+id = "alvo-ambiguo"
+description = "Mais de um alvo possível sem informação estática para escolher (duck typing, componente/ponteiro escolhido por condição)."
+support = { python = "limited", typescript = "limited", tsx = "limited", javascript = "limited", rust = "limited" }
+evidence = "Supressão contada em calls_suppressed_ambiguous (src/resolve/dispatch.rs:283-304, src/resolve/free_calls.rs:504-533), mas o fallback de src/resolve/lookup.rs:452-610 nunca suprime e escolhe por nome visível. Falta o sinal de limitação por consulta (tarefa #9)."
+
+[[construct]]
+id = "funcao-associada"
+description = "Rust: Tipo::funcao() no mesmo arquivo do impl."
+support = { rust = "supported" }
+evidence = "Receptor preservado como path (src/parse.rs:581) e resolvido pelo caso 3 de src/resolve/receiver_calls.rs:595-624; golden tests/golden/edges.jsonl."
+
+[[construct]]
+id = "use-entre-modulos"
+description = "Rust: use crate::modulo::item e a chamada do item."
+support = { rust = "limited" }
+evidence = "use de item não gera IMPORTS nem binding: o caminho vira src/a/Item.rs (src/pipeline.rs:166-174, src/imports/paths.rs:520-539). A CALLS só aparece pelo fallback global por nome único (src/resolve/free_calls.rs:500-535)."
+
+[[construct]]
+id = "caminho-qualificado"
+description = "Rust: crate::m::f() / m::f() / super::f() sem use."
+support = { rust = "unsupported" }
+evidence = "O receptor crate::m não é binding e is_super_receiver é false para Rust (src/resolve/receiver_calls.rs:509). Item 1.7 de docs/status/pontos-abertos-pos-sp5.md."
+
+[[construct]]
+id = "trait-impl"
+description = "Rust: impl Trait for Struct com tipo e trait no mesmo arquivo."
+support = { rust = "supported" }
+evidence = "src/languages.rs:211; src/parse.rs:1267-1271; teste rust_impl_trait_for_struct_resolves_implements_edge."
+
+[[construct]]
+id = "use-pelo-nome-do-crate"
+description = "Rust: binário ou teste que usa a própria lib pelo nome do pacote (use nome_do_crate::item)."
+support = { rust = "unsupported" }
+evidence = "Caminhos de crates externas/do workspace não resolvem (src/imports/paths.rs:497-499); CRATE_ROOT fixo em src/ (src/imports/paths.rs:470-480)."

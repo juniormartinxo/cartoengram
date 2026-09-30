@@ -1,0 +1,26 @@
+id = "tsx-hook-e-componente"
+language = "tsx"
+construct = "jsx-consumidor"
+kind = "positive"
+description = "Hook importado de .ts e componente local usado em JSX."
+relations = ["CALLS", "IMPORTS"]
+
+[[expect]]
+rel = "IMPORTS"
+from = "File:Counter.tsx"
+to = "File:useCounter.ts"
+why = "Counter.tsx:1 importa de './useCounter'"
+construct = "import-entre-arquivos"
+
+[[expect]]
+rel = "CALLS"
+from = "Function:Counter.tsx:Counter@7"
+to = "Function:useCounter.ts:useCounter@1"
+why = "Counter.tsx:8 chama useCounter(0)"
+construct = "import-entre-arquivos"
+
+[[expect]]
+rel = "CALLS"
+from = "Function:Counter.tsx:Counter@7"
+to = "Function:Counter.tsx:Display@3"
+why = "Counter.tsx:9 renderiza <Display />, definido em Counter.tsx:3"

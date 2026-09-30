@@ -1,0 +1,29 @@
+id = "py-getattr-dinamico"
+language = "python"
+construct = "dinamico"
+kind = "inconclusive"
+description = "Método escolhido por getattr com nome calculado em tempo de execução."
+relations = ["CALLS"]
+
+[limitation]
+kind = "dynamic"
+why = "getattr com nome calculado (handlers.py:11) não tem alvo estático"
+
+[[expect]]
+rel = "CALLS"
+from = "Function:handlers.py:dispatch@9"
+to = "Class:handlers.py:Handlers@1"
+why = "handlers.py:10 instancia Handlers()"
+construct = "instanciacao"
+
+[[forbid]]
+rel = "CALLS"
+from = "Function:handlers.py:dispatch@9"
+to = "Method:handlers.py:on_start@2"
+why = "o alvo de method() (handlers.py:12) depende de event em tempo de execução"
+
+[[forbid]]
+rel = "CALLS"
+from = "Function:handlers.py:dispatch@9"
+to = "Method:handlers.py:on_stop@5"
+why = "o alvo de method() (handlers.py:12) depende de event em tempo de execução"

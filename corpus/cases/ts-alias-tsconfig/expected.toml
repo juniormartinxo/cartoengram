@@ -1,0 +1,18 @@
+id = "ts-alias-tsconfig"
+language = "typescript"
+construct = "alias-tsconfig"
+kind = "positive"
+description = "Import por alias de `paths` do tsconfig."
+relations = ["CALLS", "IMPORTS"]
+
+[[expect]]
+rel = "IMPORTS"
+from = "File:src/features/timer.ts"
+to = "File:src/core/clock.ts"
+why = "timer.ts:1 importa '@core/clock'; tsconfig.json:5 mapeia @core/* para src/core/*"
+
+[[expect]]
+rel = "CALLS"
+from = "Function:src/features/timer.ts:elapsed@3"
+to = "Function:src/core/clock.ts:now@1"
+why = "timer.ts:4 chama now, importado via alias em timer.ts:1"
