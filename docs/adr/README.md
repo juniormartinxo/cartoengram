@@ -2,7 +2,7 @@
 
 Consolidação da sessão `grill-with-docs` de 2026-09-25. As decisões Q1–Q16 foram aprovadas pelo usuário; os documentos registram o produto pretendido e não declaram as capacidades novas implementadas ou validadas.
 
-A [especificação técnica foi publicada na issue #1](https://github.com/juniormartinxo/cartoengram/issues/1), com a label `ready-for-agent`, 38 histórias de usuário e 18 cenários obrigatórios de aceite. O corpo publicado foi relido e comparado com o documento preparado.
+A [especificação técnica CRT-1](http://localhost:43101/jm/issue/CRT-1) contém 38 histórias de usuário e 18 cenários obrigatórios de aceite. O corpo foi relido no It’s a Plan; a aplicação dos labels está registrada em [triage-labels.md](../agents/triage-labels.md).
 
 ## Árvore de decisões
 
@@ -28,6 +28,6 @@ Essas observações vêm de leitura estática nesta sessão, não de uma nova ex
 
 ## Especificação técnica e trabalho posterior
 
-A issue #1 define os contratos de resposta e continuidade, identidade e versão analisada, coordenação entre processos, publicação por gerações, política de corpus, metas e procedimentos de instalação/qualificação. A preparação dos casos concretos do corpus precede as alterações correspondentes do resolvedor. O [plano aprovado e publicado](../plans/001-consultas-confiaveis/README.md) contém 19 tarefas (#2–#20), com critérios de aceite, vínculos de sub-issue à spec e 26 dependências nativas verificadas.
+A issue CRT-1 define os contratos de resposta e continuidade, identidade e versão analisada, coordenação entre processos, publicação por gerações, política de corpus, metas e procedimentos de instalação/qualificação. A preparação dos casos concretos do corpus precede as alterações correspondentes do resolvedor. O [plano aprovado e publicado](../plans/001-consultas-confiaveis/README.md) contém 19 tarefas (CRT-2–CRT-20), com critérios de aceite, vínculos de sub-issue à spec e 26 dependências nativas verificadas.
 
-Especificações e tickets seguem o [tracker do projeto](../agents/issue-tracker.md). A especificação e as 19 tarefas foram publicadas e relidas. As primeiras tarefas sem bloqueios são [#2 — corpus](https://github.com/juniormartinxo/cartoengram/issues/2) e [#3 — identidade](https://github.com/juniormartinxo/cartoengram/issues/3). A implementação e os aceites funcionais permanecem pendentes.
+Especificações e tickets seguem o [tracker do projeto](../agents/issue-tracker.md). A especificação e as 19 tarefas foram publicadas e relidas. As primeiras tarefas sem bloqueios são [CRT-2 — corpus](http://localhost:43101/jm/issue/CRT-2) e [CRT-3 — identidade](http://localhost:43101/jm/issue/CRT-3). A implementação e os aceites funcionais permanecem pendentes.

@@ -1,8 +1,8 @@
-# Plano publicado da spec #1
+# Plano publicado da spec CRT-1
 
-Status: **divisão aprovada e 19 tarefas publicadas** em 2026-09-25 como sub-issues da [spec #1](https://github.com/juniormartinxo/cartoengram/issues/1), com a label `ready-for-agent`. Os tickets são #2–#20 e têm 26 dependências nativas. Corpos, títulos, labels, sub-issues e bloqueios foram relidos e comparados com a divisão aprovada.
+Status: **divisão aprovada e 19 tarefas no It’s a Plan**, como subtarefas da [spec CRT-1](http://localhost:43101/jm/issue/CRT-1). Os tickets são CRT-2–CRT-20 e têm 26 dependências nativas. Títulos, corpos, subtarefas e bloqueios foram relidos após a migração. A aplicação do label `ready-for-agent` está pendente conforme [triage-labels.md](../../agents/triage-labels.md).
 
-O tracker é o GitHub. T01–T19 preservam a identificação usada na proposta; a coluna Issue aponta para cada tarefa publicada. Os arquivos locais registram os corpos publicados, sem substituir o estado atual das issues. Corpo, título, estado, labels e comentários da spec-pai foram preservados. Implementação e validação funcional permanecem pendentes.
+O tracker é o [It’s a Plan, projeto jm.CRT](http://localhost:43101/jm/CRT). T01–T19 preservam a identificação usada na proposta; a coluna Issue aponta para cada tarefa atual. Os arquivos locais e `publication.json` registram a publicação original no GitHub, com seus IDs e hashes históricos; o estado atual deve ser lido pelo [guia do tracker](../../agents/issue-tracker.md). Implementação e validação funcional permanecem pendentes.
 
 ## Entregas e bloqueios
 
@@ -10,25 +10,25 @@ Cada tarefa descreve comportamento verificável, critérios e bloqueios diretos.
 
 | Tarefa | Issue | Bloqueada por | Entrega verificável |
 |---|---|---|---|
-| [T01: Congelar o corpus de correção e relevância](t01-corpus-verificavel.md) | [#2](https://github.com/juniormartinxo/cartoengram/issues/2) | Nenhuma | Corpus com respostas justificadas pelo código e uma linha de base reproduzível. |
-| [T02: Selecionar e isolar repositórios e worktrees](t02-identidade-repositorios.md) | [#3](https://github.com/juniormartinxo/cartoengram/issues/3) | Nenhuma | CLI e MCP selecionam o mesmo checkout sem confundir nomes iguais. |
-| [T03: Indexar uma captura coerente do código](t03-captura-coerente.md) | [#4](https://github.com/juniormartinxo/cartoengram/issues/4) | T02 | Uma análise manual usa os mesmos conteúdos em todas as etapas e identifica a versão analisada. |
-| [T04: Publicar gerações sem interromper leitores](t04-publicacao-geracoes.md) | [#5](https://github.com/juniormartinxo/cartoengram/issues/5) | T03 | Uma nova geração entra em uso inteira; leitores em andamento concluem na anterior. |
-| [T05: Unificar as respostas e a busca de CLI e MCP](t05-contrato-cli-mcp.md) | [#6](https://github.com/juniormartinxo/cartoengram/issues/6) | T04 | As duas interfaces dão o mesmo resultado e distinguem dados, limitações e falhas. |
-| [T06: Atualizar sob demanda com espera e retomada](t06-indexacao-sob-demanda.md) | [#7](https://github.com/juniormartinxo/cartoengram/issues/7) | T05 | A consulta cria ou atualiza o índice, devolve andamento ao esgotar a espera e pode ser retomada. |
-| [T07: Recuperar falhas e conservar a continuidade](t07-recuperacao-continuidade.md) | [#8](https://github.com/juniormartinxo/cartoengram/issues/8) | T06 | Falhas têm ação clara; tokens não mudam de versão e índice antigo exige escolha explícita. |
-| [T08: Explicar resultados parciais e limites do impacto](t08-abrangencia-impacto.md) | [#9](https://github.com/juniormartinxo/cartoengram/issues/9) | T01, T05 | Cada consulta distingue relações encontradas de evidência suficiente para avaliar impacto. |
-| [T09: Alinhar conteúdo e alterações à versão analisada](t09-conteudo-diff-versionados.md) | [#10](https://github.com/juniormartinxo/cartoengram/issues/10) | T05 | Conteúdo, contexto e detect_changes descrevem a mesma versão do código. |
-| [T10: Preservar opções e explicitar degradação semântica](t10-politica-embeddings.md) | [#11](https://github.com/juniormartinxo/cartoengram/issues/11) | T07 | Busca lexical funciona sem download; vetores acompanham conteúdo e configuração. |
-| [T11: Qualificar relações Python contra o corpus](t11-correcao-python.md) | [#12](https://github.com/juniormartinxo/cartoengram/issues/12) | T08 | Relações Python e suas limitações são verificadas ponta a ponta. |
-| [T12: Qualificar relações Rust contra o corpus](t12-correcao-rust.md) | [#13](https://github.com/juniormartinxo/cartoengram/issues/13) | T08 | Relações Rust, inclusive amostras do Cartoengram, têm expectativas verificadas. |
-| [T13: Qualificar relações JavaScript e TypeScript](t13-correcao-javascript-typescript.md) | [#14](https://github.com/juniormartinxo/cartoengram/issues/14) | T08 | Imports, re-exports e chamadas JS/TS têm evidência de correção. |
-| [T14: Qualificar TSX e a atribuição de usos JSX](t14-correcao-tsx.md) | [#15](https://github.com/juniormartinxo/cartoengram/issues/15) | T08 | Usos JSX apontam o consumidor correto, com limites explícitos. |
-| [T15: Qualificar a relevância da busca nas duas interfaces](t15-relevancia-busca.md) | [#16](https://github.com/juniormartinxo/cartoengram/issues/16) | T01, T10 | A busca mantém os casos aceitos e encontra resultado relevante em pelo menos 9 de 10 consultas. |
-| [T16: Instalar, diagnosticar e remover a integração Claude Code](t16-integracao-claude.md) | [#17](https://github.com/juniormartinxo/cartoengram/issues/17) | T07, T09 | Claude Code recebe MCP e skill com setup seguro, diagnóstico e remoção seletiva. |
-| [T17: Integrar Codex e reconciliar os dois clientes](t17-integracao-codex.md) | [#18](https://github.com/juniormartinxo/cartoengram/issues/18) | T16 | Codex recebe o mesmo fluxo; a opção all trata falhas por cliente e preserva configurações. |
-| [T18: Medir desempenho e estabilidade com escopo comparável](t18-desempenho-estabilidade.md) | [#19](https://github.com/juniormartinxo/cartoengram/issues/19) | T09, T11, T12, T13, T14, T15 | Relatório reproduzível mede toda a operação, qualidade e recuperação sem selecionar a melhor rodada. |
-| [T19: Qualificar a entrega e o uso real em Claude Code e Codex](t19-qualificacao-final.md) | [#20](https://github.com/juniormartinxo/cartoengram/issues/20) | T17, T18 | Evidência da versão final cobre todos os aceites, metas e sessões reais dos dois clientes. |
+| [T01: Congelar o corpus de correção e relevância](t01-corpus-verificavel.md) | [CRT-2](http://localhost:43101/jm/issue/CRT-2) | Nenhuma | Corpus com respostas justificadas pelo código e uma linha de base reproduzível. |
+| [T02: Selecionar e isolar repositórios e worktrees](t02-identidade-repositorios.md) | [CRT-3](http://localhost:43101/jm/issue/CRT-3) | Nenhuma | CLI e MCP selecionam o mesmo checkout sem confundir nomes iguais. |
+| [T03: Indexar uma captura coerente do código](t03-captura-coerente.md) | [CRT-4](http://localhost:43101/jm/issue/CRT-4) | T02 | Uma análise manual usa os mesmos conteúdos em todas as etapas e identifica a versão analisada. |
+| [T04: Publicar gerações sem interromper leitores](t04-publicacao-geracoes.md) | [CRT-5](http://localhost:43101/jm/issue/CRT-5) | T03 | Uma nova geração entra em uso inteira; leitores em andamento concluem na anterior. |
+| [T05: Unificar as respostas e a busca de CLI e MCP](t05-contrato-cli-mcp.md) | [CRT-6](http://localhost:43101/jm/issue/CRT-6) | T04 | As duas interfaces dão o mesmo resultado e distinguem dados, limitações e falhas. |
+| [T06: Atualizar sob demanda com espera e retomada](t06-indexacao-sob-demanda.md) | [CRT-7](http://localhost:43101/jm/issue/CRT-7) | T05 | A consulta cria ou atualiza o índice, devolve andamento ao esgotar a espera e pode ser retomada. |
+| [T07: Recuperar falhas e conservar a continuidade](t07-recuperacao-continuidade.md) | [CRT-8](http://localhost:43101/jm/issue/CRT-8) | T06 | Falhas têm ação clara; tokens não mudam de versão e índice antigo exige escolha explícita. |
+| [T08: Explicar resultados parciais e limites do impacto](t08-abrangencia-impacto.md) | [CRT-9](http://localhost:43101/jm/issue/CRT-9) | T01, T05 | Cada consulta distingue relações encontradas de evidência suficiente para avaliar impacto. |
+| [T09: Alinhar conteúdo e alterações à versão analisada](t09-conteudo-diff-versionados.md) | [CRT-10](http://localhost:43101/jm/issue/CRT-10) | T05 | Conteúdo, contexto e detect_changes descrevem a mesma versão do código. |
+| [T10: Preservar opções e explicitar degradação semântica](t10-politica-embeddings.md) | [CRT-11](http://localhost:43101/jm/issue/CRT-11) | T07 | Busca lexical funciona sem download; vetores acompanham conteúdo e configuração. |
+| [T11: Qualificar relações Python contra o corpus](t11-correcao-python.md) | [CRT-12](http://localhost:43101/jm/issue/CRT-12) | T08 | Relações Python e suas limitações são verificadas ponta a ponta. |
+| [T12: Qualificar relações Rust contra o corpus](t12-correcao-rust.md) | [CRT-13](http://localhost:43101/jm/issue/CRT-13) | T08 | Relações Rust, inclusive amostras do Cartoengram, têm expectativas verificadas. |
+| [T13: Qualificar relações JavaScript e TypeScript](t13-correcao-javascript-typescript.md) | [CRT-14](http://localhost:43101/jm/issue/CRT-14) | T08 | Imports, re-exports e chamadas JS/TS têm evidência de correção. |
+| [T14: Qualificar TSX e a atribuição de usos JSX](t14-correcao-tsx.md) | [CRT-15](http://localhost:43101/jm/issue/CRT-15) | T08 | Usos JSX apontam o consumidor correto, com limites explícitos. |
+| [T15: Qualificar a relevância da busca nas duas interfaces](t15-relevancia-busca.md) | [CRT-16](http://localhost:43101/jm/issue/CRT-16) | T01, T10 | A busca mantém os casos aceitos e encontra resultado relevante em pelo menos 9 de 10 consultas. |
+| [T16: Instalar, diagnosticar e remover a integração Claude Code](t16-integracao-claude.md) | [CRT-17](http://localhost:43101/jm/issue/CRT-17) | T07, T09 | Claude Code recebe MCP e skill com setup seguro, diagnóstico e remoção seletiva. |
+| [T17: Integrar Codex e reconciliar os dois clientes](t17-integracao-codex.md) | [CRT-18](http://localhost:43101/jm/issue/CRT-18) | T16 | Codex recebe o mesmo fluxo; a opção all trata falhas por cliente e preserva configurações. |
+| [T18: Medir desempenho e estabilidade com escopo comparável](t18-desempenho-estabilidade.md) | [CRT-19](http://localhost:43101/jm/issue/CRT-19) | T09, T11, T12, T13, T14, T15 | Relatório reproduzível mede toda a operação, qualidade e recuperação sem selecionar a melhor rodada. |
+| [T19: Qualificar a entrega e o uso real em Claude Code e Codex](t19-qualificacao-final.md) | [CRT-20](http://localhost:43101/jm/issue/CRT-20) | T17, T18 | Evidência da versão final cobre todos os aceites, metas e sessões reais dos dois clientes. |
 
 T01 e T02 formam a fronteira inicial. Recomenda-se iniciar por T01 para fixar a régua de correção; T02 independe dela. T03–T07 entregam o fluxo de preparação de modo incremental, com demonstrações pelo produto em cada passo. Não é necessário iniciar todas as frentes simultaneamente.
 
@@ -90,12 +90,12 @@ Continuam válidos o [glossário](../../../CONTEXT.md), os [ADRs](../../adr/READ
 
 A qualificação usa processos CLI/MCP e banco reais. As sessões dos clientes são evidência separada; ausência de credencial/acesso, dependência ou oráculo permanece pendente. Não executar código do projeto analisado para indexá-lo. Não há publicação de release ou fechamento automático da spec-pai.
 
-Verificações estruturais do plano publicado: 19 tarefas, 121 critérios, 38 histórias e 18 aceites representados; grafo sem ciclos, sem bloqueios diretos redundantes e com todas as tarefas alcançando T19; referências locais verificadas. A releitura confirmou 19 sub-issues e 26 dependências nativas. O [registro da publicação](publication.json) contém o mapa de IDs e as verificações. Isso não é validação funcional da implementação.
+Verificações estruturais do plano publicado: 19 tarefas, 121 critérios, 38 histórias e 18 aceites representados; grafo sem ciclos, sem bloqueios diretos redundantes e com todas as tarefas alcançando T19; referências locais verificadas. A releitura confirmou 19 sub-issues e 26 dependências nativas. O [registro da publicação original no GitHub](publication.json) contém os IDs e as verificações daquela publicação; seus IDs numéricos não são IDs da API do It’s a Plan. Isso não é validação funcional da implementação.
 
 ## Publicação e início da execução
 
 A divisão e os bloqueios foram aprovados pelo usuário na sessão de 2026-09-25 e publicados pelo fluxo da [skill to-tickets](../../../.agents/skills/to-tickets/SKILL.md).
 
-As tarefas sem bloqueios verificadas são [#2 — corpus](https://github.com/juniormartinxo/cartoengram/issues/2) e [#3 — identidade dos repositórios](https://github.com/juniormartinxo/cartoengram/issues/3), abertas e atribuídas a Junior Martins no GitHub. A publicação preservou as atribuições encontradas na releitura. Recomenda-se começar por #2 para congelar os critérios antes das mudanças dos resolvedores. As demais tarefas ficam condicionadas aos bloqueios nativos.
+As tarefas sem bloqueios verificadas são [CRT-2 — corpus](http://localhost:43101/jm/issue/CRT-2) e [CRT-3 — identidade dos repositórios](http://localhost:43101/jm/issue/CRT-3), abertas e atribuídas a Junior Martins no It’s a Plan. Recomenda-se começar por CRT-2 para congelar os critérios antes das mudanças dos resolvedores. As demais tarefas ficam condicionadas aos bloqueios nativos.
 
 A implementação e os aceites funcionais permanecem pendentes. Esta etapa não criou commit ou release.

@@ -2,7 +2,7 @@
 
 ### Issue tracker
 
-Issues and specs live in GitHub Issues for `juniormartinxo/cartoengram`. Before reading or publishing tickets, read `docs/agents/issue-tracker.md`.
+Issues and specs live in It's a Plan, project `jm.CRT` (`http://localhost:43101/jm/CRT`). Before reading, publishing, or updating tickets, comments, status, or dependencies, read `docs/agents/issue-tracker.md`. Its operations apply to every installed skill, including provider-specific examples in upstream skills. GitHub hosts code and pull requests.
 
 ### Triage labels
 

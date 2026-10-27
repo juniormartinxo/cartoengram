@@ -5,3 +5,4 @@ Cargo.lock.orig
 .cartoengram/
 docs/status/
 docs/archive/
+.itsaplan.local.json

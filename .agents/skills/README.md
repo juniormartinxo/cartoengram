@@ -8,7 +8,9 @@ O Codex encontra as skills em `.agents/skills/`. O Claude Code acessa as mesmas 
 
 ## Configuração do projeto
 
-Configuração concluída: GitHub Issues em `juniormartinxo/cartoengram`, os cinco labels padrão de triagem e documentação de domínio em contexto único. As convenções ficam em `docs/agents/issue-tracker.md`, `docs/agents/triage-labels.md` e `docs/agents/domain.md`; edite esses arquivos diretamente para ajustes. Execute `/setup-matt-pocock-skills` novamente se quiser trocar de tracker ou recomeçar a configuração.
+O tracker do projeto é o [It's a Plan — jm.CRT](http://localhost:43101/jm/CRT). As operações ficam em [docs/agents/issue-tracker.md](../../docs/agents/issue-tracker.md), incluindo acesso por MCP ou API local, comentários, estados, subtarefas e bloqueios. O vocabulário de triagem e sua disponibilidade no servidor ficam em [docs/agents/triage-labels.md](../../docs/agents/triage-labels.md); o domínio segue [contexto único](../../docs/agents/domain.md).
+
+As skills originais e seus templates continuam íntegros. Exemplos de outros provedores nas skills usam as operações do tracker configurado neste projeto. Edite `docs/agents/*.md` para ajustar essa configuração; use `/setup-matt-pocock-skills` apenas quando quiser reconfigurar o projeto. O remoto GitHub identifica o repositório de código e PRs.
 
 O fluxo principal disponível é `/grill-with-docs` → `/to-spec` → `/to-tickets` → `/implement`, com `/tdd` e `/code-review` como apoio. Cada skill define suas condições de invocação; instalar o conjunto não inicia esse fluxo.
 
